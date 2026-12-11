@@ -1,0 +1,6 @@
+{
+  "name": "Jeevan Jyoti Foundation Ghazipur",
+  "description": "Ek chhoti si jyoti, bada ujaala - Official portal for Jeevan Jyoti Foundation in Ghazipur, UP. Supporting Shiksha, Bhojan, Swasthya, and Samaj Seva.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

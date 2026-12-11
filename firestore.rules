@@ -1,0 +1,505 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'moovicreature@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Connection check doc
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Admins registry
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'name', 'role', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        (!('name' in data) || (data.name is string && data.name.size() <= 120)) &&
+        data.role in ['Principal', 'Admin', 'Clerk'] &&
+        data.createdAt is timestamp;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isSignedIn() && request.auth.uid == adminId));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) && isAdmin() && isValidAdmin(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(adminId) && isAdmin() && isValidAdmin(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'name', 'role']);
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+
+    // School Settings & Timings
+    function isValidSchoolSettings(data) {
+      return data.keys().hasAll(['schoolNameEn', 'schoolNameHi', 'currentShift', 'periods', 'updatedAt', 'updatedBy']) &&
+        data.keys().hasOnly(['schoolNameEn', 'schoolNameHi', 'udiseCode', 'bsebCode', 'email', 'phone', 'address', 'principalName', 'currentShift', 'effectiveDate', 'timingsNote', 'periods', 'updatedAt', 'updatedBy']) &&
+        data.schoolNameEn is string && data.schoolNameEn.size() >= 2 && data.schoolNameEn.size() <= 150 &&
+        data.schoolNameHi is string && data.schoolNameHi.size() >= 2 && data.schoolNameHi.size() <= 150 &&
+        (!('udiseCode' in data) || (data.udiseCode is string && data.udiseCode.size() <= 30)) &&
+        (!('bsebCode' in data) || (data.bsebCode is string && data.bsebCode.size() <= 30)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 250)) &&
+        (!('principalName' in data) || (data.principalName is string && data.principalName.size() <= 100)) &&
+        data.currentShift in ['Day', 'Morning'] &&
+        (!('effectiveDate' in data) || (data.effectiveDate is string && data.effectiveDate.size() <= 40)) &&
+        (!('timingsNote' in data) || (data.timingsNote is string && data.timingsNote.size() <= 300)) &&
+        data.periods is list && data.periods.size() >= 1 && data.periods.size() <= 15 &&
+        data.periods[0] is map &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() <= 128 && data.updatedBy == request.auth.uid;
+    }
+
+    match /school_settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create: if isValidId(settingId) && isAdmin() && isValidSchoolSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isAdmin() && isValidSchoolSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['schoolNameEn', 'schoolNameHi', 'udiseCode', 'bsebCode', 'email', 'phone', 'address', 'principalName', 'currentShift', 'effectiveDate', 'timingsNote', 'periods', 'updatedAt', 'updatedBy']);
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    // Staff Public Profiles (Home page slide & directory)
+    function isValidStaffProfile(data) {
+      return data.keys().hasAll(['staffCode', 'name', 'designation', 'subject', 'teacherType', 'isActive', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['staffCode', 'name', 'nameHi', 'designation', 'subject', 'qualification', 'teacherType', 'joiningYear', 'photoDataUrl', 'isActive', 'downloadApproved', 'order', 'mobileForIdCard', 'bloodGroup', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.staffCode is string && data.staffCode.size() >= 2 && data.staffCode.size() <= 40 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 100)) &&
+        data.designation is string && data.designation.size() >= 2 && data.designation.size() <= 100 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        (!('qualification' in data) || (data.qualification is string && data.qualification.size() <= 120)) &&
+        data.teacherType in ['Principal', 'BPSC TRE', 'Niyojit', 'Guest', 'Non-Teaching'] &&
+        (!('joiningYear' in data) || (data.joiningYear is string && data.joiningYear.size() <= 20)) &&
+        (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 250000)) &&
+        data.isActive is bool &&
+        (!('downloadApproved' in data) || data.downloadApproved is bool) &&
+        (!('order' in data) || data.order is number) &&
+        (!('mobileForIdCard' in data) || (data.mobileForIdCard is string && data.mobileForIdCard.size() <= 30)) &&
+        (!('bloodGroup' in data) || (data.bloodGroup is string && data.bloodGroup.size() <= 10)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    match /staff_public/{staffId} {
+      allow get: if isValidId(staffId);
+      allow list: if true;
+      allow create: if isValidId(staffId) && isSignedIn() && isValidStaffProfile(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || incoming().isActive == false);
+      allow update: if isValidId(staffId) && isAdmin() && isValidStaffProfile(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['staffCode', 'name', 'nameHi', 'designation', 'subject', 'qualification', 'teacherType', 'joiningYear', 'photoDataUrl', 'isActive', 'downloadApproved', 'order', 'mobileForIdCard', 'bloodGroup', 'updatedAt']);
+      allow delete: if isValidId(staffId) && isAdmin();
+    }
+
+    // Student Admissions (PII protected)
+    function isValidAdmission(data) {
+      return data.keys().hasAll(['admissionNo', 'studentName', 'fatherName', 'motherName', 'dob', 'gender', 'className', 'phone', 'address', 'status', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['admissionNo', 'studentName', 'fatherName', 'motherName', 'dob', 'gender', 'className', 'stream', 'rollNo', 'category', 'aadharLast4', 'apaarId', 'phone', 'address', 'bloodGroup', 'previousSchool', 'academicYear', 'photoDataUrl', 'status', 'downloadApproved', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.admissionNo is string && data.admissionNo.size() >= 2 && data.admissionNo.size() <= 40 &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.fatherName is string && data.fatherName.size() >= 2 && data.fatherName.size() <= 100 &&
+        data.motherName is string && data.motherName.size() >= 2 && data.motherName.size() <= 100 &&
+        data.dob is string && data.dob.size() >= 4 && data.dob.size() <= 30 &&
+        data.gender in ['Male', 'Female', 'Other'] &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 20 &&
+        (!('stream' in data) || (data.stream is string && data.stream.size() <= 30)) &&
+        (!('rollNo' in data) || (data.rollNo is string && data.rollNo.size() <= 20)) &&
+        (!('category' in data) || data.category in ['General', 'OBC', 'EBC', 'SC', 'ST']) &&
+        (!('aadharLast4' in data) || (data.aadharLast4 is string && data.aadharLast4.size() <= 16)) &&
+        (!('apaarId' in data) || (data.apaarId is string && data.apaarId.size() <= 30)) &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20 &&
+        data.address is string && data.address.size() >= 3 && data.address.size() <= 250 &&
+        (!('bloodGroup' in data) || (data.bloodGroup is string && data.bloodGroup.size() <= 10)) &&
+        (!('previousSchool' in data) || (data.previousSchool is string && data.previousSchool.size() <= 150)) &&
+        (!('academicYear' in data) || (data.academicYear is string && data.academicYear.size() <= 20)) &&
+        (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 250000)) &&
+        data.status in ['Pending', 'Approved'] &&
+        (!('downloadApproved' in data) || data.downloadApproved is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    match /admissions/{admissionId} {
+      allow get: if isValidId(admissionId) && (isAdmin() || (isSignedIn() && existing().createdBy == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().createdBy == request.auth.uid);
+      allow create: if isValidId(admissionId) && isSignedIn() && isValidAdmission(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || incoming().status == 'Pending');
+      allow update: if isValidId(admissionId) && isSignedIn() && isValidAdmission(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['admissionNo', 'studentName', 'fatherName', 'motherName', 'dob', 'gender', 'className', 'stream', 'rollNo', 'category', 'aadharLast4', 'apaarId', 'phone', 'address', 'bloodGroup', 'previousSchool', 'academicYear', 'photoDataUrl', 'status', 'downloadApproved', 'updatedAt'])) ||
+          (existing().createdBy == request.auth.uid && existing().status == 'Pending' && incoming().status == 'Pending' && incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'fatherName', 'motherName', 'dob', 'gender', 'className', 'stream', 'category', 'aadharLast4', 'apaarId', 'phone', 'address', 'bloodGroup', 'previousSchool', 'photoDataUrl', 'updatedAt']))
+        );
+      allow delete: if isValidId(admissionId) && isAdmin();
+    }
+
+    // Exam Schedules
+    function isValidExamSchedule(data) {
+      return data.keys().hasAll(['title', 'examType', 'className', 'session', 'entries', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['title', 'examType', 'className', 'session', 'startDate', 'endDate', 'attachmentName', 'attachmentDataUrl', 'entries', 'downloadApproved', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 150 &&
+        data.examType in ['Sent-Up', 'Half-Yearly', 'Annual', 'Monthly', 'Pre-Board'] &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 30 &&
+        data.session is string && data.session.size() >= 4 && data.session.size() <= 20 &&
+        (!('startDate' in data) || (data.startDate is string && data.startDate.size() <= 30)) &&
+        (!('endDate' in data) || (data.endDate is string && data.endDate.size() <= 30)) &&
+        (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 150)) &&
+        (!('attachmentDataUrl' in data) || (data.attachmentDataUrl is string && data.attachmentDataUrl.size() <= 350000)) &&
+        data.entries is list && data.entries.size() <= 20 &&
+        (data.entries.size() == 0 || data.entries[0] is map) &&
+        (!('downloadApproved' in data) || data.downloadApproved is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    match /exam_schedules/{scheduleId} {
+      allow get: if isValidId(scheduleId);
+      allow list: if true;
+      allow create: if isValidId(scheduleId) && isAdmin() && isValidExamSchedule(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(scheduleId) && isAdmin() && isValidExamSchedule(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'examType', 'className', 'session', 'startDate', 'endDate', 'attachmentName', 'attachmentDataUrl', 'entries', 'downloadApproved', 'updatedAt']);
+      allow delete: if isValidId(scheduleId) && isAdmin();
+    }
+
+    // Marksheets (Publicly readable ONLY when published)
+    function isValidMarksheet(data) {
+      return data.keys().hasAll(['rollCode', 'rollNo', 'studentName', 'fatherName', 'className', 'examName', 'session', 'subjects', 'totalObtained', 'totalMax', 'percentage', 'division', 'resultStatus', 'isPublished', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['rollCode', 'rollNo', 'registrationNo', 'studentName', 'fatherName', 'motherName', 'dob', 'className', 'stream', 'examName', 'session', 'subjects', 'totalObtained', 'totalMax', 'percentage', 'division', 'resultStatus', 'isPublished', 'downloadApproved', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.rollCode is string && data.rollCode.size() >= 2 && data.rollCode.size() <= 20 &&
+        data.rollNo is string && data.rollNo.size() >= 1 && data.rollNo.size() <= 30 &&
+        (!('registrationNo' in data) || (data.registrationNo is string && data.registrationNo.size() <= 40)) &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.fatherName is string && data.fatherName.size() >= 2 && data.fatherName.size() <= 100 &&
+        (!('motherName' in data) || (data.motherName is string && data.motherName.size() <= 100)) &&
+        (!('dob' in data) || (data.dob is string && data.dob.size() <= 30)) &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 20 &&
+        (!('stream' in data) || (data.stream is string && data.stream.size() <= 30)) &&
+        data.examName is string && data.examName.size() >= 2 && data.examName.size() <= 100 &&
+        data.session is string && data.session.size() >= 4 && data.session.size() <= 20 &&
+        data.subjects is list && data.subjects.size() >= 1 && data.subjects.size() <= 10 &&
+        data.subjects[0] is map &&
+        data.totalObtained is number && data.totalMax is number && data.percentage is number &&
+        data.division is string && data.division.size() <= 30 &&
+        data.resultStatus in ['PASS', 'COMPARTMENT', 'FAIL'] &&
+        data.isPublished is bool &&
+        (!('downloadApproved' in data) || data.downloadApproved is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    match /marksheets/{marksheetId} {
+      allow get: if isValidId(marksheetId) && (isAdmin() || existing().isPublished == true);
+      allow list: if isAdmin() || existing().isPublished == true;
+      allow create: if isValidId(marksheetId) && isAdmin() && isValidMarksheet(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(marksheetId) && isAdmin() && isValidMarksheet(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['isPublished', 'downloadApproved', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['rollCode', 'rollNo', 'registrationNo', 'studentName', 'fatherName', 'motherName', 'dob', 'className', 'stream', 'examName', 'session', 'subjects', 'totalObtained', 'totalMax', 'percentage', 'division', 'resultStatus', 'isPublished', 'downloadApproved', 'updatedAt'])
+        );
+      allow delete: if isValidId(marksheetId) && isAdmin();
+    }
+
+    // Notice Board
+    function isValidNotice(data) {
+      return data.keys().hasAll(['title', 'category', 'publishDate', 'summary', 'isUrgent', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['title', 'titleHi', 'category', 'noticeNumber', 'publishDate', 'summary', 'isUrgent', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 180 &&
+        (!('titleHi' in data) || (data.titleHi is string && data.titleHi.size() <= 180)) &&
+        data.category in ['Exam', 'Admission', 'Scholarship', 'Holiday', 'General', 'Bihar Govt Order'] &&
+        (!('noticeNumber' in data) || (data.noticeNumber is string && data.noticeNumber.size() <= 50)) &&
+        data.publishDate is string && data.publishDate.size() >= 4 && data.publishDate.size() <= 30 &&
+        data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 1200 &&
+        data.isUrgent is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    match /notices/{noticeId} {
+      allow get: if isValidId(noticeId);
+      allow list: if true;
+      allow create: if isValidId(noticeId) && isAdmin() && isValidNotice(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(noticeId) && isAdmin() && isValidNotice(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'titleHi', 'category', 'noticeNumber', 'publishDate', 'summary', 'isUrgent', 'updatedAt']);
+      allow delete: if isValidId(noticeId) && isAdmin();
+    }
+
+    // Holidays
+    function isValidHoliday(data) {
+      return data.keys().hasAll(['title', 'startDate', 'endDate', 'daysCount', 'category', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['title', 'titleHi', 'startDate', 'endDate', 'daysCount', 'category', 'orderSource', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        (!('titleHi' in data) || (data.titleHi is string && data.titleHi.size() <= 120)) &&
+        data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 30 &&
+        data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 30 &&
+        data.daysCount is number && data.daysCount >= 1 && data.daysCount <= 60 &&
+        data.category in ['Gazetted', 'Festival', 'Vacation', 'National'] &&
+        (!('orderSource' in data) || (data.orderSource is string && data.orderSource.size() <= 120)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    match /holidays/{holidayId} {
+      allow get: if isValidId(holidayId);
+      allow list: if true;
+      allow create: if isValidId(holidayId) && isAdmin() && isValidHoliday(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(holidayId) && isAdmin() && isValidHoliday(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'titleHi', 'startDate', 'endDate', 'daysCount', 'category', 'orderSource', 'updatedAt']);
+      allow delete: if isValidId(holidayId) && isAdmin();
+    }
+
+    // Syllabus
+    function isValidSyllabus(data) {
+      return data.keys().hasAll(['className', 'subject', 'chaptersSummary', 'academicYear', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['className', 'stream', 'subject', 'subjectCode', 'medium', 'bookName', 'chaptersSummary', 'academicYear', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 30 &&
+        (!('stream' in data) || (data.stream is string && data.stream.size() <= 30)) &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 80 &&
+        (!('subjectCode' in data) || (data.subjectCode is string && data.subjectCode.size() <= 20)) &&
+        (!('medium' in data) || (data.medium is string && data.medium.size() <= 30)) &&
+        (!('bookName' in data) || (data.bookName is string && data.bookName.size() <= 120)) &&
+        data.chaptersSummary is string && data.chaptersSummary.size() >= 2 && data.chaptersSummary.size() <= 1500 &&
+        data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    match /syllabus/{syllabusId} {
+      allow get: if isValidId(syllabusId);
+      allow list: if true;
+      allow create: if isValidId(syllabusId) && isAdmin() && isValidSyllabus(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(syllabusId) && isAdmin() && isValidSyllabus(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['className', 'stream', 'subject', 'subjectCode', 'medium', 'bookName', 'chaptersSummary', 'academicYear', 'updatedAt']);
+      allow delete: if isValidId(syllabusId) && isAdmin();
+    }
+
+    // Occasion Photos (Home Page Event Slide)
+    function isValidOccasion(data) {
+      return data.keys().hasAll(['title', 'category', 'eventDate', 'photoDataUrl', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['title', 'titleHi', 'category', 'eventDate', 'caption', 'photoDataUrl', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        (!('titleHi' in data) || (data.titleHi is string && data.titleHi.size() <= 140)) &&
+        data.category in ['National Day', 'Cultural & Puja', 'Sports & Science', 'Academic Award', 'School Event'] &&
+        data.eventDate is string && data.eventDate.size() >= 4 && data.eventDate.size() <= 30 &&
+        (!('caption' in data) || (data.caption is string && data.caption.size() <= 400)) &&
+        data.photoDataUrl is string && data.photoDataUrl.size() >= 10 && data.photoDataUrl.size() <= 300000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    match /occasions/{occasionId} {
+      allow get: if isValidId(occasionId);
+      allow list: if true;
+      allow create: if isValidId(occasionId) && isSignedIn() && isValidOccasion(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(occasionId) && isAdmin() && isValidOccasion(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'titleHi', 'category', 'eventDate', 'caption', 'photoDataUrl', 'updatedAt']);
+      allow delete: if isValidId(occasionId) && isAdmin();
+    }
+
+    // Leadership Profiles (Top of Home Page: Education Minister, DEO, Principal in Seniority Order)
+    function isValidLeadership(data) {
+      return data.keys().hasAll(['seniorityRank', 'authorityLevel', 'name', 'designation', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['seniorityRank', 'authorityLevel', 'name', 'nameHi', 'designation', 'designationHi', 'photoDataUrl', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.seniorityRank is number && data.seniorityRank >= 1 && data.seniorityRank <= 20 &&
+        data.authorityLevel in ['Education Minister of Bihar', 'District Education Officer (DEO)', 'Principal', 'Other Official'] &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 100)) &&
+        data.designation is string && data.designation.size() >= 2 && data.designation.size() <= 140 &&
+        (!('designationHi' in data) || (data.designationHi is string && data.designationHi.size() <= 140)) &&
+        (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 250000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    match /leadership/{leaderId} {
+      allow get: if isValidId(leaderId);
+      allow list: if true;
+      allow create: if isValidId(leaderId) && isAdmin() && isValidLeadership(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(leaderId) && isAdmin() && isValidLeadership(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['seniorityRank', 'authorityLevel', 'name', 'nameHi', 'designation', 'designationHi', 'photoDataUrl', 'updatedAt']);
+      allow delete: if isValidId(leaderId) && isAdmin();
+    }
+
+    // School Logos (Admin Upload, Activate & Delete Old Updated Logos)
+    function isValidSchoolLogo(data) {
+      return data.keys().hasAll(['label', 'logoDataUrl', 'isActive', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['label', 'logoDataUrl', 'isActive', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.label is string && data.label.size() >= 2 && data.label.size() <= 100 &&
+        data.logoDataUrl is string && data.logoDataUrl.size() >= 10 && data.logoDataUrl.size() <= 260000 &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    match /school_logos/{logoId} {
+      allow get: if isValidId(logoId);
+      allow list: if true;
+      allow create: if isValidId(logoId) && isAdmin() && isValidSchoolLogo(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(logoId) && isAdmin() && isValidSchoolLogo(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['label', 'logoDataUrl', 'isActive', 'updatedAt']);
+      allow delete: if isValidId(logoId) && isAdmin();
+    }
+
+    // Appreciation Certificates (Student, Principal, Teacher, Clerk)
+    function isValidCertificate(data) {
+      return data.keys().hasAll(['certificateNo', 'recipientRole', 'recipientName', 'designationOrClass', 'awardTitle', 'citation', 'issueDate', 'themeStyle', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['certificateNo', 'recipientRole', 'recipientName', 'recipientNameHi', 'designationOrClass', 'awardTitle', 'awardTitleHi', 'citation', 'occasion', 'issueDate', 'session', 'themeStyle', 'photoDataUrl', 'signatoryLeftLabel', 'signatoryRightLabel', 'downloadApproved', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.certificateNo is string && data.certificateNo.size() >= 2 && data.certificateNo.size() <= 50 &&
+        data.recipientRole in ['Student', 'Principal', 'Teacher', 'Clerk'] &&
+        data.recipientName is string && data.recipientName.size() >= 2 && data.recipientName.size() <= 100 &&
+        (!('recipientNameHi' in data) || (data.recipientNameHi is string && data.recipientNameHi.size() <= 100)) &&
+        data.designationOrClass is string && data.designationOrClass.size() >= 2 && data.designationOrClass.size() <= 140 &&
+        data.awardTitle is string && data.awardTitle.size() >= 2 && data.awardTitle.size() <= 140 &&
+        (!('awardTitleHi' in data) || (data.awardTitleHi is string && data.awardTitleHi.size() <= 140)) &&
+        data.citation is string && data.citation.size() >= 10 && data.citation.size() <= 600 &&
+        (!('occasion' in data) || (data.occasion is string && data.occasion.size() <= 140)) &&
+        data.issueDate is string && data.issueDate.size() >= 4 && data.issueDate.size() <= 30 &&
+        (!('session' in data) || (data.session is string && data.session.size() <= 20)) &&
+        data.themeStyle in ['royal-gold', 'bihar-heritage', 'emerald-crest', 'classic-ivory'] &&
+        (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 250000)) &&
+        (!('signatoryLeftLabel' in data) || (data.signatoryLeftLabel is string && data.signatoryLeftLabel.size() <= 100)) &&
+        (!('signatoryRightLabel' in data) || (data.signatoryRightLabel is string && data.signatoryRightLabel.size() <= 100)) &&
+        (!('downloadApproved' in data) || data.downloadApproved is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    match /certificates/{certificateId} {
+      allow get: if isValidId(certificateId);
+      allow list: if true;
+      allow create: if isValidId(certificateId) && isAdmin() && isValidCertificate(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(certificateId) && isAdmin() && isValidCertificate(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['certificateNo', 'recipientRole', 'recipientName', 'recipientNameHi', 'designationOrClass', 'awardTitle', 'awardTitleHi', 'citation', 'occasion', 'issueDate', 'session', 'themeStyle', 'photoDataUrl', 'signatoryLeftLabel', 'signatoryRightLabel', 'downloadApproved', 'updatedAt']);
+      allow delete: if isValidId(certificateId) && isAdmin();
+    }
+
+    // Registered Mobile Users (PII-isolated: strictly Admin read/write)
+    function isValidRegisteredMobile(data) {
+      return data.keys().hasAll(['fullName', 'mobile', 'role', 'isActive', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['fullName', 'mobile', 'role', 'referenceCode', 'isActive', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.mobile is string && data.mobile.size() >= 10 && data.mobile.size() <= 20 &&
+        data.role in ['Student', 'Parent', 'Teacher', 'Clerk', 'Principal'] &&
+        (!('referenceCode' in data) || (data.referenceCode is string && data.referenceCode.size() <= 40)) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    match /registered_mobiles/{mobileId} {
+      allow get: if isValidId(mobileId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(mobileId) && isAdmin() && isValidRegisteredMobile(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(mobileId) && isAdmin() && isValidRegisteredMobile(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'mobile', 'role', 'referenceCode', 'isActive', 'updatedAt']);
+      allow delete: if isValidId(mobileId) && isAdmin();
+    }
+  }
+}

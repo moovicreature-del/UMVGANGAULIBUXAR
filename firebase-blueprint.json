@@ -1,0 +1,362 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized school administrator account",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Principal", "Admin", "Clerk"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "SchoolSettings": {
+      "title": "SchoolSettings",
+      "description": "School metadata and active Bihar Govt school timings schedule",
+      "type": "object",
+      "properties": {
+        "schoolNameEn": { "type": "string", "maxLength": 150 },
+        "schoolNameHi": { "type": "string", "maxLength": 150 },
+        "udiseCode": { "type": "string", "maxLength": 30 },
+        "bsebCode": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 250 },
+        "principalName": { "type": "string", "maxLength": 100 },
+        "currentShift": { "type": "string", "enum": ["Day", "Morning"] },
+        "effectiveDate": { "type": "string", "maxLength": 40 },
+        "timingsNote": { "type": "string", "maxLength": 300 },
+        "periods": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["schoolNameEn", "schoolNameHi", "currentShift", "periods", "updatedAt", "updatedBy"]
+    },
+    "StaffProfile": {
+      "title": "StaffProfile",
+      "description": "Public teaching and non-teaching staff profile for home page slider and directory",
+      "type": "object",
+      "properties": {
+        "staffCode": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 100 },
+        "nameHi": { "type": "string", "maxLength": 100 },
+        "designation": { "type": "string", "maxLength": 100 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "qualification": { "type": "string", "maxLength": 120 },
+        "teacherType": { "type": "string", "enum": ["Principal", "BPSC TRE", "Niyojit", "Guest", "Non-Teaching"] },
+        "joiningYear": { "type": "string", "maxLength": 20 },
+        "photoDataUrl": { "type": "string", "maxLength": 250000 },
+        "isActive": { "type": "boolean" },
+        "downloadApproved": { "type": "boolean" },
+        "order": { "type": "number" },
+        "mobileForIdCard": { "type": "string", "maxLength": 30 },
+        "bloodGroup": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["staffCode", "name", "designation", "subject", "teacherType", "isActive", "createdAt", "updatedAt", "createdBy"]
+    },
+    "AdmissionRecord": {
+      "title": "AdmissionRecord",
+      "description": "Bihar Govt School student admission record with ID card details",
+      "type": "object",
+      "properties": {
+        "admissionNo": { "type": "string", "maxLength": 40 },
+        "studentName": { "type": "string", "maxLength": 100 },
+        "fatherName": { "type": "string", "maxLength": 100 },
+        "motherName": { "type": "string", "maxLength": 100 },
+        "dob": { "type": "string", "maxLength": 30 },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Other"] },
+        "className": { "type": "string", "maxLength": 20 },
+        "stream": { "type": "string", "maxLength": 30 },
+        "rollNo": { "type": "string", "maxLength": 20 },
+        "category": { "type": "string", "enum": ["General", "OBC", "EBC", "SC", "ST"] },
+        "aadharLast4": { "type": "string", "maxLength": 16 },
+        "apaarId": { "type": "string", "maxLength": 30 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "address": { "type": "string", "maxLength": 250 },
+        "bloodGroup": { "type": "string", "maxLength": 10 },
+        "previousSchool": { "type": "string", "maxLength": 150 },
+        "academicYear": { "type": "string", "maxLength": 20 },
+        "photoDataUrl": { "type": "string", "maxLength": 250000 },
+        "status": { "type": "string", "enum": ["Pending", "Approved"] },
+        "downloadApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["admissionNo", "studentName", "fatherName", "motherName", "dob", "gender", "className", "phone", "address", "status", "createdAt", "updatedAt", "createdBy"]
+    },
+    "ExamSchedule": {
+      "title": "ExamSchedule",
+      "description": "Uploaded Bihar Board / school examination timetable",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 150 },
+        "examType": { "type": "string", "enum": ["Sent-Up", "Half-Yearly", "Annual", "Monthly", "Pre-Board"] },
+        "className": { "type": "string", "maxLength": 30 },
+        "session": { "type": "string", "maxLength": 20 },
+        "startDate": { "type": "string", "maxLength": 30 },
+        "endDate": { "type": "string", "maxLength": 30 },
+        "attachmentName": { "type": "string", "maxLength": 150 },
+        "attachmentDataUrl": { "type": "string", "maxLength": 350000 },
+        "entries": { "type": "array" },
+        "downloadApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["title", "examType", "className", "session", "entries", "createdAt", "updatedAt", "createdBy"]
+    },
+    "MarksheetRecord": {
+      "title": "MarksheetRecord",
+      "description": "Student marksheet with BSEB-pattern marks and publish state",
+      "type": "object",
+      "properties": {
+        "rollCode": { "type": "string", "maxLength": 20 },
+        "rollNo": { "type": "string", "maxLength": 30 },
+        "registrationNo": { "type": "string", "maxLength": 40 },
+        "studentName": { "type": "string", "maxLength": 100 },
+        "fatherName": { "type": "string", "maxLength": 100 },
+        "motherName": { "type": "string", "maxLength": 100 },
+        "dob": { "type": "string", "maxLength": 30 },
+        "className": { "type": "string", "maxLength": 20 },
+        "stream": { "type": "string", "maxLength": 30 },
+        "examName": { "type": "string", "maxLength": 100 },
+        "session": { "type": "string", "maxLength": 20 },
+        "subjects": { "type": "array" },
+        "totalObtained": { "type": "number" },
+        "totalMax": { "type": "number" },
+        "percentage": { "type": "number" },
+        "division": { "type": "string", "maxLength": 30 },
+        "resultStatus": { "type": "string", "enum": ["PASS", "COMPARTMENT", "FAIL"] },
+        "isPublished": { "type": "boolean" },
+        "downloadApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["rollCode", "rollNo", "studentName", "fatherName", "className", "examName", "session", "subjects", "totalObtained", "totalMax", "percentage", "division", "resultStatus", "isPublished", "createdAt", "updatedAt", "createdBy"]
+    },
+    "SchoolNotice": {
+      "title": "SchoolNotice",
+      "description": "School notice board circular",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 180 },
+        "titleHi": { "type": "string", "maxLength": 180 },
+        "category": { "type": "string", "enum": ["Exam", "Admission", "Scholarship", "Holiday", "General", "Bihar Govt Order"] },
+        "noticeNumber": { "type": "string", "maxLength": 50 },
+        "publishDate": { "type": "string", "maxLength": 30 },
+        "summary": { "type": "string", "maxLength": 1200 },
+        "isUrgent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["title", "category", "publishDate", "summary", "isUrgent", "createdAt", "updatedAt", "createdBy"]
+    },
+    "HolidayEntry": {
+      "title": "HolidayEntry",
+      "description": "Bihar Govt School Holiday Calendar entry",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "titleHi": { "type": "string", "maxLength": 120 },
+        "startDate": { "type": "string", "maxLength": 30 },
+        "endDate": { "type": "string", "maxLength": 30 },
+        "daysCount": { "type": "number" },
+        "category": { "type": "string", "enum": ["Gazetted", "Festival", "Vacation", "National"] },
+        "orderSource": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["title", "startDate", "endDate", "daysCount", "category", "createdAt", "updatedAt", "createdBy"]
+    },
+    "SyllabusEntry": {
+      "title": "SyllabusEntry",
+      "description": "Bihar Board SCERT / NCERT syllabus entry",
+      "type": "object",
+      "properties": {
+        "className": { "type": "string", "maxLength": 30 },
+        "stream": { "type": "string", "maxLength": 30 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "subjectCode": { "type": "string", "maxLength": 20 },
+        "medium": { "type": "string", "maxLength": 30 },
+        "bookName": { "type": "string", "maxLength": 120 },
+        "chaptersSummary": { "type": "string", "maxLength": 1500 },
+        "academicYear": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["className", "subject", "chaptersSummary", "academicYear", "createdAt", "updatedAt", "createdBy"]
+    },
+    "OccasionPhoto": {
+      "title": "OccasionPhoto",
+      "description": "School occasion and celebration photo displayed on home page slide",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 140 },
+        "titleHi": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "enum": ["National Day", "Cultural & Puja", "Sports & Science", "Academic Award", "School Event"] },
+        "eventDate": { "type": "string", "maxLength": 30 },
+        "caption": { "type": "string", "maxLength": 400 },
+        "photoDataUrl": { "type": "string", "maxLength": 300000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["title", "category", "eventDate", "photoDataUrl", "createdAt", "updatedAt", "createdBy"]
+    },
+    "LeadershipProfile": {
+      "title": "LeadershipProfile",
+      "description": "Seniority-ordered Bihar Education Leadership profile (Education Minister, DEO, Principal) displayed at top of Home page",
+      "type": "object",
+      "properties": {
+        "seniorityRank": { "type": "number" },
+        "authorityLevel": { "type": "string", "enum": ["Education Minister of Bihar", "District Education Officer (DEO)", "Principal", "Other Official"] },
+        "name": { "type": "string", "maxLength": 100 },
+        "nameHi": { "type": "string", "maxLength": 100 },
+        "designation": { "type": "string", "maxLength": 140 },
+        "designationHi": { "type": "string", "maxLength": 140 },
+        "photoDataUrl": { "type": "string", "maxLength": 250000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["seniorityRank", "authorityLevel", "name", "designation", "createdAt", "updatedAt", "createdBy"]
+    },
+    "SchoolLogo": {
+      "title": "SchoolLogo",
+      "description": "Uploaded school emblem/logo history with active flag managed by Admin",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "maxLength": 100 },
+        "logoDataUrl": { "type": "string", "maxLength": 260000 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["label", "logoDataUrl", "isActive", "createdAt", "updatedAt", "createdBy"]
+    },
+    "AppreciationCertificate": {
+      "title": "AppreciationCertificate",
+      "description": "Ceremonial Appreciation Certificate for Student, Principal, Teacher, or Clerk",
+      "type": "object",
+      "properties": {
+        "certificateNo": { "type": "string", "maxLength": 50 },
+        "recipientRole": { "type": "string", "enum": ["Student", "Principal", "Teacher", "Clerk"] },
+        "recipientName": { "type": "string", "maxLength": 100 },
+        "recipientNameHi": { "type": "string", "maxLength": 100 },
+        "designationOrClass": { "type": "string", "maxLength": 140 },
+        "awardTitle": { "type": "string", "maxLength": 140 },
+        "awardTitleHi": { "type": "string", "maxLength": 140 },
+        "citation": { "type": "string", "maxLength": 600 },
+        "occasion": { "type": "string", "maxLength": 140 },
+        "issueDate": { "type": "string", "maxLength": 30 },
+        "session": { "type": "string", "maxLength": 20 },
+        "themeStyle": { "type": "string", "enum": ["royal-gold", "bihar-heritage", "emerald-crest", "classic-ivory"] },
+        "photoDataUrl": { "type": "string", "maxLength": 250000 },
+        "signatoryLeftLabel": { "type": "string", "maxLength": 100 },
+        "signatoryRightLabel": { "type": "string", "maxLength": 100 },
+        "downloadApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["certificateNo", "recipientRole", "recipientName", "designationOrClass", "awardTitle", "citation", "issueDate", "themeStyle", "createdAt", "updatedAt", "createdBy"]
+    },
+    "RegisteredMobileUser": {
+      "title": "RegisteredMobileUser",
+      "description": "Admin-registered mobile numbers authorized to download approved documents",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "maxLength": 100 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "role": { "type": "string", "enum": ["Student", "Parent", "Teacher", "Clerk", "Principal"] },
+        "referenceCode": { "type": "string", "maxLength": 40 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["fullName", "mobile", "role", "isActive", "createdAt", "updatedAt", "createdBy"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin records"
+    },
+    "/school_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SchoolSettings" },
+      "description": "School settings and active bell timings"
+    },
+    "/staff_public/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffProfile" },
+      "description": "Public staff profiles displayed in home page carousel and directory"
+    },
+    "/admissions/{admissionId}": {
+      "schema": { "$ref": "#/entities/AdmissionRecord" },
+      "description": "Student admission forms and ID card registry (PII protected)"
+    },
+    "/exam_schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/ExamSchedule" },
+      "description": "Published exam timetables and circular uploads"
+    },
+    "/marksheets/{marksheetId}": {
+      "schema": { "$ref": "#/entities/MarksheetRecord" },
+      "description": "Student marksheets; published marksheets are readable publicly by students"
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/SchoolNotice" },
+      "description": "Public school notice board entries"
+    },
+    "/holidays/{holidayId}": {
+      "schema": { "$ref": "#/entities/HolidayEntry" },
+      "description": "Bihar Government school holiday list"
+    },
+    "/syllabus/{syllabusId}": {
+      "schema": { "$ref": "#/entities/SyllabusEntry" },
+      "description": "Bihar Board class-wise syllabus directory"
+    },
+    "/occasions/{occasionId}": {
+      "schema": { "$ref": "#/entities/OccasionPhoto" },
+      "description": "School occasion and event photos displayed in home page slide"
+    },
+    "/leadership/{leaderId}": {
+      "schema": { "$ref": "#/entities/LeadershipProfile" },
+      "description": "Top-of-home-page leadership portraits ordered by seniority (Education Minister, DEO, Principal)"
+    },
+    "/school_logos/{logoId}": {
+      "schema": { "$ref": "#/entities/SchoolLogo" },
+      "description": "School emblem/logos uploaded by Principal Admin with active selection and delete history"
+    },
+    "/certificates/{certificateId}": {
+      "schema": { "$ref": "#/entities/AppreciationCertificate" },
+      "description": "Appreciation certificates issued to Students, Principal, Teachers, and Clerks"
+    },
+    "/registered_mobiles/{mobileId}": {
+      "schema": { "$ref": "#/entities/RegisteredMobileUser" },
+      "description": "Registered mobile numbers authorized for document downloads (PII protected, Admin only)"
+    }
+  }
+}
