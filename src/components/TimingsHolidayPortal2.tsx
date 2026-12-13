@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Plus, Save, Printer, Clock, Calendar, Edit3, Trash2 } from 'lucide-react';
 import { HolidayEntry, SchoolSettings, TimingPeriod } from '../types';
-import { DAY_SHIFT_PERIODS, MORNING_SHIFT_PERIODS } from '../data/vidyalayaData';
+import { DAY_SHIFT_PERIODS, MORNING_SHIFT_PERIODS } from '../data/vidyalayaData2';
+import { useLanguage } from '../contexts/LanguageContext';
 
 interface TimingsAndHolidaySectionProps {
   settings: SchoolSettings;
@@ -26,6 +27,7 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
   onUpdateHoliday,
   onDeleteHoliday,
 }) => {
+  const { isHi, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<SubTab>('timings');
 
   // Timings Editor State
@@ -132,10 +134,13 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
       <div className="no-print flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#E5E0D8] pb-5">
         <div className="space-y-1">
           <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
-            Daily Bell Schedule & State Calendar · समय-सारणी व अवकाश तालिका
+            {t(
+              'Daily Bell Schedule & State Calendar · समय-सारणी व अवकाश तालिका',
+              'दैनिक घंटी समय-सारणी एवं राज्य अवकाश कैलेंडर'
+            )}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1C1917]">
-            School Timings & Bihar School Holidays
+            {t('School Timings & Bihar School Holidays', 'विद्यालय समय एवं बिहार अवकाश तालिका')}
           </h1>
         </div>
 
@@ -149,7 +154,7 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            <span>School Timings</span>
+            <span>{t('School Timings', 'विद्यालय समय')}</span>
           </button>
           <button
             onClick={() => setActiveTab('holidays')}
@@ -160,7 +165,7 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
             }`}
           >
             <Calendar className="w-3.5 h-3.5" />
-            <span>Bihar Holidays</span>
+            <span>{t('Bihar Holidays', 'बिहार अवकाश')}</span>
           </button>
         </div>
       </div>
@@ -184,8 +189,14 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
                   </p>
                   <h2 className="font-display text-xl font-bold text-[#1C1917]">
                     {settings.currentShift === 'Morning'
-                      ? 'Morning Shift Schedule (06:30 AM – 11:30 AM)'
-                      : 'Day Shift Schedule (09:00 AM – 04:00 PM)'}
+                      ? t(
+                          'Morning Shift Schedule (06:30 AM – 11:30 AM)',
+                          'प्रातःकालीन पाली समय-सारणी (06:30 AM – 11:30 AM)'
+                        )
+                      : t(
+                          'Day Shift Schedule (09:00 AM – 04:00 PM)',
+                          'दिवा पाली समय-सारणी (09:00 AM – 04:00 PM)'
+                        )}
                   </h2>
                   <p className="text-sm text-[#44403C] max-w-2xl">{settings.timingsNote}</p>
                 </div>
@@ -202,14 +213,16 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
                   }}
                   className="px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
                 >
-                  {editingTimings ? 'Cancel Update' : 'Update School Timings'}
+                  {editingTimings
+                    ? t('Cancel Update', 'अपडेट रद्द करें')
+                    : t('Update School Timings', 'विद्यालय समय अपडेट करें')}
                 </button>
                 <button
                   onClick={() => window.print()}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1C1917] border border-[#D6CEBE] rounded-lg hover:bg-[#F5F0E6]"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  <span>Print</span>
+                  <span>{t('Print', 'प्रिंट करें')}</span>
                 </button>
               </div>
             </div>

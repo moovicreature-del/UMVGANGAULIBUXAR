@@ -1,33 +1,61 @@
 import React, { useState, useCallback } from 'react';
-import { Award, CheckCircle2, ImagePlus, SlidersHorizontal, X } from 'lucide-react';
-import { PortalSection } from './types';
-import { useSchoolData } from './hooks/useVidyalayaDataStore2';
+import {
+  Award,
+  CheckCircle2,
+  Edit3,
+  ImagePlus,
+  Printer,
+  SlidersHorizontal,
+  UserCheck,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { ApprovalStatus, PortalSection } from './types';
+import { useSchoolData } from './hooks/useVidyalayaDataStore9';
+import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
+import { useOnlineStatus } from './hooks/usePWAInstall';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { SchoolHeader } from './components/SchoolHeader2';
-import { HomeSection } from './components/VidyalayaHomeSection4';
-import { AdmissionAndIdSection } from './components/SchoolAdmissionIdPortal2';
-import { ExamAndMarksheetSection } from './components/ExamMarksheetPortal2';
+import { SchoolHeader } from './components/SchoolHeader6';
+import { HomeSection } from './components/VidyalayaHomeSection11';
+import { StaffPortalSection } from './components/StaffPortalSection2';
+import { AdmissionAndIdSection } from './components/SchoolAdmissionIdPortal8';
+import { ExamAndMarksheetSection } from './components/ExamMarksheetPortal7';
 import { SyllabusAndNoticeSection } from './components/SyllabusAndNoticeSection2';
 import { TimingsAndHolidaySection } from './components/TimingsHolidayPortal2';
-import { AppreciationCertificatePortal } from './components/AppreciationCertificatePortal4';
-import { SchoolFooter } from './components/SchoolFooter3';
+import { AppreciationCertificatePortal } from './components/AppreciationCertificatePortal9';
+import { DownloadPrintCenter } from './components/DownloadPrintCenter7';
+import { MotivationalQuotesPortal } from './components/MotivationalQuotesPortal';
+import { SchoolFooter } from './components/SchoolFooter8';
 import { LogoManagerModal } from './components/LogoManagerModal';
 import { AdminAuthModal } from './components/AdminAuthModal';
-import { AdminControlCenter } from './components/AdminControlCenter';
+import { AdminCmsTab, AdminControlCenter } from './components/AdminControlCenter8';
 import { MobileDownloadGateModal } from './components/MobileDownloadGateModal';
+import {
+  PendingApprovalModal,
+  PendingApprovalPayload,
+} from './components/PendingApprovalModal';
+import { WebsiteDownloadModal } from './components/WebsiteDownloadModal';
+import { WebsiteShareModal } from './components/WebsiteShareModal';
 
 interface PendingDownloadRequest {
   title: string;
   isApprovedByAdmin: boolean;
+  approvalStatus?: ApprovalStatus;
   onApproved: () => void;
 }
 
 function SchoolPortalContent() {
+  const { t } = useLanguage();
+  const isOnline = useOnlineStatus();
   const [activeSection, setActiveSection] = useState<PortalSection>('home');
   const [showLogoModal, setShowLogoModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showControlCenter, setShowControlCenter] = useState(false);
+  const [controlCenterTab, setControlCenterTab] = useState<AdminCmsTab>('approvals-mobiles');
   const [downloadGate, setDownloadGate] = useState<PendingDownloadRequest | null>(null);
+  const [pendingPopup, setPendingPopup] = useState<PendingApprovalPayload | null>(null);
+  const [showDownloadWebsite, setShowDownloadWebsite] = useState(false);
+  const [showShareWebsite, setShowShareWebsite] = useState(false);
 
   const {
     user,
@@ -37,6 +65,10 @@ function SchoolPortalContent() {
     claimAdminCredentials,
     loginWithAdminCredentials,
     logout,
+    loggedInStaff,
+    loginStaff,
+    claimStaffFirstTimePassword,
+    logoutStaff,
     cloudNotice,
     setCloudNotice,
     settings,
@@ -59,13 +91,17 @@ function SchoolPortalContent() {
     saveRegisteredMobile,
     deleteRegisteredMobile,
     registerStaffMember,
+    submitStaffCardRequest,
     updateStaffMember,
-    toggleStaffDownloadApproval,
+    assignClassTeacher,
+    setStaffLoginPassword,
+    setStaffApprovalStatus,
     deleteStaffMember,
     submitAdmission,
+    submitStudentCardRequest,
     updateAdmission,
     approveAdmission,
-    toggleAdmissionDownloadApproval,
+    setAdmissionApprovalStatus,
     deleteAdmission,
     addOccasionPhoto,
     updateOccasionPhoto,
@@ -80,14 +116,14 @@ function SchoolPortalContent() {
     addSyllabus,
     deleteSyllabus,
     addExamSchedule,
-    toggleExamDownloadApproval,
+    setExamApprovalStatus,
     deleteExamSchedule,
     saveMarksheet,
     togglePublishMarksheet,
-    toggleMarksheetDownloadApproval,
+    setMarksheetApprovalStatus,
     deleteMarksheet,
     saveCertificate,
-    toggleCertificateDownloadApproval,
+    setCertificateApprovalStatus,
     deleteCertificate,
     saveLeadershipProfile,
     deleteLeadershipProfile,
@@ -97,7 +133,12 @@ function SchoolPortalContent() {
   } = useSchoolData();
 
   const requestGuardedDownload = useCallback(
-    (documentTitle: string, isApprovedByAdmin: boolean, onApproved: () => void) => {
+    (
+      documentTitle: string,
+      isApprovedByAdmin: boolean,
+      onApproved: () => void,
+      approvalStatus?: ApprovalStatus
+    ) => {
       if (isAdmin) {
         onApproved();
         return;
@@ -107,6 +148,7 @@ function SchoolPortalContent() {
         setDownloadGate({
           title: documentTitle,
           isApprovedByAdmin: false,
+          approvalStatus,
           onApproved,
         });
         return;
@@ -120,11 +162,17 @@ function SchoolPortalContent() {
       setDownloadGate({
         title: documentTitle,
         isApprovedByAdmin: true,
+        approvalStatus: approvalStatus || 'Approved',
         onApproved,
       });
     },
     [isAdmin, verifiedDownloadUser]
   );
+
+  const openControlCenterAt = (tab: AdminCmsTab) => {
+    setControlCenterTab(tab);
+    setShowControlCenter(true);
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917]">
@@ -134,24 +182,68 @@ function SchoolPortalContent() {
         user={user}
         adminSessionId={adminSessionId}
         isAdmin={isAdmin}
+        loggedInStaff={loggedInStaff}
         onLogin={() => setShowAuthModal(true)}
         onLogout={logout}
+        onOpenDownloadWebsite={() => setShowDownloadWebsite(true)}
+        onOpenShareWebsite={() => setShowShareWebsite(true)}
       />
+
+      {!isOnline && (
+        <div className="no-print bg-[#FEF3C7] border-b border-[#FDE68A] text-[#92400E] text-xs px-4 py-1.5">
+          <div className="max-w-7xl mx-auto flex items-center gap-2 font-medium">
+            <WifiOff className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {t(
+                'Offline Mode — Cached school portal data is currently displayed.',
+                'ऑफ़लाइन मोड — अभी कैश्ड विद्यालय पोर्टल डेटा दिखाया जा रहा है।'
+              )}
+            </span>
+          </div>
+        </div>
+      )}
 
       {isAdmin && (
         <div className="no-print bg-[#FFFBEB] border-b border-[#FDE68A] text-[#92400E] text-xs px-4 py-2">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
             <span className="font-semibold">
-              Admin Full Control ({adminSessionId || user?.email}) · विद्यालय पूर्ण प्रशासन नियंत्रण
+              {t(
+                `Admin Full Control (${adminSessionId || user?.email}) · विद्यालय पूर्ण प्रशासन नियंत्रण`,
+                `एडमिन पूर्ण प्रशासन नियंत्रण (${adminSessionId || user?.email})`
+              )}
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setShowControlCenter(true)}
+                onClick={() => openControlCenterAt('approvals-mobiles')}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] transition-colors"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>Admin Control Center (Edit / Delete / Approve)</span>
+                <span>{t('Admin Control Center', 'एडमिन कंट्रोल सेंटर')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openControlCenterAt('staff')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0F766E] rounded-lg hover:bg-[#115E59] transition-colors"
+              >
+                <UserCheck className="w-3.5 h-3.5" />
+                <span>{t('Assign Class Teacher', 'वर्ग शिक्षक नियुक्ति')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openControlCenterAt('signatures')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#B45309] rounded-lg hover:bg-[#92400E] transition-colors"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>{t('Signatures & Stamp', 'हस्ताक्षर व मुहर')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveSection('download-print')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#1C1917] rounded-lg hover:bg-[#292524] transition-colors"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>{t('Download & Print', 'डाउनलोड व प्रिंट')}</span>
               </button>
               <button
                 type="button"
@@ -159,7 +251,7 @@ function SchoolPortalContent() {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#9A3412] rounded-lg hover:bg-[#7C2D12] transition-colors"
               >
                 <Award className="w-3.5 h-3.5" />
-                <span>Issue Certificate</span>
+                <span>{t('Issue Certificate', 'प्रमाण-पत्र जारी करें')}</span>
               </button>
               <button
                 type="button"
@@ -167,7 +259,41 @@ function SchoolPortalContent() {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] transition-colors"
               >
                 <ImagePlus className="w-3.5 h-3.5" />
-                <span>Manage School Logo</span>
+                <span>{t('Manage School Logo', 'विद्यालय लोगो प्रबंधन')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {loggedInStaff && (
+        <div className="no-print bg-[#F0FDF4] border-b border-[#BBF7D0] text-[#166534] text-xs px-4 py-2">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <UserCheck className="w-3.5 h-3.5" />
+              <span>
+                {t('Staff Logged In', 'स्टाफ लॉगिन')}: {loggedInStaff.name} ({loggedInStaff.staffCode})
+                {loggedInStaff.isClassTeacher && loggedInStaff.assignedClass
+                  ? ` · ${t('Class Teacher', 'वर्ग शिक्षक')} (${loggedInStaff.assignedClass})`
+                  : ''}
+              </span>
+            </span>
+            <div className="flex items-center gap-3">
+              {activeSection !== 'staff-portal' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('staff-portal')}
+                  className="font-semibold underline hover:text-[#14532D]"
+                >
+                  {t('Open Staff / Class Teacher Portal', 'स्टाफ / वर्ग शिक्षक पोर्टल खोलें')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={logoutStaff}
+                className="font-semibold text-[#B91C1C] hover:underline"
+              >
+                {t('Staff Logout', 'स्टाफ लॉग आउट')}
               </button>
             </div>
           </div>
@@ -175,21 +301,22 @@ function SchoolPortalContent() {
       )}
 
       {!isAdmin && verifiedDownloadUser && (
-        <div className="no-print bg-[#F0FDF4] border-b border-[#BBF7D0] text-[#166534] text-xs px-4 py-2">
+        <div className="no-print bg-[#EFF6FF] border-b border-[#BFDBFE] text-[#1E3A8A] text-xs px-4 py-2">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>
-                Registered Download Session: {verifiedDownloadUser.fullName} (
+                {t('Registered Download Session', 'पंजीकृत डाउनलोड सत्र')}:{' '}
+                {verifiedDownloadUser.fullName} (
                 <span className="font-mono-tabular">{verifiedDownloadUser.mobile}</span>)
               </span>
             </span>
             <button
               type="button"
               onClick={clearVerifiedDownloadUser}
-              className="font-semibold underline hover:text-[#14532D]"
+              className="font-semibold underline hover:text-[#172554]"
             >
-              Switch Registered Mobile
+              {t('Switch Registered Mobile', 'पंजीकृत मोबाइल बदलें')}
             </button>
           </div>
         </div>
@@ -205,7 +332,7 @@ function SchoolPortalContent() {
                   onClick={() => setShowAuthModal(true)}
                   className="font-semibold underline hover:text-[#172554]"
                 >
-                  Admin Login
+                  {t('Admin Login', 'एडमिन लॉगिन')}
                 </button>
               )}
               <button
@@ -230,17 +357,27 @@ function SchoolPortalContent() {
             leadershipList={leadershipList}
             notices={notices}
             holidays={holidays}
-            isAdmin={isAdmin}
+            loggedInStaff={loggedInStaff}
             onNavigate={setActiveSection}
-            onOpenLogoManager={() => setShowLogoModal(true)}
-            onRegisterStaff={registerStaffMember}
-            onUpdateStaff={updateStaffMember}
-            onDeleteStaff={deleteStaffMember}
-            onAddOccasion={addOccasionPhoto}
-            onUpdateOccasion={updateOccasionPhoto}
-            onDeleteOccasion={deleteOccasionPhoto}
-            onSaveLeader={saveLeadershipProfile}
-            onDeleteLeader={deleteLeadershipProfile}
+          />
+        )}
+
+        {activeSection === 'staff-portal' && (
+          <StaffPortalSection
+            settings={settings}
+            logoUrl={activeLogoUrl}
+            staffList={staffList}
+            admissions={admissions}
+            marksheets={marksheets}
+            loggedInStaff={loggedInStaff}
+            onLoginStaff={loginStaff}
+            onClaimStaffPassword={claimStaffFirstTimePassword}
+            onLogoutStaff={logoutStaff}
+            onSubmitAdmission={submitAdmission}
+            onSubmitStudentCardRequest={submitStudentCardRequest}
+            onSaveMarksheet={saveMarksheet}
+            onTogglePublishMarksheet={togglePublishMarksheet}
+            onTriggerPendingPopup={setPendingPopup}
           />
         )}
 
@@ -252,10 +389,14 @@ function SchoolPortalContent() {
             staffList={staffList}
             isAdmin={isAdmin}
             onSubmitAdmission={submitAdmission}
+            onSubmitStudentCardRequest={submitStudentCardRequest}
+            onSubmitStaffCardRequest={submitStaffCardRequest}
             onApproveAdmission={approveAdmission}
-            onToggleAdmissionApproval={toggleAdmissionDownloadApproval}
+            onSetAdmissionApproval={setAdmissionApprovalStatus}
             onDeleteAdmission={deleteAdmission}
-            onToggleStaffApproval={toggleStaffDownloadApproval}
+            onSetStaffApproval={setStaffApprovalStatus}
+            onDeleteStaff={deleteStaffMember}
+            onTriggerPendingPopup={setPendingPopup}
             onRequestDownload={requestGuardedDownload}
           />
         )}
@@ -269,11 +410,38 @@ function SchoolPortalContent() {
             isAdmin={isAdmin}
             onSaveMarksheet={saveMarksheet}
             onTogglePublishMarksheet={togglePublishMarksheet}
-            onToggleMarksheetApproval={toggleMarksheetDownloadApproval}
+            onSetMarksheetApproval={setMarksheetApprovalStatus}
             onDeleteMarksheet={deleteMarksheet}
             onAddExamSchedule={addExamSchedule}
-            onToggleExamApproval={toggleExamDownloadApproval}
+            onSetExamApproval={setExamApprovalStatus}
             onDeleteExamSchedule={deleteExamSchedule}
+            onTriggerPendingPopup={setPendingPopup}
+            onRequestDownload={requestGuardedDownload}
+          />
+        )}
+
+        {activeSection === 'motivational-quotes' && (
+          <MotivationalQuotesPortal settings={settings} logoUrl={activeLogoUrl} />
+        )}
+
+        {activeSection === 'download-print' && (
+          <DownloadPrintCenter
+            settings={settings}
+            logoUrl={activeLogoUrl}
+            admissions={admissions}
+            staffList={staffList}
+            marksheets={marksheets}
+            certificates={certificates}
+            examSchedules={examSchedules}
+            isAdmin={isAdmin}
+            onNavigate={setActiveSection}
+            onOpenSignaturesManager={() => openControlCenterAt('signatures')}
+            onSaveCertificate={saveCertificate}
+            onSaveMarksheet={saveMarksheet}
+            onSubmitAdmission={submitAdmission}
+            onSubmitStudentCardRequest={submitStudentCardRequest}
+            onSubmitStaffCardRequest={submitStaffCardRequest}
+            onTriggerPendingPopup={setPendingPopup}
             onRequestDownload={requestGuardedDownload}
           />
         )}
@@ -313,8 +481,9 @@ function SchoolPortalContent() {
             certificates={certificates}
             isAdmin={isAdmin}
             onSaveCertificate={saveCertificate}
-            onToggleCertificateApproval={toggleCertificateDownloadApproval}
+            onSetCertificateApproval={setCertificateApprovalStatus}
             onDeleteCertificate={deleteCertificate}
+            onTriggerPendingPopup={setPendingPopup}
             onRequestDownload={requestGuardedDownload}
           />
         )}
@@ -324,6 +493,8 @@ function SchoolPortalContent() {
         settings={settings}
         logoUrl={activeLogoUrl}
         onNavigate={setActiveSection}
+        onOpenDownloadWebsite={() => setShowDownloadWebsite(true)}
+        onOpenShareWebsite={() => setShowShareWebsite(true)}
       />
 
       <LogoManagerModal
@@ -348,9 +519,11 @@ function SchoolPortalContent() {
       <AdminControlCenter
         isOpen={showControlCenter}
         onClose={() => setShowControlCenter(false)}
+        initialTab={controlCenterTab}
         adminSessionId={adminSessionId}
         settings={settings}
         staffList={staffList}
+        leadershipList={leadershipList}
         admissions={admissions}
         occasions={occasions}
         notices={notices}
@@ -366,11 +539,15 @@ function SchoolPortalContent() {
         onDeleteRegisteredMobile={deleteRegisteredMobile}
         onRegisterStaff={registerStaffMember}
         onUpdateStaff={updateStaffMember}
-        onToggleStaffApproval={toggleStaffDownloadApproval}
+        onAssignClassTeacher={assignClassTeacher}
+        onSetStaffPassword={setStaffLoginPassword}
+        onSetStaffApproval={setStaffApprovalStatus}
         onDeleteStaff={deleteStaffMember}
+        onSaveLeader={saveLeadershipProfile}
+        onDeleteLeader={deleteLeadershipProfile}
         onSubmitAdmission={submitAdmission}
         onUpdateAdmission={updateAdmission}
-        onToggleAdmissionApproval={toggleAdmissionDownloadApproval}
+        onSetAdmissionApproval={setAdmissionApprovalStatus}
         onDeleteAdmission={deleteAdmission}
         onAddOccasion={addOccasionPhoto}
         onUpdateOccasion={updateOccasionPhoto}
@@ -383,12 +560,12 @@ function SchoolPortalContent() {
         onDeleteHoliday={deleteHoliday}
         onUpdateSettings={updateSchoolTimings}
         onDeleteSyllabus={deleteSyllabus}
-        onToggleExamApproval={toggleExamDownloadApproval}
+        onSetExamApproval={setExamApprovalStatus}
         onDeleteExamSchedule={deleteExamSchedule}
         onTogglePublishMarksheet={togglePublishMarksheet}
-        onToggleMarksheetApproval={toggleMarksheetDownloadApproval}
+        onSetMarksheetApproval={setMarksheetApprovalStatus}
         onDeleteMarksheet={deleteMarksheet}
-        onToggleCertificateApproval={toggleCertificateDownloadApproval}
+        onSetCertificateApproval={setCertificateApprovalStatus}
         onDeleteCertificate={deleteCertificate}
       />
 
@@ -396,9 +573,27 @@ function SchoolPortalContent() {
         isOpen={Boolean(downloadGate)}
         documentTitle={downloadGate?.title || ''}
         isApprovedByAdmin={Boolean(downloadGate?.isApprovedByAdmin)}
+        approvalStatus={downloadGate?.approvalStatus}
         onClose={() => setDownloadGate(null)}
         onVerifyMobile={verifyMobileForDownload}
         onApprovedDownload={() => downloadGate?.onApproved()}
+      />
+
+      <PendingApprovalModal
+        payload={pendingPopup}
+        onClose={() => setPendingPopup(null)}
+      />
+
+      <WebsiteDownloadModal
+        isOpen={showDownloadWebsite}
+        onClose={() => setShowDownloadWebsite(false)}
+        settings={settings}
+      />
+
+      <WebsiteShareModal
+        isOpen={showShareWebsite}
+        onClose={() => setShowShareWebsite(false)}
+        settings={settings}
       />
     </div>
   );
@@ -407,7 +602,9 @@ function SchoolPortalContent() {
 export default function SchoolPortalRoot() {
   return (
     <ErrorBoundary>
-      <SchoolPortalContent />
+      <LanguageProvider>
+        <SchoolPortalContent />
+      </LanguageProvider>
     </ErrorBoundary>
   );
 }

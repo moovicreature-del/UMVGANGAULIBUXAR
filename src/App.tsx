@@ -1,3 +1,3 @@
-import SchoolPortalRoot from './SchoolPortalRoot5';
+import SchoolPortalRoot from './SchoolPortalRoot15';
 
 export default SchoolPortalRoot;

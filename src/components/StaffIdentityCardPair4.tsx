@@ -1,0 +1,395 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
+import { Eye, EyeOff, Mail, MapPin, QrCode, ShieldCheck, UserCheck } from 'lucide-react';
+import { SchoolSettings } from '../types';
+import { encodeCode128B } from '../utils/code128Barcode';
+import { resolvePrincipalName } from './PrincipalSignStampBlock';
+import { IcardRibbonCutSlot, IcardSignStampBlock } from './IcardDesignElements';
+
+export const EMPLOYER_DEO_ADDRESS =
+  'Office of the District Education Officer (DEO), Civil Lines, Buxar, Bihar - 802101';
+
+export interface StaffIdCardData {
+  staffCode: string;
+  name: string;
+  nameHi: string;
+  designation: string;
+  subject: string;
+  teacherType: string;
+  joiningYear: string;
+  dateOfJoining: string;
+  pranNumber: string;
+  bloodGroup: string;
+  mobile: string;
+  alternateMobile?: string;
+  email: string;
+  correspondenceAddress: string;
+  photoDataUrl: string;
+}
+
+interface StaffIdentityCardPairProps {
+  card: StaffIdCardData;
+  settings: SchoolSettings;
+  logoUrl: string;
+  isApproved: boolean;
+}
+
+export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
+  card,
+  settings,
+  logoUrl,
+  isApproved,
+}) => {
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [showQrInspector, setShowQrInspector] = useState(false);
+
+  const staffCodeClean = card.staffCode.trim() || 'UMVG-STF-01';
+  const emailClean = card.email.trim() || settings.email || '—';
+  const correspondenceClean = card.correspondenceAddress.trim() || settings.address;
+  const dojClean =
+    card.dateOfJoining?.trim() || (card.joiningYear ? `01/07/${card.joiningYear}` : '—');
+  const pranClean = card.pranNumber?.trim() || '—';
+  const altMobileClean = card.alternateMobile?.trim() || '';
+  const principalName = resolvePrincipalName(settings);
+
+  const qrVerificationPayload = useMemo(() => {
+    const lines = [
+      'VERIFIED BIHAR GOVT SCHOOL STAFF I-CARD',
+      `Status: ${isApproved ? 'ADMIN APPROVED & VERIFIED' : 'PENDING ADMIN APPROVAL'}`,
+      '--- FRONT DETAILS ---',
+      `Name: ${card.name || 'Not Entered'}${card.nameHi ? ` (${card.nameHi})` : ''}`,
+      `Emp ID: ${staffCodeClean}`,
+      `PRAN No.: ${pranClean}`,
+      `Date of Joining: ${dojClean}`,
+      `Designation: ${card.designation || 'Staff'}`,
+      `Cadre: ${card.teacherType || 'Teaching'} | Subject: ${card.subject || 'General'}`,
+      `Blood Group: ${card.bloodGroup || 'O+'}`,
+      `Mobile: ${card.mobile || settings.phone}`,
+      ...(altMobileClean ? [`Alternate Mobile: ${altMobileClean}`] : []),
+      `School: ${settings.schoolNameEn} (UDISE: ${settings.udiseCode})`,
+      `Issuing Authority: ${principalName} (Principal)`,
+      '--- BACK DETAILS ---',
+      `Correspondence Address: ${correspondenceClean}`,
+      `Email ID: ${emailClean}`,
+      `Employer Address: ${EMPLOYER_DEO_ADDRESS}`,
+      `Barcode Ref: ${staffCodeClean}`,
+    ];
+    return lines.join('\n');
+  }, [
+    isApproved,
+    card.name,
+    card.nameHi,
+    staffCodeClean,
+    pranClean,
+    dojClean,
+    card.designation,
+    card.teacherType,
+    card.subject,
+    card.bloodGroup,
+    card.mobile,
+    altMobileClean,
+    settings.phone,
+    settings.schoolNameEn,
+    settings.udiseCode,
+    principalName,
+    correspondenceClean,
+    emailClean,
+  ]);
+
+  useEffect(() => {
+    let active = true;
+    QRCode.toDataURL(qrVerificationPayload, {
+      width: 220,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: {
+        dark: '#1C1917',
+        light: '#FFFFFF',
+      },
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [qrVerificationPayload]);
+
+  const barcode = useMemo(() => encodeCode128B(staffCodeClean), [staffCodeClean]);
+
+  return (
+    <div className="w-full space-y-4">
+      {/* Printable Front + Back Pair Container */}
+      <div className="print-only-area">
+        <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-5 items-stretch justify-items-center">
+          {/* =============================================================== */}
+          {/* FRONT SIDE OF STAFF I-CARD                                      */}
+          {/* =============================================================== */}
+          <div className="w-full max-w-[360px] bg-white border-2 border-[#9A3412] rounded-xl overflow-hidden shadow-sm flex flex-col justify-between">
+            <div>
+              {/* Ribbon / Lanyard Cut Slot Space */}
+              <IcardRibbonCutSlot accentBorderColor="#9A3412" />
+
+              {/* School Masthead */}
+              <div className="bg-[#9A3412] text-white px-3.5 py-2.5 flex items-center gap-3">
+                <img
+                  src={logoUrl}
+                  alt={`${settings.schoolNameEn} Logo`}
+                  referrerPolicy="no-referrer"
+                  className="w-11 h-11 rounded-full object-contain bg-white p-0.5 shrink-0"
+                />
+                <div className="min-w-0 flex-1 text-left space-y-0.5">
+                  <p className="text-[8.5px] uppercase tracking-widest text-[#FDE68A]">
+                    Department of Education · Govt. of Bihar
+                  </p>
+                  <h3 className="text-[10.5px] font-bold leading-tight">{settings.schoolNameEn}</h3>
+                  <p className="text-[9.5px] font-medium text-[#FED7AA]">{settings.schoolNameHi}</p>
+                </div>
+              </div>
+
+              <div className="bg-[#1C1917] text-white text-center py-1 text-[10.5px] font-semibold tracking-wider uppercase flex items-center justify-center gap-1.5">
+                <UserCheck className="w-3.5 h-3.5 text-[#FDE68A]" />
+                <span>Official Staff Identity Card · Front</span>
+              </div>
+
+              <div className="p-4 flex flex-col items-center space-y-2.5">
+                <div className="w-24 h-28 rounded-lg overflow-hidden border-2 border-[#9A3412] bg-[#F5F0E6]">
+                  <img
+                    src={card.photoDataUrl}
+                    alt={card.name || 'Staff Photo'}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+
+                <div className="text-center">
+                  <h4 className="font-display text-base font-bold text-[#1C1917] leading-snug">
+                    {card.name || '____________________'}
+                  </h4>
+                  {card.nameHi && (
+                    <p className="text-xs font-medium text-[#1E3A8A]">{card.nameHi}</p>
+                  )}
+                  <p className="text-xs font-semibold text-[#9A3412] mt-0.5">
+                    {card.designation || 'Staff Designation'}
+                  </p>
+                </div>
+
+                <dl className="w-full text-[11px] space-y-1 border-t border-[#E5E0D8] pt-2">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#78716C]">Employee ID:</dt>
+                    <dd className="font-semibold font-mono-tabular text-[#1C1917]">
+                      {staffCodeClean}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#78716C]">PRAN Number:</dt>
+                    <dd className="font-bold font-mono-tabular text-[#1E3A8A]">{pranClean}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#78716C]">Date of Joining:</dt>
+                    <dd className="font-bold font-mono-tabular text-[#1C1917]">{dojClean}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#78716C]">Cadre:</dt>
+                    <dd className="font-medium text-[#1C1917]">{card.teacherType}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#78716C]">Subject:</dt>
+                    <dd className="font-medium text-[#1C1917] text-right">
+                      {card.subject || '—'}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#78716C]">Blood Group:</dt>
+                    <dd className="font-semibold text-[#9A3412]">{card.bloodGroup}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#78716C]">Mobile No.:</dt>
+                    <dd className="font-mono-tabular text-[#1C1917]">{card.mobile}</dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+
+            {/* Front Footer: Smaller Verification QR Code + Principal Signature Above Smaller School Stamp */}
+            <div className="px-3.5 pb-2.5 pt-2 border-t border-[#E5E0D8] bg-[#FBF9F5] flex items-end justify-between gap-2">
+              <div className="flex flex-col items-center shrink-0">
+                <div className="p-0.5 bg-white border border-[#D6CEBE] rounded">
+                  {qrDataUrl ? (
+                    <img
+                      src={qrDataUrl}
+                      alt={`QR Verification Code for ${card.name || staffCodeClean}`}
+                      style={{ imageRendering: 'pixelated' }}
+                      className="w-[46px] h-[46px] block"
+                    />
+                  ) : (
+                    <div className="w-[46px] h-[46px] flex items-center justify-center bg-[#F5F0E6] text-[8px] text-[#78716C]">
+                      QR...
+                    </div>
+                  )}
+                </div>
+                <p className="text-[7px] font-bold text-[#1E3A8A] uppercase tracking-wide flex items-center gap-0.5 mt-0.5">
+                  <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
+                  <span>Scan · Verify</span>
+                </p>
+              </div>
+
+              <IcardSignStampBlock settings={settings} roleLabel="Issuing Authority" />
+            </div>
+          </div>
+
+          {/* =============================================================== */}
+          {/* BACK SIDE OF STAFF I-CARD                                       */}
+          {/* =============================================================== */}
+          <div className="w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-sm flex flex-col justify-between">
+            <div>
+              {/* Ribbon / Lanyard Cut Slot Space (Aligned with Front Side) */}
+              <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
+
+              {/* Back Header */}
+              <div className="bg-[#1E3A8A] text-white px-3.5 py-2.5 flex items-center gap-3">
+                <img
+                  src={logoUrl}
+                  alt={`${settings.schoolNameEn} Logo`}
+                  referrerPolicy="no-referrer"
+                  className="w-10 h-10 rounded-full object-contain bg-white p-0.5 shrink-0"
+                />
+                <div className="min-w-0 flex-1 text-left space-y-0.5">
+                  <p className="text-[8.5px] uppercase tracking-widest text-[#FDE68A]">
+                    Verification &amp; Address Record
+                  </p>
+                  <h3 className="text-[11px] font-bold leading-tight">
+                    STAFF IDENTITY CARD — BACK SIDE
+                  </h3>
+                  <p className="text-[9.5px] font-medium text-[#E0E7FF]">
+                    कार्यालय, पत्राचार एवं नियोक्ता विवरण
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-[#9A3412] text-white text-center py-1 text-[10px] font-semibold tracking-wider uppercase">
+                UDISE Code: {settings.udiseCode} · BSEB Code: {settings.bsebCode}
+              </div>
+
+              {/* Correspondence, Email & Employer Address */}
+              <div className="p-4 space-y-3 text-[11.5px]">
+                <div className="p-2.5 rounded-lg bg-[#FBF9F5] border border-[#E5E0D8] space-y-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#9A3412] flex items-center gap-1">
+                    <MapPin className="w-3 h-3 shrink-0" />
+                    <span>Staff Correspondence Address (पत्राचार का पता)</span>
+                  </p>
+                  <p className="text-[#1C1917] font-medium leading-snug">
+                    {correspondenceClean}
+                  </p>
+                </div>
+
+                <div className="p-2.5 rounded-lg bg-[#FBF9F5] border border-[#E5E0D8] space-y-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#1E3A8A] flex items-center gap-1">
+                    <Mail className="w-3 h-3 shrink-0" />
+                    <span>Staff Email ID (ईमेल आईडी)</span>
+                  </p>
+                  <p className="text-[#1C1917] font-mono-tabular font-semibold break-all">
+                    {emailClean}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="p-2 rounded-lg border border-[#E5E0D8] bg-white">
+                    <p className="text-[9.5px] text-[#78716C] uppercase">Emergency Contact</p>
+                    <p className="font-mono-tabular font-semibold text-[#1C1917] mt-0.5">
+                      {card.mobile || settings.phone}
+                    </p>
+                    {altMobileClean && (
+                      <p className="font-mono-tabular text-[10px] text-[#57534E]">
+                        Alt: {altMobileClean}
+                      </p>
+                    )}
+                  </div>
+                  <div className="p-2 rounded-lg border border-[#E5E0D8] bg-white">
+                    <p className="text-[9.5px] text-[#78716C] uppercase">PRAN &amp; DOJ</p>
+                    <p className="font-mono-tabular font-semibold text-[#1E3A8A] mt-0.5">
+                      {pranClean}
+                    </p>
+                    <p className="font-mono-tabular text-[10px] text-[#1C1917]">{dojClean}</p>
+                  </div>
+                </div>
+
+                {/* Employer Address Box */}
+                <div className="p-3 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] space-y-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#1E3A8A]">
+                    Employer Address (नियोक्ता का पता)
+                  </p>
+                  <p className="text-[11.5px] font-bold text-[#1C1917] leading-snug">
+                    {EMPLOYER_DEO_ADDRESS}
+                  </p>
+                </div>
+
+                <p className="text-[10px] text-[#57534E] leading-snug border-t border-dashed border-[#D6CEBE] pt-2">
+                  Scan the QR code on the front side to verify full Front &amp; Back card details
+                  including PRAN No. and Date of Joining. If found, return to{' '}
+                  {settings.schoolNameEn} or DEO Office, Buxar.
+                </p>
+              </div>
+            </div>
+
+            {/* Real Code-128 Barcode Footer */}
+            <div className="px-4 pb-3.5 pt-2 border-t border-[#E5E0D8] bg-[#FBF9F5] flex flex-col items-center">
+              <div className="w-full bg-white border border-[#D6CEBE] rounded-lg px-3 py-2 flex flex-col items-center">
+                <svg
+                  viewBox={`0 0 ${barcode.totalModules} 44`}
+                  preserveAspectRatio="none"
+                  role="img"
+                  aria-label={`Code 128 Barcode for ${barcode.text}`}
+                  className="w-full max-w-[260px] h-10"
+                >
+                  <rect x="0" y="0" width={barcode.totalModules} height="44" fill="#FFFFFF" />
+                  {barcode.bars.map((bar, idx) => (
+                    <rect
+                      key={idx}
+                      x={bar.x}
+                      y="2"
+                      width={bar.width}
+                      height="40"
+                      fill="#1C1917"
+                    />
+                  ))}
+                </svg>
+                <p className="text-[11px] font-mono-tabular font-bold tracking-[0.22em] text-[#1C1917] mt-1">
+                  {barcode.text}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* No-Print QR Payload Verification Preview Helper */}
+      <div className="no-print bg-white border border-[#E5E0D8] rounded-xl p-3.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#1E3A8A]">
+            <QrCode className="w-4 h-4 shrink-0" />
+            <span>Front QR &amp; Back Code-128 Barcode Live Verification Ready</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowQrInspector((v) => !v)}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#9A3412] hover:underline"
+          >
+            {showQrInspector ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            <span>
+              {showQrInspector ? 'Hide QR Decoded Data' : 'Inspect QR Verified Data'}
+            </span>
+          </button>
+        </div>
+
+        {showQrInspector && (
+          <pre className="text-[11px] font-mono-tabular bg-[#FBF9F5] border border-[#E5E0D8] rounded-lg p-3 whitespace-pre-wrap text-[#1C1917] leading-relaxed">
+            {qrVerificationPayload}
+          </pre>
+        )}
+      </div>
+    </div>
+  );
+};

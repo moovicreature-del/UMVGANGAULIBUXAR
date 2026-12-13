@@ -1,6 +1,19 @@
 import React, { useState } from 'react';
-import { Printer, Plus, Trash2, Upload, Search, CheckCircle2, Globe, Lock } from 'lucide-react';
 import {
+  Ban,
+  CheckCircle2,
+  Clock,
+  Globe,
+  Lock,
+  Plus,
+  Printer,
+  Save,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import {
+  ApprovalStatus,
   ExamSchedule,
   ExamScheduleEntry,
   MarksheetRecord,
@@ -8,6 +21,15 @@ import {
   SubjectMark,
 } from '../types';
 import { readSmallAttachment } from '../utils/imageCompress';
+import {
+  isValidMobile10,
+  isValidOptionalEmail,
+  isValidOptionalMobile,
+} from '../utils/formValidation';
+import { SaveApprovalOptions, resolveApprovalStatus } from '../hooks/useVidyalayaDataStore9';
+import { PrincipalSignStampBlock, REMOVED_ASSET_SENTINEL } from './PrincipalSignStampBlock';
+import { PendingApprovalPayload } from './PendingApprovalModal';
+import { useLanguage } from '../contexts/LanguageContext';
 
 interface ExamAndMarksheetSectionProps {
   settings: SchoolSettings;
@@ -16,18 +38,24 @@ interface ExamAndMarksheetSectionProps {
   marksheets: MarksheetRecord[];
   isAdmin: boolean;
   onSaveMarksheet: (
-    record: Omit<MarksheetRecord, 'id'> & { id?: string }
-  ) => Promise<unknown>;
+    record: Omit<MarksheetRecord, 'id'> & { id?: string },
+    options?: SaveApprovalOptions
+  ) => Promise<{ savedToCloud: boolean; marksheet: MarksheetRecord } | undefined>;
   onTogglePublishMarksheet: (id: string, nextPublished: boolean) => Promise<void>;
-  onToggleMarksheetApproval: (id: string, approved: boolean) => Promise<unknown>;
+  onSetMarksheetApproval: (id: string, nextStatus: ApprovalStatus) => Promise<unknown>;
   onDeleteMarksheet: (id: string) => Promise<unknown>;
-  onAddExamSchedule: (schedule: Omit<ExamSchedule, 'id'>) => Promise<unknown>;
-  onToggleExamApproval: (id: string, approved: boolean) => Promise<unknown>;
+  onAddExamSchedule: (
+    schedule: Omit<ExamSchedule, 'id'>,
+    options?: SaveApprovalOptions
+  ) => Promise<{ savedToCloud: boolean; schedule: ExamSchedule } | undefined>;
+  onSetExamApproval: (id: string, nextStatus: ApprovalStatus) => Promise<unknown>;
   onDeleteExamSchedule: (id: string) => Promise<unknown>;
+  onTriggerPendingPopup: (payload: PendingApprovalPayload) => void;
   onRequestDownload: (
     documentTitle: string,
     isApprovedByAdmin: boolean,
-    onApproved: () => void
+    onApproved: () => void,
+    approvalStatus?: ApprovalStatus
   ) => void;
 }
 
@@ -41,6 +69,31 @@ function computeGrade(marks: number, max: number): string {
   if (pct >= 45) return 'B';
   if (pct >= 30) return 'C';
   return 'F';
+}
+
+function renderStatusBadge(status: ApprovalStatus) {
+  if (status === 'Approved') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
+        <CheckCircle2 className="w-3 h-3" />
+        <span>Approved</span>
+      </span>
+    );
+  }
+  if (status === 'Rejected') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
+        <Ban className="w-3 h-3" />
+        <span>Rejected</span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
+      <Clock className="w-3 h-3" />
+      <span>Pending Approval</span>
+    </span>
+  );
 }
 
 const PRESET_SUBJECTS: Record<string, SubjectMark[]> = {
@@ -75,13 +128,15 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
   isAdmin,
   onSaveMarksheet,
   onTogglePublishMarksheet,
-  onToggleMarksheetApproval,
+  onSetMarksheetApproval,
   onDeleteMarksheet,
   onAddExamSchedule,
-  onToggleExamApproval,
+  onSetExamApproval,
   onDeleteExamSchedule,
+  onTriggerPendingPopup,
   onRequestDownload,
 }) => {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<SubTab>('result-portal');
 
   // Result Search State
@@ -94,9 +149,9 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
 
   // Marksheet Maker State
   const [makerMeta, setMakerMeta] = useState({
-    rollCode: settings.bsebCode || '74042',
+    rollCode: '75389',
     rollNo: '260105',
-    registrationNo: '74042-00188-26',
+    registrationNo: '75389-00188-26',
     studentName: 'Rohit Kumar Pandey',
     fatherName: 'Dinesh Kumar Pandey',
     motherName: 'Sunita Devi',
@@ -105,10 +160,14 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
     stream: 'General',
     examName: 'Annual Examination 2026',
     session: '2026-27',
+    mobile: '9876543210',
+    alternateMobile: '',
+    email: '',
     isPublished: true,
   });
   const [makerSubjects, setMakerSubjects] = useState<SubjectMark[]>(PRESET_SUBJECTS['Class 10']);
   const [savingMs, setSavingMs] = useState(false);
+  const [makerError, setMakerError] = useState('');
 
   // Exam Schedule Upload State
   const [showUploadSchedule, setShowUploadSchedule] = useState(false);
@@ -133,7 +192,12 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
   ]);
   const [uploadError, setUploadError] = useState('');
 
-  // Computed totals for Marksheet Maker
+  const classTeacherSig =
+    settings.classTeacherSignatureUrl &&
+    settings.classTeacherSignatureUrl !== REMOVED_ASSET_SENTINEL
+      ? settings.classTeacherSignatureUrl
+      : '';
+
   const computedTotals = (() => {
     const totalObtained = makerSubjects.reduce((acc, s) => acc + s.totalMarks, 0);
     const totalMax = makerSubjects.reduce((acc, s) => acc + s.maxMarks, 0);
@@ -154,9 +218,10 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
 
   const handleSearchResult = (e: React.FormEvent) => {
     e.preventDefault();
+    const q = searchRoll.trim().toLowerCase();
     const found = publishedMarksheets.find(
       (m) =>
-        m.rollNo.trim().toLowerCase() === searchRoll.trim().toLowerCase() &&
+        (m.rollNo.trim().toLowerCase() === q || m.studentName.toLowerCase().includes(q)) &&
         (searchClass === 'All' || m.className === searchClass)
     );
     setActiveResult(found || null);
@@ -184,15 +249,48 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
     );
   };
 
-  const handleSaveMarksheet = async (publishNow: boolean) => {
+  const handleSaveMarksheet = async (mode: 'submit-pending' | 'draft' | 'publish') => {
+    setMakerError('');
+    if (!makerMeta.rollNo.trim() || !makerMeta.studentName.trim() || !makerMeta.fatherName.trim()) {
+      setMakerError('Roll No, Student Name, and Father Name are required.');
+      return;
+    }
+    if (!isValidMobile10(makerMeta.mobile)) {
+      setMakerError('Please enter a valid 10-digit mandatory Mobile Number.');
+      return;
+    }
+    if (!isValidOptionalMobile(makerMeta.alternateMobile)) {
+      setMakerError('Alternate Mobile Number must be 10 digits (or leave blank).');
+      return;
+    }
+    if (!isValidOptionalEmail(makerMeta.email)) {
+      setMakerError('Please enter a valid Email ID (or leave blank).');
+      return;
+    }
+
+    const forcePending = mode === 'submit-pending';
+    const publishNow = mode === 'publish';
+
     setSavingMs(true);
     try {
-      await onSaveMarksheet({
-        ...makerMeta,
-        subjects: makerSubjects,
-        ...computedTotals,
-        isPublished: publishNow,
-      });
+      const res = await onSaveMarksheet(
+        {
+          ...makerMeta,
+          subjects: makerSubjects,
+          ...computedTotals,
+          isPublished: publishNow,
+        },
+        forcePending ? { forcePending: true } : undefined
+      );
+      if (forcePending) {
+        onTriggerPendingPopup({
+          docType: 'Marksheet (अंकपत्र)',
+          applicantName: res?.marksheet.studentName || makerMeta.studentName,
+          referenceNo: `Roll ${makerMeta.rollNo} · ${makerMeta.className}`,
+          mobile: makerMeta.mobile,
+          extraNote: `Result: ${computedTotals.totalObtained}/${computedTotals.totalMax} (${computedTotals.percentage}%)`,
+        });
+      }
     } finally {
       setSavingMs(false);
     }
@@ -217,11 +315,19 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
   const handleSaveSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!scheduleForm.title.trim()) return;
-    await onAddExamSchedule({
-      ...scheduleForm,
-      entries: scheduleEntries.filter((r) => r.subject.trim() && r.date.trim()),
-    });
+    const res = await onAddExamSchedule(
+      {
+        ...scheduleForm,
+        entries: scheduleEntries.filter((r) => r.subject.trim() && r.date.trim()),
+      },
+      { forcePending: true }
+    );
     setShowUploadSchedule(false);
+    onTriggerPendingPopup({
+      docType: 'Exam Schedule (परीक्षा कार्यक्रम)',
+      applicantName: res?.schedule.title || scheduleForm.title,
+      referenceNo: `${scheduleForm.examType} · ${scheduleForm.className}`,
+    });
     setScheduleForm({
       title: '',
       examType: 'Annual',
@@ -273,17 +379,17 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-[#78716C]">Class & Stream</dt>
+          <dt className="text-xs text-[#78716C]">Class &amp; Stream</dt>
           <dd className="font-semibold text-[#1C1917]">
             {ms.className} ({ms.stream || 'General'})
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-[#78716C]">Father's Name</dt>
+          <dt className="text-xs text-[#78716C]">Father&apos;s Name</dt>
           <dd className="text-[#1C1917]">{ms.fatherName}</dd>
         </div>
         <div>
-          <dt className="text-xs text-[#78716C]">Mother's Name</dt>
+          <dt className="text-xs text-[#78716C]">Mother&apos;s Name</dt>
           <dd className="text-[#1C1917]">{ms.motherName || '—'}</dd>
         </div>
         <div>
@@ -352,20 +458,34 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
         </div>
       </div>
 
-      <div className="flex items-end justify-between pt-4 text-xs text-[#57534E]">
-        <span>Date of Issue: {new Date().toLocaleDateString('en-IN')}</span>
-        <div className="flex items-center gap-3 text-right">
-          <img
-            src={logoUrl}
-            alt="Official School Seal"
-            referrerPolicy="no-referrer"
-            className="w-10 h-10 rounded-full object-contain opacity-85"
-          />
-          <div>
-            <p className="font-semibold text-[#1C1917]">{settings.principalName}</p>
-            <p>Pradhanaadhyapak · {settings.schoolNameEn}</p>
-          </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 items-end gap-4 pt-5 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+        <div>
+          <p>Date of Issue: {new Date().toLocaleDateString('en-IN')}</p>
+          <p className="text-[11px] font-mono-tabular">UDISE: {settings.udiseCode}</p>
         </div>
+
+        <div className="flex flex-col items-center text-center">
+          <div className="h-12 flex items-end justify-center">
+            {classTeacherSig && (
+              <img
+                src={classTeacherSig}
+                alt="Class Teacher Signature"
+                className="max-h-10 object-contain mix-blend-multiply"
+              />
+            )}
+          </div>
+          <p className="font-semibold text-[#1C1917] border-t border-dashed border-[#D6CEBE] pt-1 px-4">
+            {settings.classTeacherName || 'Class Teacher'}
+          </p>
+          <p className="text-[11px]">Class Teacher Signature (वर्ग शिक्षक)</p>
+        </div>
+
+        <PrincipalSignStampBlock
+          settings={settings}
+          variant="marksheet"
+          roleLabel="Pradhanaadhyapak (Principal)"
+          subLabel={settings.schoolNameEn}
+        />
       </div>
     </div>
   );
@@ -375,18 +495,27 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
       <div className="no-print flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#E5E0D8] pb-5">
         <div className="space-y-1">
           <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
-            Examination & Evaluation · परीक्षा एवं अंकपत्र विभाग
+            {t(
+              'Examination & Evaluation · परीक्षा एवं अंकपत्र विभाग',
+              'परीक्षा एवं मूल्यांकन · परीक्षा व अंकपत्र विभाग'
+            )}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1C1917]">
-            Exam Schedule & Marksheet Portal
+            {t('Exam Schedule & Marksheet Portal', 'परीक्षा कार्यक्रम एवं अंकपत्र पोर्टल')}
           </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F2EDE4] rounded-lg border border-[#E5E0D8]">
           {[
-            { id: 'result-portal' as SubTab, label: 'Marksheet Result' },
-            { id: 'marksheet-maker' as SubTab, label: 'Marksheet Maker & Publish' },
-            { id: 'exam-schedule' as SubTab, label: 'Exam Schedule Upload' },
+            { id: 'result-portal' as SubTab, label: t('Marksheet Result', 'अंकपत्र परिणाम') },
+            {
+              id: 'marksheet-maker' as SubTab,
+              label: t('Marksheet Maker & Publish', 'अंकपत्र बनाएँ व प्रकाशित करें'),
+            },
+            {
+              id: 'exam-schedule' as SubTab,
+              label: t('Exam Schedule Upload', 'परीक्षा कार्यक्रम अपलोड'),
+            },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -429,14 +558,14 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
               </div>
               <div className="sm:col-span-5">
                 <label className="block text-xs font-semibold text-[#44403C] mb-1">
-                  Enter Roll Number (रोल नंबर)
+                  Enter Roll Number or Student Name (रोल नंबर या नाम लिखें)
                 </label>
                 <input
                   type="text"
                   value={searchRoll}
                   onChange={(e) => setSearchRoll(e.target.value)}
-                  placeholder="e.g. 260101 or 260201"
-                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                  placeholder="e.g. 260101 or Aarav Kumar Singh"
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
                 />
               </div>
               <div className="sm:col-span-3">
@@ -469,21 +598,31 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
 
           {activeResult ? (
             <div className="space-y-4">
-              <div className="no-print flex justify-end">
-                <button
-                  onClick={() =>
-                    onRequestDownload(
-                      `Official Marksheet — ${activeResult.studentName} (${activeResult.rollNo})`,
-                      activeResult.downloadApproved ?? activeResult.isPublished,
-                      () => window.print()
-                    )
-                  }
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Download / Print Official Marksheet</span>
-                </button>
-              </div>
+              {(() => {
+                const st = resolveApprovalStatus(
+                  activeResult.approvalStatus,
+                  activeResult.downloadApproved ?? activeResult.isPublished
+                );
+                return (
+                  <div className="no-print flex items-center justify-between gap-3">
+                    {renderStatusBadge(st)}
+                    <button
+                      onClick={() =>
+                        onRequestDownload(
+                          `Official Marksheet — ${activeResult.studentName} (${activeResult.rollNo})`,
+                          st === 'Approved',
+                          () => window.print(),
+                          st
+                        )
+                      }
+                      className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>Download / Print Official Marksheet</span>
+                    </button>
+                  </div>
+                );
+              })()}
               {renderMarksheetCard(activeResult)}
             </div>
           ) : (
@@ -502,14 +641,34 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E0D8] pb-4">
               <div>
                 <h2 className="font-display text-xl font-bold text-[#1C1917]">
-                  Marksheet Maker & Publisher (अंकपत्र निर्माण)
+                  Marksheet Maker &amp; Publisher (अंकपत्र निर्माण)
                 </h2>
                 <p className="text-xs text-[#57534E]">
-                  Enter marks to auto-calculate total, division & grade, then publish to student
-                  portal.
+                  Enter marks to auto-calculate total, division &amp; grade, then Submit &amp; Save
+                  for Admin approval.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMakerError('');
+                    setMakerMeta((prev) => ({
+                      ...prev,
+                      rollNo: '',
+                      registrationNo: '',
+                      studentName: '',
+                      fatherName: '',
+                      motherName: '',
+                      mobile: '',
+                      alternateMobile: '',
+                      email: '',
+                    }));
+                  }}
+                  className="px-3 py-1.5 text-xs font-semibold text-[#9A3412] bg-[#FFF7ED] border border-[#FED7AA] rounded-lg hover:bg-[#FFEDD5]"
+                >
+                  Clear for Manual Name
+                </button>
                 {Object.keys(PRESET_SUBJECTS).map((preset) => (
                   <button
                     key={preset}
@@ -590,7 +749,7 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#44403C] mb-1">
-                  Father's Name *
+                  Father&apos;s Name *
                 </label>
                 <input
                   type="text"
@@ -601,7 +760,7 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#44403C] mb-1">
-                  Mother's Name
+                  Mother&apos;s Name
                 </label>
                 <input
                   type="text"
@@ -617,12 +776,53 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                   onChange={(e) => setMakerMeta({ ...makerMeta, className: e.target.value })}
                   className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg bg-white"
                 >
-                  {['Class 9', 'Class 10', 'Class 11', 'Class 12'].map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
+                  {['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12'].map(
+                    (c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    )
+                  )}
                 </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Mobile Number (अनिवार्य) *
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={makerMeta.mobile}
+                  onChange={(e) => setMakerMeta({ ...makerMeta, mobile: e.target.value })}
+                  placeholder="10-digit mandatory mobile"
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Alternate Mobile (Optional)
+                </label>
+                <input
+                  type="tel"
+                  value={makerMeta.alternateMobile}
+                  onChange={(e) =>
+                    setMakerMeta({ ...makerMeta, alternateMobile: e.target.value })
+                  }
+                  placeholder="Optional 10-digit mobile"
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Email ID (Optional)
+                </label>
+                <input
+                  type="email"
+                  value={makerMeta.email}
+                  onChange={(e) => setMakerMeta({ ...makerMeta, email: e.target.value })}
+                  placeholder="Optional email ID"
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                />
               </div>
             </div>
 
@@ -750,6 +950,12 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
               </div>
             </div>
 
+            {makerError && (
+              <div className="px-4 py-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#B91C1C]">
+                {makerError}
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#E5E0D8]">
               <div className="text-sm font-mono-tabular text-[#1C1917]">
                 Total:{' '}
@@ -759,31 +965,45 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                 · <strong>{computedTotals.percentage}%</strong> ·{' '}
                 <strong>{computedTotals.division}</strong> ({computedTotals.resultStatus})
               </div>
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   disabled={savingMs}
-                  onClick={() => handleSaveMarksheet(false)}
-                  className="px-4 py-2 text-xs font-semibold text-[#1C1917] border border-[#D6CEBE] rounded-lg hover:bg-[#F5F0E6]"
+                  onClick={() => handleSaveMarksheet('submit-pending')}
+                  className="inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                 >
-                  Save as Draft
+                  <Save className="w-4 h-4" />
+                  <span>{savingMs ? 'Submitting...' : 'Submit & Save Marksheet'}</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={savingMs}
-                  onClick={() => handleSaveMarksheet(true)}
-                  className="inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534]"
-                >
-                  <Globe className="w-4 h-4" />
-                  <span>Publish Marksheet Online</span>
-                </button>
+                {isAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={savingMs}
+                      onClick={() => handleSaveMarksheet('draft')}
+                      className="px-4 py-2 text-xs font-semibold text-[#1C1917] border border-[#D6CEBE] rounded-lg hover:bg-[#F5F0E6]"
+                    >
+                      Save Draft
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingMs}
+                      onClick={() => handleSaveMarksheet('publish')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0F766E] rounded-lg hover:bg-[#115E59]"
+                    >
+                      <Globe className="w-4 h-4" />
+                      <span>Publish Online (Admin)</span>
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() =>
                     onRequestDownload(
                       `Marksheet Preview — ${makerMeta.studentName}`,
                       isAdmin,
-                      () => window.print()
+                      () => window.print(),
+                      isAdmin ? 'Approved' : 'Pending'
                     )
                   }
                   className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
@@ -816,13 +1036,16 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                     <th className="py-2 pr-3">Student</th>
                     <th className="py-2 pr-3">Class</th>
                     <th className="py-2 pr-3">Marks</th>
-                    <th className="py-2 pr-3">Download</th>
+                    <th className="py-2 pr-3">Status</th>
                     <th className="py-2 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E0D8]">
                   {marksheets.map((ms) => {
-                    const approved = ms.downloadApproved ?? ms.isPublished;
+                    const st = resolveApprovalStatus(
+                      ms.approvalStatus,
+                      ms.downloadApproved ?? ms.isPublished
+                    );
                     return (
                       <tr key={ms.id}>
                         <td className="py-2.5 pr-3 font-mono-tabular font-semibold">
@@ -833,13 +1056,10 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                         <td className="py-2.5 pr-3 font-mono-tabular">
                           {ms.totalObtained}/{ms.totalMax} ({ms.percentage}%)
                         </td>
-                        <td className="py-2.5 pr-3 font-semibold text-xs">
-                          <span className={approved ? 'text-[#15803D]' : 'text-[#B45309]'}>
-                            {approved ? 'Approved' : 'Held / Draft'}
-                          </span>
-                        </td>
-                        <td className="py-2.5 text-right space-x-3 whitespace-nowrap">
+                        <td className="py-2.5 pr-3">{renderStatusBadge(st)}</td>
+                        <td className="py-2.5 text-right space-x-2.5 whitespace-nowrap">
                           <button
+                            type="button"
                             onClick={() => onTogglePublishMarksheet(ms.id, !ms.isPublished)}
                             className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E3A8A] hover:underline"
                           >
@@ -849,12 +1069,21 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                           {isAdmin && (
                             <>
                               <button
-                                onClick={() => onToggleMarksheetApproval(ms.id, !approved)}
+                                type="button"
+                                onClick={() => onSetMarksheetApproval(ms.id, 'Approved')}
                                 className="text-xs font-semibold text-[#15803D] hover:underline"
                               >
-                                {approved ? 'Hold' : 'Approve'}
+                                Approve
                               </button>
                               <button
+                                type="button"
+                                onClick={() => onSetMarksheetApproval(ms.id, 'Rejected')}
+                                className="text-xs font-semibold text-[#B45309] hover:underline"
+                              >
+                                Reject
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => onDeleteMarksheet(ms.id)}
                                 className="text-xs font-semibold text-[#B91C1C] hover:underline"
                               >
@@ -1071,9 +1300,10 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
               <div className="flex justify-end pt-3 border-t border-[#E5E0D8]">
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
+                  className="inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534]"
                 >
-                  Publish Exam Schedule
+                  <Save className="w-4 h-4" />
+                  <span>Submit &amp; Save Exam Schedule</span>
                 </button>
               </div>
             </form>
@@ -1082,7 +1312,11 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
           {/* Published Schedules List */}
           <div className="space-y-6">
             {examSchedules.map((sch) => {
-              const approved = sch.downloadApproved ?? true;
+              const st = resolveApprovalStatus(
+                sch.approvalStatus,
+                sch.downloadApproved ?? true
+              );
+              const approved = st === 'Approved';
               return (
                 <div
                   key={sch.id}
@@ -1107,18 +1341,22 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                       </div>
                     </div>
                     <div className="no-print flex flex-wrap items-center gap-2">
+                      {renderStatusBadge(st)}
                       {isAdmin && (
                         <>
                           <button
                             type="button"
-                            onClick={() => onToggleExamApproval(sch.id, !approved)}
-                            className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${
-                              approved
-                                ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
-                                : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
-                            }`}
+                            onClick={() => onSetExamApproval(sch.id, 'Approved')}
+                            className="px-2.5 py-1 text-xs font-semibold rounded bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]"
                           >
-                            {approved ? 'Approved ✓' : 'Held (Approve)'}
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onSetExamApproval(sch.id, 'Rejected')}
+                            className="px-2.5 py-1 text-xs font-semibold rounded bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]"
+                          >
+                            Reject
                           </button>
                           <button
                             type="button"
@@ -1132,8 +1370,11 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                       )}
                       <button
                         onClick={() =>
-                          onRequestDownload(`Exam Timetable — ${sch.title}`, approved, () =>
-                            window.print()
+                          onRequestDownload(
+                            `Exam Timetable — ${sch.title}`,
+                            approved,
+                            () => window.print(),
+                            st
                           )
                         }
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1C1917] border border-[#D6CEBE] rounded-lg hover:bg-[#F5F0E6]"
@@ -1151,7 +1392,7 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                           <tr className="border-b border-[#E5E0D8] text-xs uppercase text-[#78716C]">
                             <th className="py-2 pr-4">Date</th>
                             <th className="py-2 pr-4">Day</th>
-                            <th className="py-2 pr-4">Sitting & Time</th>
+                            <th className="py-2 pr-4">Sitting &amp; Time</th>
                             <th className="py-2 pr-4">Subject</th>
                             <th className="py-2 text-right">Code</th>
                           </tr>
@@ -1194,12 +1435,17 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                         <button
                           type="button"
                           onClick={() =>
-                            onRequestDownload(`Exam Datesheet — ${sch.title}`, approved, () => {
-                              const link = document.createElement('a');
-                              link.href = sch.attachmentDataUrl || '';
-                              link.download = sch.attachmentName || 'exam-schedule.pdf';
-                              link.click();
-                            })
+                            onRequestDownload(
+                              `Exam Datesheet — ${sch.title}`,
+                              approved,
+                              () => {
+                                const link = document.createElement('a');
+                                link.href = sch.attachmentDataUrl || '';
+                                link.download = sch.attachmentName || 'exam-schedule.pdf';
+                                link.click();
+                              },
+                              st
+                            )
                           }
                           className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#1E3A8A] border border-[#1E3A8A] rounded-lg hover:bg-[#EFF6FF]"
                         >

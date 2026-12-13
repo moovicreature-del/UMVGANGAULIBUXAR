@@ -1,5 +1,5 @@
 import { OccasionPhoto } from '../types';
-import { SCHOOL_IMAGES } from './vidyalayaData';
+import { SCHOOL_IMAGES } from './vidyalayaData2';
 
 export const DEFAULT_OCCASIONS: OccasionPhoto[] = [
   {
@@ -9,7 +9,7 @@ export const DEFAULT_OCCASIONS: OccasionPhoto[] = [
     category: 'National Day',
     eventDate: '2026-08-15',
     caption:
-      'Flag hoisting, Prabhat Pheri, and cultural program at Uchh Madhyamik Vidyalaya Gangauli, Simri, Buxar campus.',
+      'Flag hoisting, Prabhat Pheri, and cultural program at Uchch Madhyamik Vidyalaya Gangauli, Simri, Buxar campus.',
     photoDataUrl: SCHOOL_IMAGES.campusHero,
   },
   {

@@ -1,0 +1,1902 @@
+import React, { useState } from 'react';
+import {
+  Ban,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Lock,
+  Printer,
+  Save,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import {
+  AdmissionRecord,
+  ApprovalStatus,
+  SchoolSettings,
+  StaffMember,
+} from '../types';
+import {
+  DEFAULT_PRINCIPAL_NAME,
+  DEFAULT_PRINCIPAL_NAME_HI,
+  SCHOOL_IMAGES,
+} from '../data/vidyalayaData2';
+import { compressImageFile } from '../utils/imageCompress';
+import {
+  extractYearFromDdMmYyyy,
+  formatAnyDateToDdMmYyyy,
+  isValidDateDdMmYyyy,
+  isValidMobile10,
+  isValidOptionalEmail,
+  isValidOptionalMobile,
+} from '../utils/formValidation';
+import {
+  SaveApprovalOptions,
+  StaffCardRequestInput,
+  StudentCardRequestInput,
+  resolveApprovalStatus,
+} from '../hooks/useVidyalayaDataStore9';
+import { EMPLOYER_DEO_ADDRESS, StaffIdentityCardPair } from './StaffIdentityCardPair4';
+import { PrincipalSignStampBlock, REMOVED_ASSET_SENTINEL } from './PrincipalSignStampBlock';
+import { IcardRibbonCutSlot, IcardSignStampBlock } from './IcardDesignElements';
+import { PendingApprovalPayload } from './PendingApprovalModal';
+import { useLanguage } from '../contexts/LanguageContext';
+
+interface AdmissionAndIdSectionProps {
+  settings: SchoolSettings;
+  logoUrl: string;
+  admissions: AdmissionRecord[];
+  staffList: StaffMember[];
+  isAdmin: boolean;
+  onSubmitAdmission: (
+    record: Omit<AdmissionRecord, 'id' | 'status'>,
+    options?: SaveApprovalOptions
+  ) => Promise<{
+    savedToCloud: boolean;
+    record: AdmissionRecord;
+  } | undefined>;
+  onSubmitStudentCardRequest: (
+    card: StudentCardRequestInput
+  ) => Promise<{ savedToCloud: boolean; record: AdmissionRecord } | undefined>;
+  onSubmitStaffCardRequest: (
+    card: StaffCardRequestInput
+  ) => Promise<{ savedToCloud: boolean; member: StaffMember } | undefined>;
+  onApproveAdmission: (id: string, rollNo: string) => Promise<void>;
+  onSetAdmissionApproval: (id: string, nextStatus: ApprovalStatus) => Promise<unknown>;
+  onDeleteAdmission: (id: string) => Promise<unknown>;
+  onSetStaffApproval: (id: string, nextStatus: ApprovalStatus) => Promise<unknown>;
+  onDeleteStaff: (id: string) => Promise<unknown>;
+  onTriggerPendingPopup: (payload: PendingApprovalPayload) => void;
+  onRequestDownload: (
+    documentTitle: string,
+    isApprovedByAdmin: boolean,
+    onApproved: () => void,
+    approvalStatus?: ApprovalStatus
+  ) => void;
+}
+
+type SubTab = 'admission' | 'student-id' | 'staff-id';
+
+function renderStatusPill(status: ApprovalStatus) {
+  if (status === 'Approved') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
+        <CheckCircle2 className="w-3.5 h-3.5" />
+        <span>Admin Approved</span>
+      </span>
+    );
+  }
+  if (status === 'Rejected') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
+        <Ban className="w-3.5 h-3.5" />
+        <span>Rejected by Admin</span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
+      <Clock className="w-3.5 h-3.5" />
+      <span>Pending for Admin Approval</span>
+    </span>
+  );
+}
+
+export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
+  settings,
+  logoUrl,
+  admissions,
+  staffList,
+  isAdmin,
+  onSubmitAdmission,
+  onSubmitStudentCardRequest,
+  onSubmitStaffCardRequest,
+  onSetAdmissionApproval,
+  onDeleteAdmission,
+  onSetStaffApproval,
+  onDeleteStaff,
+  onTriggerPendingPopup,
+  onRequestDownload,
+}) => {
+  const { t } = useLanguage();
+  const [activeTab, setActiveTab] = useState<SubTab>('admission');
+
+  const classTeacherSig =
+    settings.classTeacherSignatureUrl &&
+    settings.classTeacherSignatureUrl !== REMOVED_ASSET_SENTINEL
+      ? settings.classTeacherSignatureUrl
+      : '';
+
+  // Admission Form State
+  const [admForm, setAdmForm] = useState({
+    admissionNo: `UMVG-2026-${String(admissions.length + 101).padStart(3, '0')}`,
+    studentName: '',
+    fatherName: '',
+    motherName: '',
+    dob: '',
+    gender: 'Male' as 'Male' | 'Female' | 'Other',
+    className: 'Class 9',
+    stream: 'General',
+    rollNo: '',
+    category: 'OBC' as 'General' | 'OBC' | 'EBC' | 'SC' | 'ST',
+    aadharLast4: '',
+    apaarId: '',
+    phone: '',
+    alternatePhone: '',
+    email: '',
+    address: '',
+    bloodGroup: 'O+',
+    previousSchool: '',
+    academicYear: '2026-27',
+    photoDataUrl: '',
+  });
+  const [admError, setAdmError] = useState('');
+  const [submittedReceipt, setSubmittedReceipt] = useState<AdmissionRecord | null>(null);
+  const [showPrintableAdmissionForm, setShowPrintableAdmissionForm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Student ID Card State
+  const [selectedStudentId, setSelectedStudentId] = useState<string>(admissions[0]?.id || 'manual');
+  const [studentCard, setStudentCard] = useState({
+    admissionNo: admissions[0]?.admissionNo || 'UMVG-2026-001',
+    studentName: admissions[0]?.studentName || 'Aarav Kumar Singh',
+    fatherName: admissions[0]?.fatherName || 'Manoj Kumar Singh',
+    className: admissions[0]?.className || 'Class 10',
+    stream: admissions[0]?.stream || 'General',
+    rollNo: admissions[0]?.rollNo || '260101',
+    dob: admissions[0]?.dob || '2010-04-12',
+    bloodGroup: admissions[0]?.bloodGroup || 'B+',
+    phone: admissions[0]?.phone || '9876543210',
+    alternatePhone: admissions[0]?.alternatePhone || '',
+    email: admissions[0]?.email || '',
+    address:
+      admissions[0]?.address ||
+      'Village Gangauli, Post Gangauli, Block Simri, District Buxar, Bihar',
+    academicYear: admissions[0]?.academicYear || '2026-27',
+    photoDataUrl: admissions[0]?.photoDataUrl || SCHOOL_IMAGES.classroom,
+  });
+  const [stuCardError, setStuCardError] = useState('');
+  const [savingStuCard, setSavingStuCard] = useState(false);
+
+  // Staff ID Card State
+  const [selectedStaffId, setSelectedStaffId] = useState<string>(staffList[0]?.id || 'manual');
+  const [staffCard, setStaffCard] = useState({
+    staffCode: staffList[0]?.staffCode || 'UMVG-STF-01',
+    name: staffList[0]?.name || DEFAULT_PRINCIPAL_NAME,
+    nameHi: staffList[0]?.nameHi || DEFAULT_PRINCIPAL_NAME_HI,
+    designation: staffList[0]?.designation || 'Pradhanaadhyapak (Principal)',
+    subject: staffList[0]?.subject || 'Administration & Hindi',
+    teacherType: staffList[0]?.teacherType || 'Principal',
+    joiningYear: staffList[0]?.joiningYear || '2016',
+    dateOfJoining: formatAnyDateToDdMmYyyy(
+      staffList[0]?.dateOfJoining,
+      staffList[0]?.joiningYear || '2016'
+    ),
+    pranNumber: staffList[0]?.pranNumber || '110098451201',
+    bloodGroup: staffList[0]?.bloodGroup || 'O+',
+    mobile: staffList[0]?.mobileForIdCard || settings.phone,
+    alternateMobile: staffList[0]?.alternateMobile || '',
+    email: staffList[0]?.email || '',
+    correspondenceAddress: staffList[0]?.correspondenceAddress || settings.address,
+    photoDataUrl: staffList[0]?.photoDataUrl || SCHOOL_IMAGES.principal,
+  });
+  const [staffCardError, setStaffCardError] = useState('');
+  const [savingStaffCard, setSavingStaffCard] = useState(false);
+
+  const activeAdmissionRecord = admissions.find((a) => a.id === selectedStudentId);
+  const studentCardApprovalStatus: ApprovalStatus = activeAdmissionRecord
+    ? resolveApprovalStatus(
+        activeAdmissionRecord.approvalStatus || activeAdmissionRecord.status,
+        activeAdmissionRecord.downloadApproved ?? activeAdmissionRecord.status === 'Approved'
+      )
+    : 'Pending';
+  const isStudentCardApproved = studentCardApprovalStatus === 'Approved';
+
+  const activeStaffRecord = staffList.find((s) => s.id === selectedStaffId);
+  const staffCardApprovalStatus: ApprovalStatus = activeStaffRecord
+    ? resolveApprovalStatus(
+        activeStaffRecord.approvalStatus,
+        activeStaffRecord.downloadApproved ?? true
+      )
+    : 'Pending';
+  const isStaffCardApproved = staffCardApprovalStatus === 'Approved';
+
+  const activeReceiptRecord = submittedReceipt
+    ? admissions.find((a) => a.id === submittedReceipt.id) || submittedReceipt
+    : null;
+  const receiptApprovalStatus: ApprovalStatus = activeReceiptRecord
+    ? resolveApprovalStatus(
+        activeReceiptRecord.approvalStatus || activeReceiptRecord.status,
+        activeReceiptRecord.downloadApproved ?? activeReceiptRecord.status === 'Approved'
+      )
+    : 'Pending';
+  const isReceiptApproved = receiptApprovalStatus === 'Approved';
+
+  const handlePhotoUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'admission' | 'student-id' | 'staff-id'
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const compressed = await compressImageFile(file, 360, 360, 0.78);
+    if (target === 'admission') {
+      setAdmForm((prev) => ({ ...prev, photoDataUrl: compressed }));
+    } else if (target === 'student-id') {
+      setStudentCard((prev) => ({ ...prev, photoDataUrl: compressed }));
+    } else {
+      setStaffCard((prev) => ({ ...prev, photoDataUrl: compressed }));
+    }
+  };
+
+  const handleSelectAdmittedStudent = (id: string) => {
+    setSelectedStudentId(id);
+    setStuCardError('');
+    if (id === 'manual') {
+      setStudentCard({
+        admissionNo: `UMVG-2026-${String(admissions.length + 101).padStart(3, '0')}`,
+        studentName: '',
+        fatherName: '',
+        className: 'Class 9',
+        stream: 'General',
+        rollNo: '',
+        dob: '',
+        bloodGroup: 'B+',
+        phone: '',
+        alternatePhone: '',
+        email: '',
+        address: settings.address,
+        academicYear: '2026-27',
+        photoDataUrl: SCHOOL_IMAGES.classroom,
+      });
+      return;
+    }
+    const found = admissions.find((a) => a.id === id);
+    if (found) {
+      setStudentCard({
+        admissionNo: found.admissionNo,
+        studentName: found.studentName,
+        fatherName: found.fatherName,
+        className: found.className,
+        stream: found.stream || 'General',
+        rollNo: found.rollNo || 'TBD',
+        dob: found.dob,
+        bloodGroup: found.bloodGroup || 'O+',
+        phone: found.phone,
+        alternatePhone: found.alternatePhone || '',
+        email: found.email || '',
+        address: found.address,
+        academicYear: found.academicYear,
+        photoDataUrl: found.photoDataUrl || SCHOOL_IMAGES.classroom,
+      });
+    }
+  };
+
+  const handleSelectStaffForCard = (id: string) => {
+    setSelectedStaffId(id);
+    setStaffCardError('');
+    if (id === 'manual') {
+      setStaffCard({
+        staffCode: `UMVG-STF-${String(staffList.length + 1).padStart(2, '0')}`,
+        name: '',
+        nameHi: '',
+        designation: 'Secondary Teacher (TGT)',
+        subject: '',
+        teacherType: 'BPSC TRE',
+        joiningYear: '2026',
+        dateOfJoining: '',
+        pranNumber: '',
+        bloodGroup: 'O+',
+        mobile: '',
+        alternateMobile: '',
+        email: '',
+        correspondenceAddress: settings.address,
+        photoDataUrl: SCHOOL_IMAGES.teacherMale,
+      });
+      return;
+    }
+    const found = staffList.find((s) => s.id === id);
+    if (found) {
+      setStaffCard({
+        staffCode: found.staffCode,
+        name: found.name,
+        nameHi: found.nameHi || '',
+        designation: found.designation,
+        subject: found.subject,
+        teacherType: found.teacherType,
+        joiningYear: found.joiningYear || '2024',
+        dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2024'),
+        pranNumber: found.pranNumber || '',
+        bloodGroup: found.bloodGroup || 'O+',
+        mobile: found.mobileForIdCard || settings.phone,
+        alternateMobile: found.alternateMobile || '',
+        email: found.email || '',
+        correspondenceAddress: found.correspondenceAddress || settings.address,
+        photoDataUrl: found.photoDataUrl || SCHOOL_IMAGES.teacherMale,
+      });
+    }
+  };
+
+  const handleSubmitAdmission = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdmError('');
+    if (!admForm.studentName.trim() || !admForm.fatherName.trim()) {
+      setAdmError('Student Name and Father Name are required.');
+      return;
+    }
+    if (!isValidMobile10(admForm.phone)) {
+      setAdmError('Please enter a valid 10-digit mandatory Mobile Number.');
+      return;
+    }
+    if (!isValidOptionalMobile(admForm.alternatePhone)) {
+      setAdmError('Alternate Mobile Number must be a valid 10-digit number (or leave blank).');
+      return;
+    }
+    if (!isValidOptionalEmail(admForm.email)) {
+      setAdmError('Please enter a valid Email ID (or leave blank).');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await onSubmitAdmission(
+        {
+          ...admForm,
+          photoDataUrl: admForm.photoDataUrl || SCHOOL_IMAGES.classroom,
+        },
+        { forcePending: true }
+      );
+      if (res?.record) {
+        setSubmittedReceipt(res.record);
+        onTriggerPendingPopup({
+          docType: 'Admission Form (नामांकन प्रपत्र)',
+          applicantName: res.record.studentName,
+          referenceNo: res.record.admissionNo,
+          mobile: res.record.phone,
+          extraNote: `Class: ${res.record.className} (${res.record.stream})`,
+        });
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const validateStudentCard = (): boolean => {
+    setStuCardError('');
+    if (!studentCard.studentName.trim()) {
+      setStuCardError('Please enter Student Name.');
+      return false;
+    }
+    if (!isValidMobile10(studentCard.phone)) {
+      setStuCardError('Please enter a valid 10-digit mandatory Mobile Number.');
+      return false;
+    }
+    if (!isValidOptionalMobile(studentCard.alternatePhone)) {
+      setStuCardError('Alternate Mobile Number must be 10 digits (or leave blank).');
+      return false;
+    }
+    if (!isValidOptionalEmail(studentCard.email)) {
+      setStuCardError('Please enter a valid Email ID (or leave blank).');
+      return false;
+    }
+    return true;
+  };
+
+  const handleSaveStudentCardRequest = async () => {
+    if (!validateStudentCard()) return;
+    setSavingStuCard(true);
+    try {
+      const res = await onSubmitStudentCardRequest({
+        admissionNo: studentCard.admissionNo,
+        studentName: studentCard.studentName,
+        fatherName: studentCard.fatherName || 'Guardian',
+        className: studentCard.className,
+        stream: studentCard.stream,
+        rollNo: studentCard.rollNo,
+        dob: studentCard.dob,
+        bloodGroup: studentCard.bloodGroup,
+        phone: studentCard.phone,
+        alternatePhone: studentCard.alternatePhone,
+        email: studentCard.email,
+        address: studentCard.address,
+        academicYear: studentCard.academicYear,
+        photoDataUrl: studentCard.photoDataUrl,
+      });
+      if (res?.record) {
+        setSelectedStudentId(res.record.id);
+        onTriggerPendingPopup({
+          docType: 'Student I-Card (छात्र पहचान पत्र)',
+          applicantName: res.record.studentName,
+          referenceNo: res.record.admissionNo,
+          mobile: res.record.phone,
+          extraNote: `Class: ${res.record.className}`,
+        });
+      }
+    } finally {
+      setSavingStuCard(false);
+    }
+  };
+
+  const handleDownloadStudentCard = () => {
+    if (!validateStudentCard()) return;
+    onRequestDownload(
+      `Student I-Card — ${studentCard.studentName}`,
+      isStudentCardApproved,
+      () => window.print(),
+      studentCardApprovalStatus
+    );
+  };
+
+  const validateStaffCard = (): boolean => {
+    setStaffCardError('');
+    if (!staffCard.name.trim()) {
+      setStaffCardError('Please enter Staff Full Name.');
+      return false;
+    }
+    if (!staffCard.pranNumber.trim() || staffCard.pranNumber.trim().length < 4) {
+      setStaffCardError('Mandatory PRAN Number is required for Staff I-Card.');
+      return false;
+    }
+    if (!isValidDateDdMmYyyy(staffCard.dateOfJoining)) {
+      setStaffCardError(
+        'Date of Joining must be in mandatory DD/MM/YYYY format (e.g. 15/08/2023).'
+      );
+      return false;
+    }
+    if (!isValidMobile10(staffCard.mobile)) {
+      setStaffCardError('Please enter a valid 10-digit mandatory Mobile Number.');
+      return false;
+    }
+    if (!isValidOptionalMobile(staffCard.alternateMobile)) {
+      setStaffCardError('Alternate Mobile Number must be 10 digits (or leave blank).');
+      return false;
+    }
+    if (!isValidOptionalEmail(staffCard.email)) {
+      setStaffCardError('Please enter a valid Email ID (or leave blank).');
+      return false;
+    }
+    return true;
+  };
+
+  const handleSaveStaffCardRequest = async () => {
+    if (!validateStaffCard()) return;
+    setSavingStaffCard(true);
+    try {
+      const res = await onSubmitStaffCardRequest({
+        staffCode: staffCard.staffCode,
+        name: staffCard.name,
+        nameHi: staffCard.nameHi,
+        designation: staffCard.designation,
+        subject: staffCard.subject,
+        teacherType: staffCard.teacherType,
+        dateOfJoining: staffCard.dateOfJoining,
+        joiningYear: staffCard.joiningYear,
+        pranNumber: staffCard.pranNumber,
+        mobile: staffCard.mobile,
+        alternateMobile: staffCard.alternateMobile,
+        bloodGroup: staffCard.bloodGroup,
+        email: staffCard.email,
+        correspondenceAddress: staffCard.correspondenceAddress,
+        photoDataUrl: staffCard.photoDataUrl,
+      });
+      if (res?.member) {
+        setSelectedStaffId(res.member.id);
+        onTriggerPendingPopup({
+          docType: 'Staff I-Card (स्टाफ पहचान पत्र)',
+          applicantName: res.member.name,
+          referenceNo: `${res.member.staffCode} · PRAN ${res.member.pranNumber}`,
+          mobile: res.member.mobileForIdCard,
+        });
+      }
+    } finally {
+      setSavingStaffCard(false);
+    }
+  };
+
+  const handleDownloadStaffCard = () => {
+    if (!validateStaffCard()) return;
+    onRequestDownload(
+      `Staff I-Card — ${staffCard.name}`,
+      isStaffCardApproved,
+      () => window.print(),
+      staffCardApprovalStatus
+    );
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+      {/* Header & Sub-Tabs */}
+      <div className="no-print flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#E5E0D8] pb-5">
+        <div className="space-y-1">
+          <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
+            {t(
+              'Bihar Government School Registry · नामांकन एवं पहचान पत्र',
+              'बिहार सरकार विद्यालय पंजीकरण · नामांकन एवं पहचान पत्र'
+            )}
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1C1917]">
+            {t('Admission Form & ID Card Portal', 'ऑनलाइन नामांकन फॉर्म एवं पहचान-पत्र पोर्टल')}
+          </h1>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F2EDE4] rounded-lg border border-[#E5E0D8]">
+          {[
+            { id: 'admission' as SubTab, label: t('Admission Form (नामांकन)', 'नामांकन प्रपत्र') },
+            { id: 'student-id' as SubTab, label: t('Students I-Card', 'छात्र पहचान-पत्र') },
+            { id: 'staff-id' as SubTab, label: t('Staff I-Card', 'शिक्षक/स्टाफ पहचान-पत्र') },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                activeTab === tab.id
+                  ? 'bg-white text-[#1E3A8A] shadow-xs'
+                  : 'text-[#57534E] hover:text-[#1C1917]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* TAB 1: ADMISSION FORM */}
+      {activeTab === 'admission' && (
+        <div className="space-y-10">
+          {activeReceiptRecord ? (
+            <div className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-6">
+              <div className="flex items-center gap-4 border-b border-[#E5E0D8] pb-4">
+                <img
+                  src={logoUrl}
+                  alt={`${settings.schoolNameEn} Logo`}
+                  referrerPolicy="no-referrer"
+                  className="w-16 h-16 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
+                />
+                <div className="flex-1 text-center space-y-1">
+                  <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
+                    Government of Bihar · Department of Education
+                  </p>
+                  <h2 className="font-display text-xl sm:text-2xl font-bold text-[#1C1917]">
+                    {settings.schoolNameEn}
+                  </h2>
+                  <p className="text-base font-semibold text-[#1E3A8A]">{settings.schoolNameHi}</p>
+                  <p className="text-xs text-[#57534E]">
+                    Admission Acknowledgement Slip · Session {activeReceiptRecord.academicYear}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-6 items-start">
+                <div className="w-28 h-32 border border-[#D6CEBE] rounded-lg overflow-hidden bg-[#F5F0E6] shrink-0">
+                  {activeReceiptRecord.photoDataUrl && (
+                    <img
+                      src={activeReceiptRecord.photoDataUrl}
+                      alt={activeReceiptRecord.studentName}
+                      className="w-full h-full object-cover"
+                    />
+                  )}
+                </div>
+
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 flex-1 text-sm">
+                  <div>
+                    <dt className="text-xs text-[#78716C]">Admission / Application No</dt>
+                    <dd className="font-bold font-mono-tabular text-[#1C1917]">
+                      {activeReceiptRecord.admissionNo}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[#78716C] mb-1">Approval Status</dt>
+                    <dd>{renderStatusPill(receiptApprovalStatus)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[#78716C]">Student Name</dt>
+                    <dd className="font-semibold text-[#1C1917]">
+                      {activeReceiptRecord.studentName}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[#78716C]">Class &amp; Stream</dt>
+                    <dd className="font-semibold text-[#1C1917]">
+                      {activeReceiptRecord.className} ({activeReceiptRecord.stream})
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[#78716C]">Father&apos;s Name</dt>
+                    <dd className="text-[#1C1917]">{activeReceiptRecord.fatherName}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[#78716C]">Mother&apos;s Name</dt>
+                    <dd className="text-[#1C1917]">{activeReceiptRecord.motherName}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[#78716C]">Date of Birth &amp; Gender</dt>
+                    <dd className="font-mono-tabular text-[#1C1917]">
+                      {activeReceiptRecord.dob} · {activeReceiptRecord.gender}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-[#78716C]">Mobile Number</dt>
+                    <dd className="font-mono-tabular text-[#1C1917]">
+                      {activeReceiptRecord.phone}
+                      {activeReceiptRecord.alternatePhone
+                        ? ` · Alt: ${activeReceiptRecord.alternatePhone}`
+                        : ''}
+                    </dd>
+                  </div>
+                  {activeReceiptRecord.email && (
+                    <div className="sm:col-span-2">
+                      <dt className="text-xs text-[#78716C]">Email ID</dt>
+                      <dd className="font-mono-tabular text-[#1C1917]">
+                        {activeReceiptRecord.email}
+                      </dd>
+                    </div>
+                  )}
+                  <div className="sm:col-span-2">
+                    <dt className="text-xs text-[#78716C]">Address</dt>
+                    <dd className="text-[#1C1917]">{activeReceiptRecord.address}</dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div className="grid grid-cols-2 items-end gap-6 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+                <div>
+                  <div className="h-12 flex items-end">
+                    {classTeacherSig && (
+                      <img
+                        src={classTeacherSig}
+                        alt="Class Teacher Signature"
+                        className="max-h-10 object-contain mix-blend-multiply"
+                      />
+                    )}
+                  </div>
+                  <p className="font-semibold text-[#1C1917] pt-1 border-t border-dashed border-[#D6CEBE] inline-block pr-6">
+                    {settings.classTeacherName || 'Class Teacher / Admission Incharge'}
+                  </p>
+                  <p className="text-[10px]">Class Teacher Signature</p>
+                </div>
+                <PrincipalSignStampBlock
+                  settings={settings}
+                  variant="form"
+                  roleLabel="Pradhanaadhyapak (Principal)"
+                  subLabel="Official Stamp & Signature"
+                />
+              </div>
+
+              <div className="no-print flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#E5E0D8]">
+                <button
+                  onClick={() => setSubmittedReceipt(null)}
+                  className="px-4 py-2 text-xs font-semibold text-[#44403C] border border-[#D6CEBE] rounded-lg hover:bg-[#F5F0E6]"
+                >
+                  Submit Another Admission
+                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => {
+                      handleSelectAdmittedStudent(activeReceiptRecord.id);
+                      setActiveTab('student-id');
+                    }}
+                    className="px-4 py-2 text-xs font-semibold text-[#1E3A8A] border border-[#1E3A8A] rounded-lg hover:bg-[#EFF6FF]"
+                  >
+                    View Student I-Card
+                  </button>
+                  <button
+                    onClick={() =>
+                      onRequestDownload(
+                        `Admission Slip — ${activeReceiptRecord.studentName}`,
+                        isReceiptApproved,
+                        () => window.print(),
+                        receiptApprovalStatus
+                      )
+                    }
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Print / Download Admission Slip</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <form
+              onSubmit={handleSubmitAdmission}
+              className="no-print bg-white border border-[#E5E0D8] rounded-xl p-6 sm:p-8 space-y-6"
+            >
+              <div className="flex items-center gap-4 border-b border-[#E5E0D8] pb-4">
+                <img
+                  src={logoUrl}
+                  alt={`${settings.schoolNameEn} Logo`}
+                  referrerPolicy="no-referrer"
+                  className="w-14 h-14 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
+                />
+                <div>
+                  <p className="text-xs font-semibold text-[#9A3412] uppercase tracking-wider">
+                    {settings.schoolNameEn} · {settings.schoolNameHi}
+                  </p>
+                  <h2 className="font-display text-xl font-bold text-[#1C1917]">
+                    Bihar Govt. School Admission Form (बिहार विद्यालय नामांकन प्रपत्र)
+                  </h2>
+                  <p className="text-xs text-[#57534E] mt-0.5">
+                    Fill student details and click &ldquo;Submit &amp; Save Admission Form&rdquo; to
+                    register for Admin Approval.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Academic Session *
+                  </label>
+                  <select
+                    value={admForm.academicYear}
+                    onChange={(e) => setAdmForm({ ...admForm, academicYear: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg bg-white"
+                  >
+                    <option value="2026-27">2026-27</option>
+                    <option value="2025-26">2025-26</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Admission Class *
+                  </label>
+                  <select
+                    value={admForm.className}
+                    onChange={(e) => setAdmForm({ ...admForm, className: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg bg-white"
+                  >
+                    {[
+                      'Class 6',
+                      'Class 7',
+                      'Class 8',
+                      'Class 9',
+                      'Class 10',
+                      'Class 11',
+                      'Class 12',
+                    ].map((cls) => (
+                      <option key={cls} value={cls}>
+                        {cls}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Stream (For +2 / Class 11-12)
+                  </label>
+                  <select
+                    value={admForm.stream}
+                    onChange={(e) => setAdmForm({ ...admForm, stream: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg bg-white"
+                  >
+                    <option value="General">General (Class 6-10)</option>
+                    <option value="Science">Science (+2 I.Sc.)</option>
+                    <option value="Arts">Arts (+2 I.A.)</option>
+                    <option value="Commerce">Commerce (+2 I.Com.)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Student Name (छात्र/छात्रा का नाम) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={admForm.studentName}
+                    onChange={(e) => setAdmForm({ ...admForm, studentName: e.target.value })}
+                    placeholder="Full Name"
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Father&apos;s Name (पिता का नाम) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={admForm.fatherName}
+                    onChange={(e) => setAdmForm({ ...admForm, fatherName: e.target.value })}
+                    placeholder="Father's Full Name"
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Mother&apos;s Name (माता का नाम) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={admForm.motherName}
+                    onChange={(e) => setAdmForm({ ...admForm, motherName: e.target.value })}
+                    placeholder="Mother's Full Name"
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Date of Birth *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={admForm.dob}
+                    onChange={(e) => setAdmForm({ ...admForm, dob: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Gender *
+                  </label>
+                  <select
+                    value={admForm.gender}
+                    onChange={(e) =>
+                      setAdmForm({
+                        ...admForm,
+                        gender: e.target.value as 'Male' | 'Female' | 'Other',
+                      })
+                    }
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg bg-white"
+                  >
+                    <option value="Male">Male (छात्र)</option>
+                    <option value="Female">Female (छात्रा)</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Category (कोटि) *
+                  </label>
+                  <select
+                    value={admForm.category}
+                    onChange={(e) =>
+                      setAdmForm({
+                        ...admForm,
+                        category: e.target.value as 'General' | 'OBC' | 'EBC' | 'SC' | 'ST',
+                      })
+                    }
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg bg-white"
+                  >
+                    <option value="General">General</option>
+                    <option value="OBC">OBC / BC</option>
+                    <option value="EBC">EBC (अत्यंत पिछड़ा)</option>
+                    <option value="SC">SC (अनुसूचित जाति)</option>
+                    <option value="ST">ST (अनुसूचित जनजाति)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    APAAR / PEN ID (e-Shikshakosh)
+                  </label>
+                  <input
+                    type="text"
+                    value={admForm.apaarId}
+                    onChange={(e) => setAdmForm({ ...admForm, apaarId: e.target.value })}
+                    placeholder="12-digit APAAR ID"
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Aadhaar Last 4 Digits
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={4}
+                    value={admForm.aadharLast4}
+                    onChange={(e) => setAdmForm({ ...admForm, aadharLast4: e.target.value })}
+                    placeholder="e.g. 4821"
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Mobile Number (अनिवार्य) *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={admForm.phone}
+                    onChange={(e) => setAdmForm({ ...admForm, phone: e.target.value })}
+                    placeholder="10-digit mandatory mobile"
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Alternate Mobile Number (Optional)
+                  </label>
+                  <input
+                    type="tel"
+                    value={admForm.alternatePhone}
+                    onChange={(e) => setAdmForm({ ...admForm, alternatePhone: e.target.value })}
+                    placeholder="Optional 10-digit mobile"
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Email ID (Optional)
+                  </label>
+                  <input
+                    type="email"
+                    value={admForm.email}
+                    onChange={(e) => setAdmForm({ ...admForm, email: e.target.value })}
+                    placeholder="student@email.com (optional)"
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Blood Group
+                  </label>
+                  <select
+                    value={admForm.bloodGroup}
+                    onChange={(e) => setAdmForm({ ...admForm, bloodGroup: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg bg-white"
+                  >
+                    {['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map((bg) => (
+                      <option key={bg} value={bg}>
+                        {bg}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Previous School &amp; TC No
+                  </label>
+                  <input
+                    type="text"
+                    value={admForm.previousSchool}
+                    onChange={(e) => setAdmForm({ ...admForm, previousSchool: e.target.value })}
+                    placeholder="e.g. Middle School Gangauli"
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Student Passport Photo
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <label className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#1C1917] bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg cursor-pointer hover:bg-[#F2EDE4]">
+                      <Upload className="w-4 h-4" />
+                      <span>Upload Photo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handlePhotoUpload(e, 'admission')}
+                        className="hidden"
+                      />
+                    </label>
+                    {admForm.photoDataUrl && (
+                      <img
+                        src={admForm.photoDataUrl}
+                        alt="Preview"
+                        className="w-10 h-10 rounded object-cover border border-[#D6CEBE]"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                    Permanent Village / Block / District Address *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={admForm.address}
+                    onChange={(e) => setAdmForm({ ...admForm, address: e.target.value })}
+                    placeholder="Village Gangauli, Post Gangauli, Block Simri, District Buxar, Bihar"
+                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                  />
+                </div>
+              </div>
+
+              {admError && (
+                <div className="px-4 py-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#B91C1C]">
+                  {admError}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#E5E0D8]">
+                <button
+                  type="button"
+                  onClick={() => setShowPrintableAdmissionForm(!showPrintableAdmissionForm)}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#1E3A8A] border border-[#1E3A8A] rounded-lg hover:bg-[#EFF6FF]"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>
+                    {showPrintableAdmissionForm
+                      ? 'Hide Printable Admission Form'
+                      : 'Preview / Print Manual Admission Form'}
+                  </span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{submitting ? 'Submitting & Saving...' : 'Submit & Save Admission Form'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {!activeReceiptRecord && showPrintableAdmissionForm && (
+            <div className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-5">
+              <div className="flex items-center gap-4 border-b-2 border-[#1C1917] pb-4">
+                <img
+                  src={logoUrl}
+                  alt={`${settings.schoolNameEn} Logo`}
+                  referrerPolicy="no-referrer"
+                  className="w-16 h-16 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
+                />
+                <div className="flex-1 text-center space-y-1">
+                  <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
+                    Government of Bihar · Department of Education
+                  </p>
+                  <h2 className="font-display text-xl font-bold text-[#1C1917]">
+                    {settings.schoolNameEn}
+                  </h2>
+                  <p className="text-sm font-semibold text-[#1E3A8A]">{settings.schoolNameHi}</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#1C1917]">
+                    Official Admission Form (नामांकन आवेदन प्रपत्र) · Session {admForm.academicYear}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs">
+                <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
+                  <span className="text-[#78716C]">Student Name: </span>
+                  <span className="font-semibold text-[#1C1917]">
+                    {admForm.studentName || '____________________________'}
+                  </span>
+                </div>
+                <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
+                  <span className="text-[#78716C]">Class &amp; Stream: </span>
+                  <span className="font-semibold text-[#1C1917]">
+                    {admForm.className} ({admForm.stream})
+                  </span>
+                </div>
+                <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
+                  <span className="text-[#78716C]">Father&apos;s Name: </span>
+                  <span className="font-semibold text-[#1C1917]">
+                    {admForm.fatherName || '____________________________'}
+                  </span>
+                </div>
+                <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
+                  <span className="text-[#78716C]">Mother&apos;s Name: </span>
+                  <span className="font-semibold text-[#1C1917]">
+                    {admForm.motherName || '____________________________'}
+                  </span>
+                </div>
+                <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
+                  <span className="text-[#78716C]">Date of Birth &amp; Gender: </span>
+                  <span className="font-mono-tabular text-[#1C1917]">
+                    {admForm.dob || '____-__-__'} · {admForm.gender}
+                  </span>
+                </div>
+                <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
+                  <span className="text-[#78716C]">Category / Blood Group: </span>
+                  <span className="text-[#1C1917]">
+                    {admForm.category} / {admForm.bloodGroup}
+                  </span>
+                </div>
+                <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
+                  <span className="text-[#78716C]">Mobile Number: </span>
+                  <span className="font-mono-tabular text-[#1C1917]">
+                    {admForm.phone || '____________________'}
+                  </span>
+                </div>
+                <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
+                  <span className="text-[#78716C]">Alternate Mobile / Email: </span>
+                  <span className="font-mono-tabular text-[#1C1917]">
+                    {admForm.alternatePhone || '—'} {admForm.email ? `· ${admForm.email}` : ''}
+                  </span>
+                </div>
+                <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
+                  <span className="text-[#78716C]">APAAR / Aadhaar (Last 4): </span>
+                  <span className="font-mono-tabular text-[#1C1917]">
+                    {admForm.apaarId || '________'} / {admForm.aadharLast4 || '____'}
+                  </span>
+                </div>
+                <div className="sm:col-span-2 border-b border-dashed border-[#D6CEBE] pb-1.5">
+                  <span className="text-[#78716C]">Address: </span>
+                  <span className="text-[#1C1917]">{admForm.address || settings.address}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 items-end gap-6 pt-5 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+                <div>
+                  <div className="h-12 flex items-end">
+                    {classTeacherSig && (
+                      <img
+                        src={classTeacherSig}
+                        alt="Class Teacher Signature"
+                        className="max-h-10 object-contain mix-blend-multiply"
+                      />
+                    )}
+                  </div>
+                  <p className="font-semibold text-[#1C1917] pt-1 border-t border-dashed border-[#D6CEBE] inline-block pr-6">
+                    {settings.classTeacherName || 'Class Teacher / Admission Incharge'}
+                  </p>
+                  <p className="text-[10px]">Class Teacher Signature</p>
+                </div>
+                <PrincipalSignStampBlock
+                  settings={settings}
+                  variant="form"
+                  roleLabel="Pradhanaadhyapak (Principal)"
+                  subLabel="Official Stamp & Signature"
+                />
+              </div>
+
+              <div className="no-print flex justify-end pt-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onRequestDownload(
+                      `Official Admission Form — ${admForm.studentName || 'Manual'}`,
+                      isAdmin,
+                      () => window.print(),
+                      isAdmin ? 'Approved' : 'Pending'
+                    )
+                  }
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Print / Download Admission Form</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Admissions Registry Table */}
+          <div className="no-print bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-lg font-bold text-[#1C1917]">
+                Student Admission Register ({admissions.length})
+              </h3>
+              <span className="text-xs text-[#78716C]">
+                Admin can Approve, Reject, or Delete Admission Forms &amp; Student I-Cards
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-[#E5E0D8] text-xs uppercase text-[#78716C]">
+                    <th className="py-2.5 pr-4">Adm No</th>
+                    <th className="py-2.5 pr-4">Student Name</th>
+                    <th className="py-2.5 pr-4">Father&apos;s Name</th>
+                    <th className="py-2.5 pr-4">Class</th>
+                    <th className="py-2.5 pr-4">Status</th>
+                    <th className="py-2.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E5E0D8]">
+                  {admissions.map((adm) => {
+                    const st = resolveApprovalStatus(
+                      adm.approvalStatus || adm.status,
+                      adm.downloadApproved ?? adm.status === 'Approved'
+                    );
+                    return (
+                      <tr key={adm.id}>
+                        <td className="py-3 pr-4 font-mono-tabular text-xs font-semibold">
+                          {adm.admissionNo}
+                        </td>
+                        <td className="py-3 pr-4 font-semibold text-[#1C1917]">
+                          {adm.studentName}
+                        </td>
+                        <td className="py-3 pr-4 text-[#57534E]">{adm.fatherName}</td>
+                        <td className="py-3 pr-4 text-[#1C1917]">
+                          {adm.className} {adm.rollNo ? `· Roll ${adm.rollNo}` : ''}
+                        </td>
+                        <td className="py-3 pr-4">{renderStatusPill(st)}</td>
+                        <td className="py-3 text-right space-x-2.5 whitespace-nowrap">
+                          {isAdmin && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onSetAdmissionApproval(adm.id, 'Approved')}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803D] hover:underline"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Approve</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onSetAdmissionApproval(adm.id, 'Rejected')}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#B45309] hover:underline"
+                              >
+                                <Ban className="w-3.5 h-3.5" />
+                                <span>Reject</span>
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleSelectAdmittedStudent(adm.id);
+                              setActiveTab('student-id');
+                            }}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E3A8A] hover:underline"
+                          >
+                            <CreditCard className="w-3.5 h-3.5" />
+                            <span>I-Card</span>
+                          </button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteAdmission(adm.id)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#B91C1C] hover:underline"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: STUDENTS I-CARD */}
+      {activeTab === 'student-id' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Controls */}
+          <div className="no-print lg:col-span-6 bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-xl font-bold text-[#1C1917]">
+                Student I-Card Generator (छात्र पहचान पत्र)
+              </h2>
+              {renderStatusPill(studentCardApprovalStatus)}
+            </div>
+
+            {activeAdmissionRecord && isAdmin && (
+              <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-lg bg-[#FBF9F5] border border-[#E5E0D8] text-xs">
+                <span className="font-semibold text-[#57534E] mr-auto">Admin Decision:</span>
+                <button
+                  type="button"
+                  onClick={() => onSetAdmissionApproval(activeAdmissionRecord.id, 'Approved')}
+                  className="px-2.5 py-1 rounded font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] hover:bg-[#DCFCE7]"
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSetAdmissionApproval(activeAdmissionRecord.id, 'Rejected')}
+                  className="px-2.5 py-1 rounded font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] hover:bg-[#FEF3C7]"
+                >
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteAdmission(activeAdmissionRecord.id);
+                    handleSelectAdmittedStudent('manual');
+                  }}
+                  className="px-2.5 py-1 rounded font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] hover:bg-[#FEE2E2]"
+                >
+                  Delete
+                </button>
+              </div>
+            )}
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-[#44403C]">
+                  Load From Admitted Students OR Manual Entry
+                </label>
+                <button
+                  type="button"
+                  onClick={() => handleSelectAdmittedStudent('manual')}
+                  className="text-xs font-semibold text-[#9A3412] hover:underline"
+                >
+                  Clear for Manual Name
+                </button>
+              </div>
+              <select
+                value={selectedStudentId}
+                onChange={(e) => handleSelectAdmittedStudent(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg bg-white"
+              >
+                <option value="manual">-- Manual Entry (नया छात्र नाम स्वयं लिखें) --</option>
+                {admissions.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.studentName} ({a.className} · {a.admissionNo})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#E5E0D8]">
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Student Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={studentCard.studentName}
+                  onChange={(e) => setStudentCard({ ...studentCard, studentName: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Father&apos;s Name
+                </label>
+                <input
+                  type="text"
+                  value={studentCard.fatherName}
+                  onChange={(e) => setStudentCard({ ...studentCard, fatherName: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">Class</label>
+                <input
+                  type="text"
+                  value={studentCard.className}
+                  onChange={(e) => setStudentCard({ ...studentCard, className: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">Roll No</label>
+                <input
+                  type="text"
+                  value={studentCard.rollNo}
+                  onChange={(e) => setStudentCard({ ...studentCard, rollNo: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Admission No
+                </label>
+                <input
+                  type="text"
+                  value={studentCard.admissionNo}
+                  onChange={(e) => setStudentCard({ ...studentCard, admissionNo: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Date of Birth
+                </label>
+                <input
+                  type="text"
+                  value={studentCard.dob}
+                  onChange={(e) => setStudentCard({ ...studentCard, dob: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Blood Group
+                </label>
+                <input
+                  type="text"
+                  value={studentCard.bloodGroup}
+                  onChange={(e) => setStudentCard({ ...studentCard, bloodGroup: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Mobile Number *
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={studentCard.phone}
+                  onChange={(e) => setStudentCard({ ...studentCard, phone: e.target.value })}
+                  placeholder="10-digit mandatory mobile"
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Alternate Mobile (Optional)
+                </label>
+                <input
+                  type="tel"
+                  value={studentCard.alternatePhone}
+                  onChange={(e) =>
+                    setStudentCard({ ...studentCard, alternatePhone: e.target.value })
+                  }
+                  placeholder="Optional 10-digit mobile"
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Email ID (Optional)
+                </label>
+                <input
+                  type="email"
+                  value={studentCard.email}
+                  onChange={(e) => setStudentCard({ ...studentCard, email: e.target.value })}
+                  placeholder="Optional email ID"
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">Address</label>
+                <input
+                  type="text"
+                  value={studentCard.address}
+                  onChange={(e) => setStudentCard({ ...studentCard, address: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              {stuCardError && (
+                <div className="sm:col-span-2 px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#B91C1C]">
+                  {stuCardError}
+                </div>
+              )}
+              <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-2">
+                <label className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#1C1917] bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg cursor-pointer hover:bg-[#F2EDE4]">
+                  <Upload className="w-4 h-4" />
+                  <span>Change Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handlePhotoUpload(e, 'student-id')}
+                    className="hidden"
+                  />
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={savingStuCard}
+                    onClick={handleSaveStudentCardRequest}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{savingStuCard ? 'Saving...' : 'Submit & Save Student I-Card'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadStudentCard}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>Download / Print</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Printable Student ID Card Preview */}
+          <div className="lg:col-span-6 flex justify-center">
+            <div className="print-only-area w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-sm">
+              <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
+              <div className="bg-[#1E3A8A] text-white px-3.5 py-3 flex items-center gap-3">
+                <img
+                  src={logoUrl}
+                  alt={`${settings.schoolNameEn} Logo`}
+                  referrerPolicy="no-referrer"
+                  className="w-12 h-12 rounded-full object-contain bg-white p-0.5 shrink-0"
+                />
+                <div className="min-w-0 flex-1 text-left space-y-0.5">
+                  <p className="text-[9px] uppercase tracking-widest text-[#FDE68A]">
+                    Govt. of Bihar · Education Department
+                  </p>
+                  <h3 className="text-[11px] font-bold leading-tight">{settings.schoolNameEn}</h3>
+                  <p className="text-[10px] font-medium text-[#E0E7FF]">{settings.schoolNameHi}</p>
+                </div>
+              </div>
+
+              <div className="bg-[#9A3412] text-white text-center py-1 text-[11px] font-semibold tracking-wider uppercase">
+                Student Identity Card · {studentCard.academicYear}
+              </div>
+
+              <div className="p-4 flex flex-col items-center space-y-3.5">
+                <div className="w-28 h-32 rounded-lg overflow-hidden border-2 border-[#1E3A8A] bg-[#F5F0E6]">
+                  <img
+                    src={studentCard.photoDataUrl}
+                    alt={studentCard.studentName}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+
+                <div className="text-center">
+                  <h4 className="font-display text-lg font-bold text-[#1C1917]">
+                    {studentCard.studentName || '____________________'}
+                  </h4>
+                  <p className="text-xs font-semibold text-[#1E3A8A]">
+                    {studentCard.className} ({studentCard.stream}) · Roll No:{' '}
+                    <span className="font-mono-tabular">{studentCard.rollNo || '—'}</span>
+                  </p>
+                </div>
+
+                <dl className="w-full text-xs space-y-1.5 border-t border-[#E5E0D8] pt-3">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#78716C]">Admission No:</dt>
+                    <dd className="font-semibold font-mono-tabular text-[#1C1917]">
+                      {studentCard.admissionNo}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#78716C]">Father&apos;s Name:</dt>
+                    <dd className="font-medium text-[#1C1917] text-right">
+                      {studentCard.fatherName}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#78716C]">Date of Birth:</dt>
+                    <dd className="font-mono-tabular text-[#1C1917]">{studentCard.dob || '—'}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#78716C]">Blood Group:</dt>
+                    <dd className="font-semibold text-[#9A3412]">{studentCard.bloodGroup}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#78716C]">Contact:</dt>
+                    <dd className="font-mono-tabular text-[#1C1917] text-right">
+                      <span>{studentCard.phone || '—'}</span>
+                      {studentCard.alternatePhone && (
+                        <span className="block text-[10px] text-[#57534E]">
+                          Alt: {studentCard.alternatePhone}
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                  {studentCard.email && (
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-[#78716C] shrink-0">Email:</dt>
+                      <dd className="font-mono-tabular text-[#1C1917] text-right break-all">
+                        {studentCard.email}
+                      </dd>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#78716C] shrink-0">Address:</dt>
+                    <dd className="text-[#1C1917] text-right">{studentCard.address}</dd>
+                  </div>
+                </dl>
+
+                <div className="w-full flex items-end justify-between gap-2 pt-3 border-t border-[#E5E0D8] text-[9.5px] text-[#57534E]">
+                  <span className="font-mono-tabular shrink-0">UDISE: {settings.udiseCode}</span>
+                  <IcardSignStampBlock settings={settings} roleLabel="Principal Signature & Seal" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: STAFF I-CARD (FRONT WITH QR + BACK WITH DETAILS & BARCODE) */}
+      {activeTab === 'staff-id' && (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+          <div className="no-print xl:col-span-5 bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-xl font-bold text-[#1C1917]">
+                Staff I-Card Generator (शिक्षक / कर्मी पहचान पत्र)
+              </h2>
+              {renderStatusPill(staffCardApprovalStatus)}
+            </div>
+
+            {activeStaffRecord && isAdmin && (
+              <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-lg bg-[#FBF9F5] border border-[#E5E0D8] text-xs">
+                <span className="font-semibold text-[#57534E] mr-auto">Admin Decision:</span>
+                <button
+                  type="button"
+                  onClick={() => onSetStaffApproval(activeStaffRecord.id, 'Approved')}
+                  className="px-2.5 py-1 rounded font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] hover:bg-[#DCFCE7]"
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSetStaffApproval(activeStaffRecord.id, 'Rejected')}
+                  className="px-2.5 py-1 rounded font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] hover:bg-[#FEF3C7]"
+                >
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteStaff(activeStaffRecord.id);
+                    handleSelectStaffForCard('manual');
+                  }}
+                  className="px-2.5 py-1 rounded font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] hover:bg-[#FEE2E2]"
+                >
+                  Delete
+                </button>
+              </div>
+            )}
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-[#44403C]">
+                  Load From Registered School Staff OR Manual Entry
+                </label>
+                <button
+                  type="button"
+                  onClick={() => handleSelectStaffForCard('manual')}
+                  className="text-xs font-semibold text-[#9A3412] hover:underline"
+                >
+                  Clear for Manual Name
+                </button>
+              </div>
+              <select
+                value={selectedStaffId}
+                onChange={(e) => handleSelectStaffForCard(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg bg-white"
+              >
+                <option value="manual">-- Manual Entry (नया स्टाफ नाम स्वयं लिखें) --</option>
+                {staffList.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.designation})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#E5E0D8]">
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Staff Full Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={staffCard.name}
+                  onChange={(e) => setStaffCard({ ...staffCard, name: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Hindi Name
+                </label>
+                <input
+                  type="text"
+                  value={staffCard.nameHi}
+                  onChange={(e) => setStaffCard({ ...staffCard, nameHi: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Designation
+                </label>
+                <input
+                  type="text"
+                  value={staffCard.designation}
+                  onChange={(e) => setStaffCard({ ...staffCard, designation: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">Subject</label>
+                <input
+                  type="text"
+                  value={staffCard.subject}
+                  onChange={(e) => setStaffCard({ ...staffCard, subject: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Employee ID (Also in Barcode)
+                </label>
+                <input
+                  type="text"
+                  value={staffCard.staffCode}
+                  onChange={(e) => setStaffCard({ ...staffCard, staffCode: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  PRAN Number *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={staffCard.pranNumber}
+                  onChange={(e) => setStaffCard({ ...staffCard, pranNumber: e.target.value })}
+                  placeholder="e.g. 110098451201"
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Date of Joining (DD/MM/YYYY) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={staffCard.dateOfJoining}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setStaffCard({
+                      ...staffCard,
+                      dateOfJoining: val,
+                      joiningYear: extractYearFromDdMmYyyy(val, staffCard.joiningYear),
+                    });
+                  }}
+                  placeholder="DD/MM/YYYY"
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Cadre Type
+                </label>
+                <input
+                  type="text"
+                  value={staffCard.teacherType}
+                  onChange={(e) =>
+                    setStaffCard({
+                      ...staffCard,
+                      teacherType: e.target.value as StaffMember['teacherType'],
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Blood Group
+                </label>
+                <input
+                  type="text"
+                  value={staffCard.bloodGroup}
+                  onChange={(e) => setStaffCard({ ...staffCard, bloodGroup: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Mobile Number *
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={staffCard.mobile}
+                  onChange={(e) => setStaffCard({ ...staffCard, mobile: e.target.value })}
+                  placeholder="10-digit mandatory mobile"
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Alternate Mobile (Optional)
+                </label>
+                <input
+                  type="tel"
+                  value={staffCard.alternateMobile}
+                  onChange={(e) =>
+                    setStaffCard({ ...staffCard, alternateMobile: e.target.value })
+                  }
+                  placeholder="Optional 10-digit mobile"
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Staff Email ID (Optional · Back Side)
+                </label>
+                <input
+                  type="email"
+                  value={staffCard.email}
+                  onChange={(e) => setStaffCard({ ...staffCard, email: e.target.value })}
+                  placeholder="Optional email ID"
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Correspondence Address (Back Side)
+                </label>
+                <input
+                  type="text"
+                  value={staffCard.correspondenceAddress}
+                  onChange={(e) =>
+                    setStaffCard({ ...staffCard, correspondenceAddress: e.target.value })
+                  }
+                  placeholder="At & PO - Gangauli, Block - Simri, Buxar, Bihar"
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div className="sm:col-span-2 p-2.5 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[11px] text-[#1E3A8A]">
+                <span className="font-bold">Employer Address (Fixed on Back Side): </span>
+                <span className="text-[#1C1917]">{EMPLOYER_DEO_ADDRESS}</span>
+              </div>
+
+              {staffCardError && (
+                <div className="sm:col-span-2 px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#B91C1C]">
+                  {staffCardError}
+                </div>
+              )}
+
+              <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-2">
+                <label className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#1C1917] bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg cursor-pointer hover:bg-[#F2EDE4]">
+                  <Upload className="w-4 h-4" />
+                  <span>Change Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handlePhotoUpload(e, 'staff-id')}
+                    className="hidden"
+                  />
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={savingStaffCard}
+                    onClick={handleSaveStaffCardRequest}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{savingStaffCard ? 'Saving...' : 'Submit & Save Staff I-Card'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadStaffCard}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#9A3412] rounded-lg hover:bg-[#7C2D12]"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>Download / Print</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Printable Staff Front + Back ID Card Preview */}
+          <div className="xl:col-span-7">
+            <StaffIdentityCardPair
+              card={staffCard}
+              settings={settings}
+              logoUrl={logoUrl}
+              isApproved={isStaffCardApproved}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

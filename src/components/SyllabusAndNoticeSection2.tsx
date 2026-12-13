@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Edit3, Plus, Printer, Trash2 } from 'lucide-react';
 import { NoticeCategory, SchoolNotice, SyllabusEntry } from '../types';
+import { useLanguage } from '../contexts/LanguageContext';
 
 interface SyllabusAndNoticeSectionProps {
   syllabusList: SyllabusEntry[];
@@ -25,6 +26,7 @@ export const SyllabusAndNoticeSection: React.FC<SyllabusAndNoticeSectionProps> =
   onUpdateNotice,
   onDeleteNotice,
 }) => {
+  const { isHi, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<SubTab>('syllabus');
 
   // Syllabus filters & form
@@ -128,10 +130,13 @@ export const SyllabusAndNoticeSection: React.FC<SyllabusAndNoticeSectionProps> =
       <div className="no-print flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#E5E0D8] pb-5">
         <div className="space-y-1">
           <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
-            SCERT / BSEB Curriculum & Circulars · पाठ्यक्रम व सूचना पट्ट
+            {t(
+              'SCERT / BSEB Curriculum & Circulars · पाठ्यक्रम व सूचना पट्ट',
+              'एससीईआरटी / बिहार बोर्ड पाठ्यक्रम एवं सूचना पट्ट'
+            )}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1C1917]">
-            Syllabus & Official Notice Board
+            {t('Syllabus & Official Notice Board', 'पाठ्यक्रम एवं आधिकारिक सूचना पट्ट')}
           </h1>
         </div>
 
@@ -144,7 +149,7 @@ export const SyllabusAndNoticeSection: React.FC<SyllabusAndNoticeSectionProps> =
                 : 'text-[#57534E] hover:text-[#1C1917]'
             }`}
           >
-            Syllabus (पाठ्यक्रम)
+            {t('Syllabus (पाठ्यक्रम)', 'पाठ्यक्रम (Syllabus)')}
           </button>
           <button
             onClick={() => setActiveTab('notice-board')}
@@ -154,7 +159,7 @@ export const SyllabusAndNoticeSection: React.FC<SyllabusAndNoticeSectionProps> =
                 : 'text-[#57534E] hover:text-[#1C1917]'
             }`}
           >
-            Notice Board (सूचना पट्ट)
+            {t('Notice Board (सूचना पट्ट)', 'सूचना पट्ट (Notice Board)')}
           </button>
         </div>
       </div>
@@ -184,7 +189,11 @@ export const SyllabusAndNoticeSection: React.FC<SyllabusAndNoticeSectionProps> =
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
             >
               <Plus className="w-4 h-4" />
-              <span>{showAddSyllabus ? 'Cancel' : 'Add Subject Syllabus'}</span>
+              <span>
+                {showAddSyllabus
+                  ? t('Cancel', 'रद्द करें')
+                  : t('Add Subject Syllabus', 'विषय पाठ्यक्रम जोड़ें')}
+              </span>
             </button>
           </div>
 

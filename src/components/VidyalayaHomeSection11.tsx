@@ -1,0 +1,782 @@
+import React, { useState, useEffect } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  CreditCard,
+  Award,
+  Calendar,
+  Clock,
+  BookOpen,
+  ScrollText,
+  LogIn,
+  UserCheck,
+  Sparkles,
+} from 'lucide-react';
+import {
+  HolidayEntry,
+  LeadershipProfile,
+  OccasionPhoto,
+  PortalSection,
+  SchoolNotice,
+  SchoolSettings,
+  StaffMember,
+} from '../types';
+import { SCHOOL_IMAGES } from '../data/vidyalayaData2';
+import { OccasionSlider } from './OccasionSlider4';
+import { LeadershipStrip } from './LeadershipStrip4';
+import { resolvePrincipalName } from './PrincipalSignStampBlock';
+import { formatAnyDateToDdMmYyyy } from '../utils/formValidation';
+import { useLanguage } from '../contexts/LanguageContext';
+
+interface HomeSectionProps {
+  settings: SchoolSettings;
+  logoUrl: string;
+  staffList: StaffMember[];
+  occasions: OccasionPhoto[];
+  leadershipList: LeadershipProfile[];
+  notices: SchoolNotice[];
+  holidays: HolidayEntry[];
+  loggedInStaff: StaffMember | null;
+  onNavigate: (section: PortalSection) => void;
+}
+
+export const HomeSection: React.FC<HomeSectionProps> = ({
+  settings,
+  logoUrl,
+  staffList,
+  occasions,
+  leadershipList,
+  notices,
+  holidays,
+  loggedInStaff,
+  onNavigate,
+}) => {
+  const { isHi, t } = useLanguage();
+  const activeStaff = staffList.filter((s) => s.isActive);
+  const [slideIndex, setSlideIndex] = useState(0);
+  const [isAutoSlide, setIsAutoSlide] = useState(true);
+
+  const principalDisplayName = resolvePrincipalName(settings);
+
+  useEffect(() => {
+    if (!isAutoSlide || activeStaff.length <= 1) return;
+    const timer = setInterval(() => {
+      setSlideIndex((prev) => (prev + 1) % activeStaff.length);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [isAutoSlide, activeStaff.length]);
+
+  const safeIndex = activeStaff.length > 0 ? slideIndex % activeStaff.length : 0;
+  const currentStaff = activeStaff[safeIndex];
+
+  const shiftLabel =
+    settings.currentShift === 'Morning'
+      ? t('Morning Shift · 06:30 AM - 11:30 AM', 'प्रातःकालीन पाली · 06:30 AM - 11:30 AM')
+      : t('Day Shift · 09:00 AM - 04:00 PM', 'दिवा पाली · 09:00 AM - 04:00 PM');
+
+  return (
+    <main className="space-y-16 pb-8">
+      {/* Top-of-Home-Page Seniority Leadership Strip (Public Read-Only) */}
+      <LeadershipStrip leaders={leadershipList} />
+
+      {/* Institutional Hero Split */}
+      <section className="border-b border-[#E5E0D8] bg-white !mt-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 lg:py-14">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+            {/* Left Column: Bilingual School Masthead with Official Logo & Primary Actions */}
+            <div className="lg:col-span-6 flex flex-col justify-between space-y-6">
+              <div className="space-y-4">
+                <div className="flex items-start gap-4">
+                  <div className="shrink-0">
+                    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full border border-[#D6CEBE] bg-white p-1 overflow-hidden">
+                      <img
+                        src={logoUrl}
+                        alt={`${settings.schoolNameEn} Official Emblem`}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-contain rounded-full"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 min-w-0">
+                    <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
+                      {t(
+                        'Government of Bihar · Department of Education · Buxar',
+                        'बिहार सरकार · शिक्षा विभाग · जिला बक्सर'
+                      )}
+                    </p>
+
+                    <h1 className="font-display text-2xl sm:text-3xl lg:text-[2.25rem] font-bold text-[#1C1917] leading-[1.15] text-balance">
+                      {isHi ? settings.schoolNameHi : settings.schoolNameEn}
+                    </h1>
+
+                    <p className="text-lg sm:text-xl font-semibold text-[#1E3A8A]">
+                      {isHi ? settings.schoolNameEn : settings.schoolNameHi}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-base text-[#44403C] leading-relaxed max-w-xl">
+                  {t(
+                    'Official academic portal for students, parents, and faculty of Simri Block, Buxar. Access online Bihar Government school admissions, student and staff ID cards, appreciation certificates, BSEB-pattern marksheets, syllabus, and circulars.',
+                    'सिमरी प्रखंड, बक्सर के छात्र-छात्राओं, अभिभावकों एवं शिक्षकों का आधिकारिक शैक्षणिक पोर्टल। ऑनलाइन बिहार सरकार विद्यालय नामांकन, छात्र एवं शिक्षक पहचान-पत्र, प्रशंसा प्रमाण-पत्र, बीएसईबी अंकपत्र, पाठ्यक्रम व सूचनाएँ प्राप्त करें।'
+                  )}
+                </p>
+              </div>
+
+              <div className="space-y-4 pt-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('staff-portal')}
+                    className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    {loggedInStaff ? <UserCheck className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
+                    <span>
+                      {loggedInStaff
+                        ? loggedInStaff.isClassTeacher && loggedInStaff.assignedClass
+                          ? t(
+                              `Class Teacher Portal (${loggedInStaff.assignedClass})`,
+                              `वर्ग शिक्षक पोर्टल (${loggedInStaff.assignedClass})`
+                            )
+                          : t(
+                              `Staff Portal (${loggedInStaff.name.split(' ')[0]})`,
+                              `शिक्षक पोर्टल (${loggedInStaff.name.split(' ')[0]})`
+                            )
+                        : t(
+                            'Staff Login (I-Card & Class Teacher)',
+                            'शिक्षक लॉगिन (पहचान-पत्र व वर्ग शिक्षक)'
+                          )}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('admission-id')}
+                    className="px-5 py-3 text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    {t('Online Admission Form', 'ऑनलाइन नामांकन फॉर्म')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('motivational-quotes')}
+                    className="inline-flex items-center gap-1.5 px-5 py-3 text-sm font-semibold text-white bg-[#9A3412] rounded-lg hover:bg-[#7C2D12] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>{t('200 Motivational Quotes', '200 प्रेरणादायक सुविचार')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('exam-marksheet')}
+                    className="px-5 py-3 text-sm font-semibold text-[#1C1917] bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg hover:bg-[#F2EDE4] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    {t('Check Marksheet', 'अंकपत्र देखें')}
+                  </button>
+                </div>
+
+                <div className="text-xs text-[#57534E] flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span>
+                    {t('Principal', 'प्रधानाध्यापक')}: {principalDisplayName}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-tabular">UDISE {settings.udiseCode}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-tabular">
+                    {t('BSEB Code', 'बीएसईबी कोड')} {settings.bsebCode}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: Full-height School Campus Visual */}
+            <div className="lg:col-span-6">
+              <div className="h-full min-h-[280px] lg:min-h-[380px] rounded-xl overflow-hidden border border-[#E5E0D8] bg-[#F2EDE4] relative">
+                <img
+                  src={SCHOOL_IMAGES.campusHero}
+                  alt="Uchch Madhyamik Vidyalaya Gangauli Simri Buxar Campus"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-5 text-white">
+                  <p className="text-xs font-medium text-[#FDE68A]">
+                    {t(
+                      'Village Gangauli, Post Gangauli, Block Simri, District Buxar, Bihar',
+                      'ग्राम गंगौली, पोस्ट गंगौली, प्रखंड सिमरी, जिला बक्सर, बिहार'
+                    )}
+                  </p>
+                  <p className="text-sm font-semibold mt-0.5">
+                    {t(
+                      'Classes IX to XII (Arts & Science) · Smart Class & Library Enabled',
+                      'कक्षा 9 से 12 (कला व विज्ञान) · स्मार्ट क्लास एवं पुस्तकालय सुविधा'
+                    )}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Operational Utility Strip */}
+          <div className="mt-10 pt-6 border-t border-[#E5E0D8] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div>
+              <p className="text-xs uppercase tracking-wider text-[#78716C]">
+                {t('Active School Timings', 'सक्रिय विद्यालय समय')}
+              </p>
+              <p className="text-sm font-semibold text-[#1C1917] mt-1 font-mono-tabular">
+                {shiftLabel}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wider text-[#78716C]">
+                {t('Office Helpline', 'कार्यालय हेल्पलाइन')}
+              </p>
+              <p className="text-sm font-semibold text-[#1C1917] mt-1 font-mono-tabular">
+                {settings.phone}
+                {settings.alternatePhone ? ` / ${settings.alternatePhone}` : ''}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wider text-[#78716C]">
+                {t('Official Email', 'आधिकारिक ईमेल')}
+              </p>
+              <p className="text-sm font-semibold text-[#1C1917] mt-1 truncate">
+                {settings.email || '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wider text-[#78716C]">
+                {t('Faculty Strength', 'कुल शिक्षक व कर्मी')}
+              </p>
+              <p className="text-sm font-semibold text-[#1C1917] mt-1 font-mono-tabular">
+                {activeStaff.length} {t('Registered Staff Members', 'पंजीकृत शिक्षक व कर्मी')}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Dedicated Home Page Staff Login Tab / Banner */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 !mt-8">
+        <div className="bg-[#FFFDF7] border border-[#D6CEBE] rounded-xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-xs uppercase tracking-widest text-[#15803D] font-bold">
+              {t(
+                'Registered Staff & Class Teacher Tab · शिक्षक एवं वर्ग शिक्षक लॉगिन',
+                'पंजीकृत शिक्षक एवं वर्ग शिक्षक टैब'
+              )}
+            </p>
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[#1C1917]">
+              {loggedInStaff
+                ? t(
+                    `Welcome, ${loggedInStaff.name}${
+                      loggedInStaff.isClassTeacher && loggedInStaff.assignedClass
+                        ? ` — Class Teacher (${loggedInStaff.assignedClass})`
+                        : ''
+                    }`,
+                    `स्वागत है, ${loggedInStaff.nameHi || loggedInStaff.name}${
+                      loggedInStaff.isClassTeacher && loggedInStaff.assignedClass
+                        ? ` — वर्ग शिक्षक (${loggedInStaff.assignedClass})`
+                        : ''
+                    }`
+                  )
+                : t(
+                    'Staff Login — Download Self Staff I-Card & Manage Assigned Class',
+                    'शिक्षक लॉगिन — अपना स्टाफ पहचान-पत्र डाउनलोड करें और आवंटित कक्षा संभालें'
+                  )}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#57534E]">
+              {t(
+                'Registered staff can log in to download their official Staff I-Card. Assigned Class Teachers can download their class admission forms, student I-cards, and enter, publish, or download class marksheets.',
+                'पंजीकृत शिक्षक लॉगिन कर अपना आधिकारिक स्टाफ आई-कार्ड डाउनलोड कर सकते हैं। नामित वर्ग शिक्षक अपनी कक्षा के छात्रों के नामांकन फॉर्म, छात्र आई-कार्ड डाउनलोड तथा अंकपत्र मार्क एंट्री, डाउनलोड व प्रकाशित कर सकते हैं।'
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('staff-portal')}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] transition-colors whitespace-nowrap shrink-0"
+          >
+            {loggedInStaff ? <UserCheck className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
+            <span>
+              {loggedInStaff
+                ? t('Open Staff Workspace →', 'स्टाफ डैशबोर्ड खोलें →')
+                : t('Open Staff Login →', 'शिक्षक लॉगिन खोलें →')}
+            </span>
+          </button>
+        </div>
+      </section>
+
+      {/* Home Page Occasion Photo Gallery (Read-Only Display) */}
+      <OccasionSlider occasions={occasions} />
+
+      {/* Home Page Staff Slider (Read-Only Showcase + Staff Login CTA) */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 space-y-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E5E0D8] pb-5">
+          <div className="space-y-1">
+            <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
+              {t(
+                'Faculty & School Administration · शिक्षक परिचय',
+                'शिक्षक एवं विद्यालय प्रशासन परिचय'
+              )}
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1C1917]">
+              {t('Our Teaching & Staff Directory', 'हमारे शिक्षक एवं कर्मी निर्देशिका')}
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsAutoSlide(!isAutoSlide)}
+              className="px-3.5 py-2 text-xs font-medium text-[#44403C] bg-white border border-[#D6CEBE] rounded-lg hover:bg-[#F5F0E6] transition-colors whitespace-nowrap"
+            >
+              {isAutoSlide
+                ? t('Pause Slide', 'स्लाइड रोकें')
+                : t('Auto Slide', 'ऑटो स्लाइड')}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('staff-portal')}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] transition-colors whitespace-nowrap"
+            >
+              <LogIn className="w-4 h-4" />
+              <span>
+                {loggedInStaff
+                  ? t('My Staff Dashboard', 'मेरा स्टाफ डैशबोर्ड')
+                  : t('Staff Login', 'शिक्षक लॉगिन')}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Featured Active Staff Slide */}
+        {currentStaff && (
+          <div className="bg-white border border-[#E5E0D8] rounded-xl overflow-hidden">
+            <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
+              <div className="md:col-span-4 bg-[#F5F0E6] relative min-h-[280px] flex items-center justify-center overflow-hidden">
+                {currentStaff.photoDataUrl ? (
+                  <img
+                    src={currentStaff.photoDataUrl}
+                    alt={currentStaff.name}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full max-h-[360px] object-cover"
+                  />
+                ) : (
+                  <div className="p-8 text-center text-[#78716C] text-sm font-medium">
+                    {currentStaff.name}
+                  </div>
+                )}
+              </div>
+
+              <div className="md:col-span-8 p-6 sm:p-8 flex flex-col justify-between space-y-6">
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E]">
+                    <span>
+                      {currentStaff.teacherType} · ID:{' '}
+                      <span className="font-mono-tabular">{currentStaff.staffCode}</span>
+                      {currentStaff.pranNumber && (
+                        <>
+                          {' '}· PRAN:{' '}
+                          <span className="font-mono-tabular font-semibold text-[#1E3A8A]">
+                            {currentStaff.pranNumber}
+                          </span>
+                        </>
+                      )}
+                      {currentStaff.isClassTeacher && currentStaff.assignedClass && (
+                        <>
+                          {' '}·{' '}
+                          <span className="font-semibold text-[#15803D]">
+                            {t('Class Teacher', 'वर्ग शिक्षक')} ({currentStaff.assignedClass})
+                          </span>
+                        </>
+                      )}
+                    </span>
+                    <span className="font-mono-tabular">
+                      {t(
+                        `Slide ${safeIndex + 1} of ${activeStaff.length}`,
+                        `स्लाइड ${safeIndex + 1} / ${activeStaff.length}`
+                      )}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#1C1917]">
+                      {isHi && currentStaff.nameHi ? currentStaff.nameHi : currentStaff.name}
+                    </h3>
+                    {(isHi ? currentStaff.name : currentStaff.nameHi) && (
+                      <p className="text-lg font-medium text-[#1E3A8A] mt-0.5">
+                        {isHi ? currentStaff.name : currentStaff.nameHi}
+                      </p>
+                    )}
+                  </div>
+
+                  <p className="text-base font-semibold text-[#9A3412]">
+                    {currentStaff.designation}
+                  </p>
+
+                  <dl className="grid grid-cols-1 sm:grid-cols-4 gap-4 pt-4 border-t border-[#E5E0D8]">
+                    <div>
+                      <dt className="text-xs text-[#78716C]">
+                        {t('Subject / Department', 'विषय / विभाग')}
+                      </dt>
+                      <dd className="text-sm font-semibold text-[#1C1917] mt-0.5">
+                        {currentStaff.subject}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-[#78716C]">{t('Qualification', 'योग्यता')}</dt>
+                      <dd className="text-sm font-semibold text-[#1C1917] mt-0.5">
+                        {currentStaff.qualification || 'B.Ed. / STET Qualified'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-[#78716C]">
+                        {t('Date of Joining', 'योगदान तिथि')}
+                      </dt>
+                      <dd className="text-sm font-semibold text-[#1C1917] mt-0.5 font-mono-tabular">
+                        {formatAnyDateToDdMmYyyy(currentStaff.dateOfJoining, currentStaff.joiningYear)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-[#78716C]">{t('PRAN Number', 'प्राण संख्या')}</dt>
+                      <dd className="text-sm font-semibold text-[#1E3A8A] mt-0.5 font-mono-tabular">
+                        {currentStaff.pranNumber || '—'}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#E5E0D8]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSlideIndex((prev) => (prev - 1 + activeStaff.length) % activeStaff.length)
+                      }
+                      aria-label={t('Previous Staff', 'पिछले शिक्षक')}
+                      className="p-2.5 border border-[#D6CEBE] rounded-lg hover:bg-[#F5F0E6] text-[#1C1917] transition-colors"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSlideIndex((prev) => (prev + 1) % activeStaff.length)}
+                      aria-label={t('Next Staff', 'अगले शिक्षक')}
+                      className="p-2.5 border border-[#D6CEBE] rounded-lg hover:bg-[#F5F0E6] text-[#1C1917] transition-colors"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('staff-portal')}
+                      className="ml-2 px-3.5 py-2 text-xs font-semibold text-[#15803D] border border-[#15803D]/30 rounded-lg hover:bg-[#F0FDF4] transition-colors"
+                    >
+                      {t('Staff Login & My I-Card', 'शिक्षक लॉगिन व मेरा आई-कार्ड')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('certificates')}
+                      className="px-3.5 py-2 text-xs font-semibold text-[#9A3412] border border-[#9A3412]/30 rounded-lg hover:bg-[#FFF7ED] transition-colors"
+                    >
+                      {t('Appreciation Certificate', 'प्रशंसा प्रमाण-पत्र')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Horizontal Staff Thumbnail Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          {activeStaff.map((staff, idx) => (
+            <button
+              key={staff.id}
+              type="button"
+              onClick={() => setSlideIndex(idx)}
+              className={`text-left p-3 rounded-xl border transition-colors bg-white ${
+                idx === safeIndex
+                  ? 'border-[#1E3A8A] ring-1 ring-[#1E3A8A]'
+                  : 'border-[#E5E0D8] hover:border-[#A8A29E]'
+              }`}
+            >
+              <div className="aspect-square rounded-lg overflow-hidden bg-[#F5F0E6] mb-2.5">
+                {staff.photoDataUrl ? (
+                  <img
+                    src={staff.photoDataUrl}
+                    alt={staff.name}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-xs text-[#78716C]">
+                    {t('Photo', 'फोटो')}
+                  </div>
+                )}
+              </div>
+              <p className="text-sm font-semibold text-[#1C1917] truncate">
+                {isHi && staff.nameHi ? staff.nameHi : staff.name}
+              </p>
+              <p className="text-xs text-[#57534E] truncate">{staff.designation}</p>
+              <p className="text-xs text-[#9A3412] truncate mt-0.5">
+                {staff.isClassTeacher && staff.assignedClass
+                  ? `${t('Class Teacher', 'वर्ग शिक्षक')} · ${staff.assignedClass}`
+                  : staff.subject}
+              </p>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Quick Portal Directory */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
+        <div className="space-y-1">
+          <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
+            {t('Digital School Services · विद्यालय सेवाएँ', 'डिजिटल विद्यालय सेवाएँ')}
+          </p>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1C1917]">
+            {t('Student & Administration Portals', 'छात्र एवं प्रशासन पोर्टल')}
+          </h2>
+        </div>
+
+        {/* Highlighted Ceremonial Appreciation Certificate Banner */}
+        <button
+          type="button"
+          onClick={() => onNavigate('certificates')}
+          className="w-full text-left p-6 sm:p-7 bg-[#FFFDF7] border-2 border-[#D97706] rounded-xl hover:border-[#9A3412] transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 rounded-xl bg-[#9A3412] text-[#FEF3C7] flex items-center justify-center shrink-0">
+              <ScrollText className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-xs uppercase tracking-widest text-[#9A3412] font-bold">
+                {t('Ceremonial Certificate Studio · प्रशंसा प्रमाण-पत्र', 'प्रशंसा प्रमाण-पत्र स्टूडियो')}
+              </p>
+              <h3 className="font-display text-xl font-bold text-[#1C1917]">
+                {t(
+                  'Appreciation Certificates for Student, Principal, Teacher & Clerk',
+                  'छात्र, प्रधानाध्यापक, शिक्षक एवं लिपिक हेतु प्रशंसा प्रमाण-पत्र'
+                )}
+              </h3>
+              <p className="text-sm text-[#57534E]">
+                {t(
+                  'Design ornate, gold-sealed appreciation certificates with bilingual Hindi/English citations, luxury borders, recipient portraits, and protected PDF downloading.',
+                  'हिंदी/अंग्रेजी प्रशस्ति-पत्र, स्वर्ण मुहर, आकर्षक बॉर्डर, फोटो और सुरक्षित पीडीएफ डाउनलोड के साथ प्रशंसा प्रमाण-पत्र बनाएँ।'
+                )}
+              </p>
+            </div>
+          </div>
+          <span className="text-sm font-semibold text-[#9A3412] whitespace-nowrap shrink-0">
+            {t('Open Certificate Studio →', 'प्रमाण-पत्र स्टूडियो खोलें →')}
+          </span>
+        </button>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {[
+            {
+              icon: Sparkles,
+              title: t(
+                '200 Student Motivational Quotes (Free PDF & JPG)',
+                '200 छात्र प्रेरणा सुविचार (निःशुल्क PDF व स्टेटस JPG)'
+              ),
+              desc: t(
+                'Read 200 inspiring quotes, download the full 200-quote PDF without approval, and design 1080×1920 WhatsApp Status JPGs.',
+                '200 प्रेरणादायक सुविचार पढ़ें, बिना अनुमोदन संपूर्ण PDF डाउनलोड करें और 1080×1920 व्हाट्सएप स्टेटस JPG बनाएँ।'
+              ),
+              target: 'motivational-quotes' as PortalSection,
+            },
+            {
+              icon: LogIn,
+              title: t(
+                'Staff Login & Class Teacher Portal',
+                'शिक्षक लॉगिन व वर्ग शिक्षक पोर्टल'
+              ),
+              desc: t(
+                'Registered staff log in to download self I-cards; Class Teachers manage class admission forms, student I-cards, marks entry & result publishing.',
+                'पंजीकृत शिक्षक लॉगिन कर अपना आई-कार्ड डाउनलोड करें; वर्ग शिक्षक अपनी कक्षा के नामांकन, छात्र आई-कार्ड, अंक एंट्री व रिजल्ट संभालें।'
+              ),
+              target: 'staff-portal' as PortalSection,
+            },
+            {
+              icon: FileText,
+              title: t('Admission Form (नामांकन प्रपत्र)', 'ऑनलाइन नामांकन प्रपत्र'),
+              desc: t(
+                'Bihar Govt school online admission registration with APAAR ID, category, and printable receipt.',
+                'अपार आईडी, कोटि व प्रिंट रसीद के साथ बिहार सरकार विद्यालय ऑनलाइन नामांकन पंजीकरण।'
+              ),
+              target: 'admission-id' as PortalSection,
+            },
+            {
+              icon: CreditCard,
+              title: t('Student & Staff I-Cards (पहचान पत्र)', 'छात्र एवं शिक्षक पहचान-पत्र'),
+              desc: t(
+                'Instant printable Student ID cards and Staff ID cards with PRAN No., Date of Joining, QR & Barcode.',
+                'प्राण नंबर, योगदान तिथि, QR कोड व बारकोड के साथ छात्र व शिक्षक पहचान-पत्र तुरंत प्रिंट करें।'
+              ),
+              target: 'admission-id' as PortalSection,
+            },
+            {
+              icon: Award,
+              title: t('Marksheet Maker & Publishing', 'अंकपत्र निर्माण एवं प्रकाशन'),
+              desc: t(
+                'Create BSEB-pattern marksheets, calculate division & grade, publish online, and print results.',
+                'बिहार बोर्ड पैटर्न पर अंकपत्र बनाएँ, डिवीज़न व ग्रेड गणना करें, ऑनलाइन प्रकाशित व प्रिंट करें।'
+              ),
+              target: 'exam-marksheet' as PortalSection,
+            },
+            {
+              icon: Calendar,
+              title: t('Exam Schedule (परीक्षा कार्यक्रम)', 'परीक्षा कार्यक्रम व समय-सारणी'),
+              desc: t(
+                'View and print Sent-Up, Half-Yearly, and Annual exam timetables or circulars for all classes.',
+                'सभी कक्षाओं के सेंट-अप, अर्धवार्षिक और वार्षिक परीक्षा समय-सारणी देखें व प्रिंट करें।'
+              ),
+              target: 'exam-marksheet' as PortalSection,
+            },
+            {
+              icon: BookOpen,
+              title: t(
+                'Bihar Board Syllabus & Notice Board',
+                'बिहार बोर्ड पाठ्यक्रम व सूचना पट्ट'
+              ),
+              desc: t(
+                'Class 9 to 12 SCERT/NCERT subject syllabus and latest official school circulars.',
+                'कक्षा 9 से 12 का एससीईआरटी/एनसीईआरटी पाठ्यक्रम और विद्यालय की नवीनतम सूचनाएँ।'
+              ),
+              target: 'syllabus-notice' as PortalSection,
+            },
+            {
+              icon: Clock,
+              title: t('School Timings & Bihar Holidays', 'विद्यालय समय व बिहार अवकाश'),
+              desc: t(
+                'Live Day/Morning shift bell timings and official Bihar Education Department 2026 holiday list.',
+                'दिवा/प्रातः पाली घंटी समय-सारणी और बिहार शिक्षा विभाग 2026 की आधिकारिक अवकाश सूची।'
+              ),
+              target: 'timings-holiday' as PortalSection,
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.target + item.title}
+                type="button"
+                onClick={() => onNavigate(item.target)}
+                className="text-left p-6 bg-white border border-[#E5E0D8] rounded-xl hover:border-[#1E3A8A] transition-colors flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-2.5">
+                  <Icon className="w-5 h-5 text-[#1E3A8A]" />
+                  <h3 className="text-base font-bold text-[#1C1917]">{item.title}</h3>
+                  <p className="text-sm text-[#57534E] leading-relaxed">{item.desc}</p>
+                </div>
+                <span className="text-xs font-semibold text-[#1E3A8A]">
+                  {t('Open Module →', 'मॉड्यूल खोलें →')}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Campus Spotlight + Latest Notices & Upcoming Holidays */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="lg:col-span-5 bg-white border border-[#E5E0D8] rounded-xl overflow-hidden flex flex-col">
+          <div className="aspect-[4/3] overflow-hidden bg-[#F5F0E6]">
+            <img
+              src={SCHOOL_IMAGES.classroom}
+              alt="Classroom Learning at Uchch Madhyamik Vidyalaya Gangauli"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <div className="p-6 space-y-2">
+            <p className="text-xs uppercase tracking-wider text-[#9A3412] font-semibold">
+              {t('Academic Discipline & Mission Daksh', 'शैक्षणिक अनुशासन एवं मिशन दक्ष')}
+            </p>
+            <h3 className="font-display text-xl font-bold text-[#1C1917]">
+              {t('75% Attendance & Daily Smart Classes', '75% उपस्थिति एवं नियमित स्मार्ट क्लास')}
+            </h3>
+            <p className="text-sm text-[#57534E] leading-relaxed">
+              {t(
+                'Regular classroom attendance, practical science labs, and special Mission Daksh guidance prepare students of Gangauli and Simri for Bihar Board Matric & Intermediate merit lists.',
+                'नियमित कक्षा उपस्थिति, प्रायोगिक विज्ञान प्रयोगशाला एवं मिशन दक्ष मार्गदर्शन गंगौली और सिमरी के छात्रों को बिहार बोर्ड मैट्रिक व इंटरमीडिएट मेधा सूची के लिए तैयार करते हैं।'
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 space-y-6">
+          <div className="bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#E5E0D8] pb-3">
+              <h3 className="font-display text-xl font-bold text-[#1C1917]">
+                {t('Latest Notice Board · सूचना पट्ट', 'नवीनतम सूचना पट्ट')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => onNavigate('syllabus-notice')}
+                className="text-xs font-semibold text-[#1E3A8A] hover:underline"
+              >
+                {t('View All Notices', 'सभी सूचनाएँ देखें')}
+              </button>
+            </div>
+            <div className="divide-y divide-[#E5E0D8]">
+              {notices.slice(0, 3).map((n) => (
+                <div key={n.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
+                  <div className="text-xs text-[#78716C] flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-[#9A3412]">
+                      {n.isUrgent ? t('URGENT', 'अति आवश्यक') : n.category}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-tabular">{n.publishDate}</span>
+                    {n.noticeNumber && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono-tabular">{n.noticeNumber}</span>
+                      </>
+                    )}
+                  </div>
+                  <p className="text-sm font-semibold text-[#1C1917]">
+                    {isHi && n.titleHi ? n.titleHi : n.title}
+                  </p>
+                  {(isHi ? n.title : n.titleHi) && (
+                    <p className="text-xs text-[#44403C]">{isHi ? n.title : n.titleHi}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#E5E0D8] pb-3">
+              <h3 className="font-display text-xl font-bold text-[#1C1917]">
+                {t('Bihar School Holiday Highlights', 'बिहार विद्यालय अवकाश झलकियाँ')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => onNavigate('timings-holiday')}
+                className="text-xs font-semibold text-[#1E3A8A] hover:underline"
+              >
+                {t('Full Holiday Calendar', 'संपूर्ण अवकाश तालिका')}
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {holidays.slice(0, 4).map((h) => (
+                <div key={h.id} className="p-3 rounded-lg bg-[#FBF9F5] border border-[#E5E0D8]">
+                  <p className="text-xs text-[#78716C] font-mono-tabular">
+                    {h.startDate} · {h.daysCount}{' '}
+                    {h.daysCount > 1 ? t('Days', 'दिन') : t('Day', 'दिन')}
+                  </p>
+                  <p className="text-sm font-semibold text-[#1C1917] mt-0.5">
+                    {isHi && h.titleHi ? h.titleHi : h.title}
+                  </p>
+                  {(isHi ? h.title : h.titleHi) && (
+                    <p className="text-xs text-[#57534E]">{isHi ? h.title : h.titleHi}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+};

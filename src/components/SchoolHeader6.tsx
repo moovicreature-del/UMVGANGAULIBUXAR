@@ -1,0 +1,274 @@
+import React, { useState } from 'react';
+import { User } from 'firebase/auth';
+import { Download, Globe, Languages, Menu, Share2, X } from 'lucide-react';
+import { PortalSection, StaffMember } from '../types';
+import { useLanguage } from '../contexts/LanguageContext';
+import { usePWAInstall } from '../hooks/usePWAInstall';
+
+interface SchoolHeaderProps {
+  activeSection: PortalSection;
+  onNavigate: (section: PortalSection) => void;
+  user: User | null;
+  adminSessionId: string | null;
+  isAdmin: boolean;
+  loggedInStaff: StaffMember | null;
+  onLogin: () => void;
+  onLogout: () => void;
+  onOpenDownloadWebsite: () => void;
+  onOpenShareWebsite: () => void;
+}
+
+export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
+  activeSection,
+  onNavigate,
+  user,
+  adminSessionId,
+  isAdmin,
+  loggedInStaff,
+  onLogin,
+  onLogout,
+  onOpenDownloadWebsite,
+  onOpenShareWebsite,
+}) => {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const { lang, setLang, t } = useLanguage();
+  const { isInstallable, isInstalled } = usePWAInstall();
+  const isSignedIn = isAdmin || Boolean(user);
+
+  const navItems: Array<{ id: PortalSection; label: string }> = [
+    { id: 'home', label: t('Home & Staff', 'होम व शिक्षक') },
+    {
+      id: 'staff-portal',
+      label: loggedInStaff
+        ? t('Staff Portal', 'शिक्षक पोर्टल')
+        : t('Staff Login', 'शिक्षक लॉगिन'),
+    },
+    { id: 'admission-id', label: t('Admission & ID', 'नामांकन व आई-कार्ड') },
+    { id: 'exam-marksheet', label: t('Exam & Result', 'परीक्षा व अंकपत्र') },
+    { id: 'motivational-quotes', label: t('Quotes (200)', 'सुविचार (200)') },
+    { id: 'download-print', label: t('Download & Print', 'डाउनलोड व प्रिंट') },
+    { id: 'syllabus-notice', label: t('Syllabus & Notice', 'पाठ्यक्रम व सूचना') },
+    { id: 'timings-holiday', label: t('Timings & Holiday', 'समय व अवकाश') },
+  ];
+
+  const handleSelect = (id: PortalSection) => {
+    onNavigate(id);
+    setMobileOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <header className="no-print sticky top-0 z-40 bg-[#FBF9F5]/95 backdrop-blur-md border-b border-[#E5E0D8]">
+      {/* Top Utility Bar: Language Toggle + Download Website + Share Website */}
+      <div className="bg-[#172554] text-white border-b border-[#1E3A8A]">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <Globe className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
+            <span className="font-semibold truncate">
+              {t(
+                'UCHCH MADHYAMIK VIDYALAYA GANGAULI SIMRI BUXAR',
+                'उच्च माध्यमिक विद्यालय गंगौली सिमरी बक्सर'
+              )}
+            </span>
+            <span className="hidden md:inline text-[#BFDBFE] font-mono-tabular shrink-0">
+              · UDISE 10301901805
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
+            {/* Language Switcher EN / HI */}
+            <div
+              className="inline-flex items-center bg-[#0F172A]/60 border border-[#3B82F6]/40 rounded-md p-0.5"
+              role="group"
+              aria-label={t('Website Language Toggle', 'वेबसाइट भाषा बदलें')}
+            >
+              <span className="hidden sm:inline-flex items-center gap-1 px-1.5 text-[10px] font-semibold text-[#BFDBFE]">
+                <Languages className="w-3 h-3" />
+              </span>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                aria-pressed={lang === 'en'}
+                className={`px-2 py-0.5 text-[11px] font-bold rounded transition-colors ${
+                  lang === 'en'
+                    ? 'bg-white text-[#172554]'
+                    : 'text-[#DBEAFE] hover:text-white'
+                }`}
+              >
+                English
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('hi')}
+                aria-pressed={lang === 'hi'}
+                className={`px-2 py-0.5 text-[11px] font-bold rounded transition-colors ${
+                  lang === 'hi'
+                    ? 'bg-[#FDE68A] text-[#172554]'
+                    : 'text-[#DBEAFE] hover:text-white'
+                }`}
+              >
+                हिन्दी
+              </button>
+            </div>
+
+            {/* Download / Install Website Tab */}
+            <button
+              type="button"
+              onClick={onOpenDownloadWebsite}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-[#15803D] hover:bg-[#166534] text-white rounded-md border border-[#22C55E]/40 transition-colors whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>
+                {isInstalled
+                  ? t('App Installed', 'ऐप इंस्टॉल है')
+                  : isInstallable
+                  ? t('Download / Install App', 'वेबसाइट / ऐप डाउनलोड')
+                  : t('Download Website', 'वेबसाइट डाउनलोड')}
+              </span>
+            </button>
+
+            {/* Share Website Tab */}
+            <button
+              type="button"
+              onClick={onOpenShareWebsite}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-[#B45309] hover:bg-[#92400E] text-white rounded-md border border-[#F59E0B]/40 transition-colors whitespace-nowrap"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>{t('Share Website', 'वेबसाइट शेयर')}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Navigation Row */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 xl:gap-4">
+        <button
+          onClick={() => handleSelect('home')}
+          className="font-display text-sm xl:text-base font-bold tracking-tight text-[#1C1917] whitespace-nowrap shrink-0 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A]"
+        >
+          {t('UMV Gangauli Simri', 'उ० मा० वि० गंगौली सिमरी')}
+        </button>
+
+        <nav className="hidden lg:flex items-center gap-2.5 xl:gap-4" aria-label="Primary Navigation">
+          {navItems.map((item) => {
+            const isActive = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => handleSelect(item.id)}
+                className={`text-xs xl:text-[13px] font-medium whitespace-nowrap shrink-0 pb-1 transition-colors border-b-2 ${
+                  isActive
+                    ? 'text-[#1E3A8A] border-[#1E3A8A] font-semibold'
+                    : item.id === 'staff-portal'
+                    ? 'text-[#15803D] border-transparent hover:text-[#166534] hover:border-[#BBF7D0]'
+                    : item.id === 'motivational-quotes'
+                    ? 'text-[#9A3412] border-transparent hover:text-[#7C2D12] hover:border-[#FED7AA]'
+                    : 'text-[#44403C] border-transparent hover:text-[#1C1917] hover:border-[#D6CEBE]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          {isSignedIn ? (
+            <button
+              onClick={onLogout}
+              title={adminSessionId ? `Admin ID: ${adminSessionId}` : user?.email || 'Signed In'}
+              className="hidden sm:inline-flex items-center px-3 py-2 text-xs font-semibold text-[#1C1917] bg-white border border-[#D6CEBE] rounded-lg hover:bg-[#F5F0E6] transition-colors whitespace-nowrap shrink-0"
+            >
+              {isAdmin ? t('Admin · Sign Out', 'एडमिन · लॉग आउट') : t('Sign Out', 'लॉग आउट')}
+            </button>
+          ) : (
+            <button
+              onClick={onLogin}
+              className="hidden sm:inline-flex items-center px-3 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] transition-colors whitespace-nowrap shrink-0"
+            >
+              {t('Admin Login', 'एडमिन लॉगिन')}
+            </button>
+          )}
+
+          <button
+            onClick={() => setMobileOpen(!mobileOpen)}
+            aria-label={t('Toggle Menu', 'मेनू खोलें/बंद करें')}
+            className="lg:hidden p-2 text-[#1C1917] border border-[#E5E0D8] rounded-lg bg-white"
+          >
+            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
+      </div>
+
+      {mobileOpen && (
+        <div className="lg:hidden bg-[#FBF9F5] border-t border-[#E5E0D8] px-4 py-4 space-y-2">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => handleSelect(item.id)}
+              className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium ${
+                activeSection === item.id
+                  ? 'bg-[#1E3A8A] text-white'
+                  : 'text-[#1C1917] hover:bg-[#F2EDE4]'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+          <div className="pt-2 border-t border-[#E5E0D8] grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onOpenDownloadWebsite();
+                setMobileOpen(false);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-white bg-[#15803D] rounded-lg"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{t('Download Website', 'वेबसाइट डाउनलोड')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onOpenShareWebsite();
+                setMobileOpen(false);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-white bg-[#B45309] rounded-lg"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>{t('Share Website', 'वेबसाइट शेयर')}</span>
+            </button>
+          </div>
+          <div className="pt-2 border-t border-[#E5E0D8]">
+            {isSignedIn ? (
+              <button
+                onClick={() => {
+                  onLogout();
+                  setMobileOpen(false);
+                }}
+                className="w-full py-2.5 px-3 text-xs font-semibold text-[#1C1917] bg-white border border-[#D6CEBE] rounded-lg"
+              >
+                {isAdmin
+                  ? t(
+                      `Admin (${adminSessionId || user?.email}) · Sign Out`,
+                      `एडमिन (${adminSessionId || user?.email}) · लॉग आउट`
+                    )
+                  : t('Sign Out', 'लॉग आउट')}
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  onLogin();
+                  setMobileOpen(false);
+                }}
+                className="w-full py-2.5 px-3 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg"
+              >
+                {t('Admin Login', 'एडमिन लॉगिन')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </header>
+  );
+};

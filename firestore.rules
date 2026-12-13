@@ -58,15 +58,20 @@ service cloud.firestore {
     // School Settings & Timings
     function isValidSchoolSettings(data) {
       return data.keys().hasAll(['schoolNameEn', 'schoolNameHi', 'currentShift', 'periods', 'updatedAt', 'updatedBy']) &&
-        data.keys().hasOnly(['schoolNameEn', 'schoolNameHi', 'udiseCode', 'bsebCode', 'email', 'phone', 'address', 'principalName', 'currentShift', 'effectiveDate', 'timingsNote', 'periods', 'updatedAt', 'updatedBy']) &&
+        data.keys().hasOnly(['schoolNameEn', 'schoolNameHi', 'udiseCode', 'bsebCode', 'email', 'phone', 'alternatePhone', 'address', 'principalName', 'classTeacherName', 'principalSignatureUrl', 'principalStampUrl', 'classTeacherSignatureUrl', 'currentShift', 'effectiveDate', 'timingsNote', 'periods', 'updatedAt', 'updatedBy']) &&
         data.schoolNameEn is string && data.schoolNameEn.size() >= 2 && data.schoolNameEn.size() <= 150 &&
         data.schoolNameHi is string && data.schoolNameHi.size() >= 2 && data.schoolNameHi.size() <= 150 &&
         (!('udiseCode' in data) || (data.udiseCode is string && data.udiseCode.size() <= 30)) &&
-        (!('bsebCode' in data) || (data.bsebCode is string && data.bsebCode.size() <= 30)) &&
+        (!('bsebCode' in data) || (data.bsebCode is string && data.bsebCode.size() <= 80)) &&
         (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
         (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('alternatePhone' in data) || (data.alternatePhone is string && data.alternatePhone.size() <= 40)) &&
         (!('address' in data) || (data.address is string && data.address.size() <= 250)) &&
         (!('principalName' in data) || (data.principalName is string && data.principalName.size() <= 100)) &&
+        (!('classTeacherName' in data) || (data.classTeacherName is string && data.classTeacherName.size() <= 100)) &&
+        (!('principalSignatureUrl' in data) || (data.principalSignatureUrl is string && data.principalSignatureUrl.size() <= 200000)) &&
+        (!('principalStampUrl' in data) || (data.principalStampUrl is string && data.principalStampUrl.size() <= 200000)) &&
+        (!('classTeacherSignatureUrl' in data) || (data.classTeacherSignatureUrl is string && data.classTeacherSignatureUrl.size() <= 200000)) &&
         data.currentShift in ['Day', 'Morning'] &&
         (!('effectiveDate' in data) || (data.effectiveDate is string && data.effectiveDate.size() <= 40)) &&
         (!('timingsNote' in data) || (data.timingsNote is string && data.timingsNote.size() <= 300)) &&
@@ -82,14 +87,14 @@ service cloud.firestore {
       allow create: if isValidId(settingId) && isAdmin() && isValidSchoolSettings(incoming()) && incoming().updatedAt == request.time;
       allow update: if isValidId(settingId) && isAdmin() && isValidSchoolSettings(incoming()) &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['schoolNameEn', 'schoolNameHi', 'udiseCode', 'bsebCode', 'email', 'phone', 'address', 'principalName', 'currentShift', 'effectiveDate', 'timingsNote', 'periods', 'updatedAt', 'updatedBy']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['schoolNameEn', 'schoolNameHi', 'udiseCode', 'bsebCode', 'email', 'phone', 'alternatePhone', 'address', 'principalName', 'classTeacherName', 'principalSignatureUrl', 'principalStampUrl', 'classTeacherSignatureUrl', 'currentShift', 'effectiveDate', 'timingsNote', 'periods', 'updatedAt', 'updatedBy']);
       allow delete: if isValidId(settingId) && isAdmin();
     }
 
     // Staff Public Profiles (Home page slide & directory)
     function isValidStaffProfile(data) {
       return data.keys().hasAll(['staffCode', 'name', 'designation', 'subject', 'teacherType', 'isActive', 'createdAt', 'updatedAt', 'createdBy']) &&
-        data.keys().hasOnly(['staffCode', 'name', 'nameHi', 'designation', 'subject', 'qualification', 'teacherType', 'joiningYear', 'photoDataUrl', 'isActive', 'downloadApproved', 'order', 'mobileForIdCard', 'bloodGroup', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['staffCode', 'name', 'nameHi', 'designation', 'subject', 'qualification', 'teacherType', 'joiningYear', 'dateOfJoining', 'pranNumber', 'photoDataUrl', 'isActive', 'downloadApproved', 'approvalStatus', 'isClassTeacher', 'assignedClass', 'order', 'mobileForIdCard', 'alternateMobile', 'bloodGroup', 'correspondenceAddress', 'email', 'createdAt', 'updatedAt', 'createdBy']) &&
         data.staffCode is string && data.staffCode.size() >= 2 && data.staffCode.size() <= 40 &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
         (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 100)) &&
@@ -98,12 +103,20 @@ service cloud.firestore {
         (!('qualification' in data) || (data.qualification is string && data.qualification.size() <= 120)) &&
         data.teacherType in ['Principal', 'BPSC TRE', 'Niyojit', 'Guest', 'Non-Teaching'] &&
         (!('joiningYear' in data) || (data.joiningYear is string && data.joiningYear.size() <= 20)) &&
+        (!('dateOfJoining' in data) || (data.dateOfJoining is string && data.dateOfJoining.size() <= 15 && (data.dateOfJoining == '' || data.dateOfJoining.matches('^(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[0-2])/[0-9]{4}$')))) &&
+        (!('pranNumber' in data) || (data.pranNumber is string && data.pranNumber.size() <= 30)) &&
         (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 250000)) &&
         data.isActive is bool &&
         (!('downloadApproved' in data) || data.downloadApproved is bool) &&
+        (!('approvalStatus' in data) || data.approvalStatus in ['Pending', 'Approved', 'Rejected']) &&
+        (!('isClassTeacher' in data) || data.isClassTeacher is bool) &&
+        (!('assignedClass' in data) || (data.assignedClass is string && data.assignedClass.size() <= 30)) &&
         (!('order' in data) || data.order is number) &&
         (!('mobileForIdCard' in data) || (data.mobileForIdCard is string && data.mobileForIdCard.size() <= 30)) &&
+        (!('alternateMobile' in data) || (data.alternateMobile is string && data.alternateMobile.size() <= 20)) &&
         (!('bloodGroup' in data) || (data.bloodGroup is string && data.bloodGroup.size() <= 10)) &&
+        (!('correspondenceAddress' in data) || (data.correspondenceAddress is string && data.correspondenceAddress.size() <= 250)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         data.createdBy is string && data.createdBy.size() <= 128;
@@ -116,19 +129,22 @@ service cloud.firestore {
         incoming().createdBy == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        (isAdmin() || incoming().isActive == false);
+        incoming().mobileForIdCard is string && incoming().mobileForIdCard.size() >= 10 &&
+        incoming().pranNumber is string && incoming().pranNumber.size() >= 4 &&
+        incoming().dateOfJoining is string && incoming().dateOfJoining.matches('^(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[0-2])/[0-9]{4}$') &&
+        (isAdmin() || (incoming().isActive == false && (!('downloadApproved' in incoming()) || incoming().downloadApproved == false) && (!('approvalStatus' in incoming()) || incoming().approvalStatus == 'Pending')));
       allow update: if isValidId(staffId) && isAdmin() && isValidStaffProfile(incoming()) &&
         incoming().createdAt == existing().createdAt &&
         incoming().createdBy == existing().createdBy &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['staffCode', 'name', 'nameHi', 'designation', 'subject', 'qualification', 'teacherType', 'joiningYear', 'photoDataUrl', 'isActive', 'downloadApproved', 'order', 'mobileForIdCard', 'bloodGroup', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['staffCode', 'name', 'nameHi', 'designation', 'subject', 'qualification', 'teacherType', 'joiningYear', 'dateOfJoining', 'pranNumber', 'photoDataUrl', 'isActive', 'downloadApproved', 'approvalStatus', 'isClassTeacher', 'assignedClass', 'order', 'mobileForIdCard', 'alternateMobile', 'bloodGroup', 'correspondenceAddress', 'email', 'updatedAt']);
       allow delete: if isValidId(staffId) && isAdmin();
     }
 
     // Student Admissions (PII protected)
     function isValidAdmission(data) {
       return data.keys().hasAll(['admissionNo', 'studentName', 'fatherName', 'motherName', 'dob', 'gender', 'className', 'phone', 'address', 'status', 'createdAt', 'updatedAt', 'createdBy']) &&
-        data.keys().hasOnly(['admissionNo', 'studentName', 'fatherName', 'motherName', 'dob', 'gender', 'className', 'stream', 'rollNo', 'category', 'aadharLast4', 'apaarId', 'phone', 'address', 'bloodGroup', 'previousSchool', 'academicYear', 'photoDataUrl', 'status', 'downloadApproved', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['admissionNo', 'studentName', 'fatherName', 'motherName', 'dob', 'gender', 'className', 'stream', 'rollNo', 'category', 'aadharLast4', 'apaarId', 'phone', 'alternatePhone', 'email', 'address', 'bloodGroup', 'previousSchool', 'academicYear', 'photoDataUrl', 'status', 'downloadApproved', 'approvalStatus', 'createdAt', 'updatedAt', 'createdBy']) &&
         data.admissionNo is string && data.admissionNo.size() >= 2 && data.admissionNo.size() <= 40 &&
         data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
         data.fatherName is string && data.fatherName.size() >= 2 && data.fatherName.size() <= 100 &&
@@ -141,14 +157,17 @@ service cloud.firestore {
         (!('category' in data) || data.category in ['General', 'OBC', 'EBC', 'SC', 'ST']) &&
         (!('aadharLast4' in data) || (data.aadharLast4 is string && data.aadharLast4.size() <= 16)) &&
         (!('apaarId' in data) || (data.apaarId is string && data.apaarId.size() <= 30)) &&
-        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20 &&
+        data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20 &&
+        (!('alternatePhone' in data) || (data.alternatePhone is string && data.alternatePhone.size() <= 20)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
         data.address is string && data.address.size() >= 3 && data.address.size() <= 250 &&
         (!('bloodGroup' in data) || (data.bloodGroup is string && data.bloodGroup.size() <= 10)) &&
         (!('previousSchool' in data) || (data.previousSchool is string && data.previousSchool.size() <= 150)) &&
         (!('academicYear' in data) || (data.academicYear is string && data.academicYear.size() <= 20)) &&
         (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 250000)) &&
-        data.status in ['Pending', 'Approved'] &&
+        data.status in ['Pending', 'Approved', 'Rejected'] &&
         (!('downloadApproved' in data) || data.downloadApproved is bool) &&
+        (!('approvalStatus' in data) || data.approvalStatus in ['Pending', 'Approved', 'Rejected']) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         data.createdBy is string && data.createdBy.size() <= 128;
@@ -161,13 +180,13 @@ service cloud.firestore {
         incoming().createdBy == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        (isAdmin() || incoming().status == 'Pending');
+        (isAdmin() || (incoming().status == 'Pending' && (!('downloadApproved' in incoming()) || incoming().downloadApproved == false) && (!('approvalStatus' in incoming()) || incoming().approvalStatus == 'Pending')));
       allow update: if isValidId(admissionId) && isSignedIn() && isValidAdmission(incoming()) &&
         incoming().createdAt == existing().createdAt &&
         incoming().createdBy == existing().createdBy &&
         incoming().updatedAt == request.time && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['admissionNo', 'studentName', 'fatherName', 'motherName', 'dob', 'gender', 'className', 'stream', 'rollNo', 'category', 'aadharLast4', 'apaarId', 'phone', 'address', 'bloodGroup', 'previousSchool', 'academicYear', 'photoDataUrl', 'status', 'downloadApproved', 'updatedAt'])) ||
-          (existing().createdBy == request.auth.uid && existing().status == 'Pending' && incoming().status == 'Pending' && incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'fatherName', 'motherName', 'dob', 'gender', 'className', 'stream', 'category', 'aadharLast4', 'apaarId', 'phone', 'address', 'bloodGroup', 'previousSchool', 'photoDataUrl', 'updatedAt']))
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['admissionNo', 'studentName', 'fatherName', 'motherName', 'dob', 'gender', 'className', 'stream', 'rollNo', 'category', 'aadharLast4', 'apaarId', 'phone', 'alternatePhone', 'email', 'address', 'bloodGroup', 'previousSchool', 'academicYear', 'photoDataUrl', 'status', 'downloadApproved', 'approvalStatus', 'updatedAt'])) ||
+          (existing().createdBy == request.auth.uid && existing().status == 'Pending' && incoming().status == 'Pending' && incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'fatherName', 'motherName', 'dob', 'gender', 'className', 'stream', 'category', 'aadharLast4', 'apaarId', 'phone', 'alternatePhone', 'email', 'address', 'bloodGroup', 'previousSchool', 'photoDataUrl', 'updatedAt']))
         );
       allow delete: if isValidId(admissionId) && isAdmin();
     }
@@ -175,7 +194,7 @@ service cloud.firestore {
     // Exam Schedules
     function isValidExamSchedule(data) {
       return data.keys().hasAll(['title', 'examType', 'className', 'session', 'entries', 'createdAt', 'updatedAt', 'createdBy']) &&
-        data.keys().hasOnly(['title', 'examType', 'className', 'session', 'startDate', 'endDate', 'attachmentName', 'attachmentDataUrl', 'entries', 'downloadApproved', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['title', 'examType', 'className', 'session', 'startDate', 'endDate', 'attachmentName', 'attachmentDataUrl', 'entries', 'downloadApproved', 'approvalStatus', 'createdAt', 'updatedAt', 'createdBy']) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 150 &&
         data.examType in ['Sent-Up', 'Half-Yearly', 'Annual', 'Monthly', 'Pre-Board'] &&
         data.className is string && data.className.size() >= 1 && data.className.size() <= 30 &&
@@ -187,6 +206,7 @@ service cloud.firestore {
         data.entries is list && data.entries.size() <= 20 &&
         (data.entries.size() == 0 || data.entries[0] is map) &&
         (!('downloadApproved' in data) || data.downloadApproved is bool) &&
+        (!('approvalStatus' in data) || data.approvalStatus in ['Pending', 'Approved', 'Rejected']) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         data.createdBy is string && data.createdBy.size() <= 128;
@@ -195,22 +215,23 @@ service cloud.firestore {
     match /exam_schedules/{scheduleId} {
       allow get: if isValidId(scheduleId);
       allow list: if true;
-      allow create: if isValidId(scheduleId) && isAdmin() && isValidExamSchedule(incoming()) &&
+      allow create: if isValidId(scheduleId) && isSignedIn() && isValidExamSchedule(incoming()) &&
         incoming().createdBy == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (isAdmin() || ((!('downloadApproved' in incoming()) || incoming().downloadApproved == false) && incoming().approvalStatus == 'Pending'));
       allow update: if isValidId(scheduleId) && isAdmin() && isValidExamSchedule(incoming()) &&
         incoming().createdAt == existing().createdAt &&
         incoming().createdBy == existing().createdBy &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'examType', 'className', 'session', 'startDate', 'endDate', 'attachmentName', 'attachmentDataUrl', 'entries', 'downloadApproved', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'examType', 'className', 'session', 'startDate', 'endDate', 'attachmentName', 'attachmentDataUrl', 'entries', 'downloadApproved', 'approvalStatus', 'updatedAt']);
       allow delete: if isValidId(scheduleId) && isAdmin();
     }
 
     // Marksheets (Publicly readable ONLY when published)
     function isValidMarksheet(data) {
       return data.keys().hasAll(['rollCode', 'rollNo', 'studentName', 'fatherName', 'className', 'examName', 'session', 'subjects', 'totalObtained', 'totalMax', 'percentage', 'division', 'resultStatus', 'isPublished', 'createdAt', 'updatedAt', 'createdBy']) &&
-        data.keys().hasOnly(['rollCode', 'rollNo', 'registrationNo', 'studentName', 'fatherName', 'motherName', 'dob', 'className', 'stream', 'examName', 'session', 'subjects', 'totalObtained', 'totalMax', 'percentage', 'division', 'resultStatus', 'isPublished', 'downloadApproved', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['rollCode', 'rollNo', 'registrationNo', 'studentName', 'fatherName', 'motherName', 'dob', 'className', 'stream', 'examName', 'session', 'subjects', 'totalObtained', 'totalMax', 'percentage', 'division', 'resultStatus', 'isPublished', 'downloadApproved', 'approvalStatus', 'mobile', 'alternateMobile', 'email', 'createdAt', 'updatedAt', 'createdBy']) &&
         data.rollCode is string && data.rollCode.size() >= 2 && data.rollCode.size() <= 20 &&
         data.rollNo is string && data.rollNo.size() >= 1 && data.rollNo.size() <= 30 &&
         (!('registrationNo' in data) || (data.registrationNo is string && data.registrationNo.size() <= 40)) &&
@@ -229,6 +250,10 @@ service cloud.firestore {
         data.resultStatus in ['PASS', 'COMPARTMENT', 'FAIL'] &&
         data.isPublished is bool &&
         (!('downloadApproved' in data) || data.downloadApproved is bool) &&
+        (!('approvalStatus' in data) || data.approvalStatus in ['Pending', 'Approved', 'Rejected']) &&
+        (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 20)) &&
+        (!('alternateMobile' in data) || (data.alternateMobile is string && data.alternateMobile.size() <= 20)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         data.createdBy is string && data.createdBy.size() <= 128;
@@ -237,16 +262,17 @@ service cloud.firestore {
     match /marksheets/{marksheetId} {
       allow get: if isValidId(marksheetId) && (isAdmin() || existing().isPublished == true);
       allow list: if isAdmin() || existing().isPublished == true;
-      allow create: if isValidId(marksheetId) && isAdmin() && isValidMarksheet(incoming()) &&
+      allow create: if isValidId(marksheetId) && isSignedIn() && isValidMarksheet(incoming()) &&
         incoming().createdBy == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (incoming().isPublished == false && (!('downloadApproved' in incoming()) || incoming().downloadApproved == false) && incoming().approvalStatus == 'Pending'));
       allow update: if isValidId(marksheetId) && isAdmin() && isValidMarksheet(incoming()) &&
         incoming().createdAt == existing().createdAt &&
         incoming().createdBy == existing().createdBy &&
         incoming().updatedAt == request.time && (
-          incoming().diff(existing()).affectedKeys().hasOnly(['isPublished', 'downloadApproved', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['rollCode', 'rollNo', 'registrationNo', 'studentName', 'fatherName', 'motherName', 'dob', 'className', 'stream', 'examName', 'session', 'subjects', 'totalObtained', 'totalMax', 'percentage', 'division', 'resultStatus', 'isPublished', 'downloadApproved', 'updatedAt'])
+          incoming().diff(existing()).affectedKeys().hasOnly(['isPublished', 'downloadApproved', 'approvalStatus', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['rollCode', 'rollNo', 'registrationNo', 'studentName', 'fatherName', 'motherName', 'dob', 'className', 'stream', 'examName', 'session', 'subjects', 'totalObtained', 'totalMax', 'percentage', 'division', 'resultStatus', 'isPublished', 'downloadApproved', 'approvalStatus', 'mobile', 'alternateMobile', 'email', 'updatedAt'])
         );
       allow delete: if isValidId(marksheetId) && isAdmin();
     }
@@ -378,7 +404,7 @@ service cloud.firestore {
     // Leadership Profiles (Top of Home Page: Education Minister, DEO, Principal in Seniority Order)
     function isValidLeadership(data) {
       return data.keys().hasAll(['seniorityRank', 'authorityLevel', 'name', 'designation', 'createdAt', 'updatedAt', 'createdBy']) &&
-        data.keys().hasOnly(['seniorityRank', 'authorityLevel', 'name', 'nameHi', 'designation', 'designationHi', 'photoDataUrl', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['seniorityRank', 'authorityLevel', 'name', 'nameHi', 'designation', 'designationHi', 'photoDataUrl', 'mobile', 'alternateMobile', 'email', 'createdAt', 'updatedAt', 'createdBy']) &&
         data.seniorityRank is number && data.seniorityRank >= 1 && data.seniorityRank <= 20 &&
         data.authorityLevel in ['Education Minister of Bihar', 'District Education Officer (DEO)', 'Principal', 'Other Official'] &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
@@ -386,6 +412,9 @@ service cloud.firestore {
         data.designation is string && data.designation.size() >= 2 && data.designation.size() <= 140 &&
         (!('designationHi' in data) || (data.designationHi is string && data.designationHi.size() <= 140)) &&
         (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 250000)) &&
+        (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 20)) &&
+        (!('alternateMobile' in data) || (data.alternateMobile is string && data.alternateMobile.size() <= 20)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         data.createdBy is string && data.createdBy.size() <= 128;
@@ -402,7 +431,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().createdBy == existing().createdBy &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['seniorityRank', 'authorityLevel', 'name', 'nameHi', 'designation', 'designationHi', 'photoDataUrl', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['seniorityRank', 'authorityLevel', 'name', 'nameHi', 'designation', 'designationHi', 'photoDataUrl', 'mobile', 'alternateMobile', 'email', 'updatedAt']);
       allow delete: if isValidId(leaderId) && isAdmin();
     }
 
@@ -436,7 +465,7 @@ service cloud.firestore {
     // Appreciation Certificates (Student, Principal, Teacher, Clerk)
     function isValidCertificate(data) {
       return data.keys().hasAll(['certificateNo', 'recipientRole', 'recipientName', 'designationOrClass', 'awardTitle', 'citation', 'issueDate', 'themeStyle', 'createdAt', 'updatedAt', 'createdBy']) &&
-        data.keys().hasOnly(['certificateNo', 'recipientRole', 'recipientName', 'recipientNameHi', 'designationOrClass', 'awardTitle', 'awardTitleHi', 'citation', 'occasion', 'issueDate', 'session', 'themeStyle', 'photoDataUrl', 'signatoryLeftLabel', 'signatoryRightLabel', 'downloadApproved', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['certificateNo', 'recipientRole', 'recipientName', 'recipientNameHi', 'designationOrClass', 'awardTitle', 'awardTitleHi', 'citation', 'occasion', 'issueDate', 'session', 'themeStyle', 'photoDataUrl', 'signatoryLeftLabel', 'signatoryRightLabel', 'downloadApproved', 'approvalStatus', 'mobile', 'alternateMobile', 'email', 'createdAt', 'updatedAt', 'createdBy']) &&
         data.certificateNo is string && data.certificateNo.size() >= 2 && data.certificateNo.size() <= 50 &&
         data.recipientRole in ['Student', 'Principal', 'Teacher', 'Clerk'] &&
         data.recipientName is string && data.recipientName.size() >= 2 && data.recipientName.size() <= 100 &&
@@ -453,6 +482,10 @@ service cloud.firestore {
         (!('signatoryLeftLabel' in data) || (data.signatoryLeftLabel is string && data.signatoryLeftLabel.size() <= 100)) &&
         (!('signatoryRightLabel' in data) || (data.signatoryRightLabel is string && data.signatoryRightLabel.size() <= 100)) &&
         (!('downloadApproved' in data) || data.downloadApproved is bool) &&
+        (!('approvalStatus' in data) || data.approvalStatus in ['Pending', 'Approved', 'Rejected']) &&
+        (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 20)) &&
+        (!('alternateMobile' in data) || (data.alternateMobile is string && data.alternateMobile.size() <= 20)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         data.createdBy is string && data.createdBy.size() <= 128;
@@ -461,24 +494,27 @@ service cloud.firestore {
     match /certificates/{certificateId} {
       allow get: if isValidId(certificateId);
       allow list: if true;
-      allow create: if isValidId(certificateId) && isAdmin() && isValidCertificate(incoming()) &&
+      allow create: if isValidId(certificateId) && isSignedIn() && isValidCertificate(incoming()) &&
         incoming().createdBy == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (isAdmin() || ((!('downloadApproved' in incoming()) || incoming().downloadApproved == false) && incoming().approvalStatus == 'Pending'));
       allow update: if isValidId(certificateId) && isAdmin() && isValidCertificate(incoming()) &&
         incoming().createdAt == existing().createdAt &&
         incoming().createdBy == existing().createdBy &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['certificateNo', 'recipientRole', 'recipientName', 'recipientNameHi', 'designationOrClass', 'awardTitle', 'awardTitleHi', 'citation', 'occasion', 'issueDate', 'session', 'themeStyle', 'photoDataUrl', 'signatoryLeftLabel', 'signatoryRightLabel', 'downloadApproved', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['certificateNo', 'recipientRole', 'recipientName', 'recipientNameHi', 'designationOrClass', 'awardTitle', 'awardTitleHi', 'citation', 'occasion', 'issueDate', 'session', 'themeStyle', 'photoDataUrl', 'signatoryLeftLabel', 'signatoryRightLabel', 'downloadApproved', 'approvalStatus', 'mobile', 'alternateMobile', 'email', 'updatedAt']);
       allow delete: if isValidId(certificateId) && isAdmin();
     }
 
     // Registered Mobile Users (PII-isolated: strictly Admin read/write)
     function isValidRegisteredMobile(data) {
       return data.keys().hasAll(['fullName', 'mobile', 'role', 'isActive', 'createdAt', 'updatedAt', 'createdBy']) &&
-        data.keys().hasOnly(['fullName', 'mobile', 'role', 'referenceCode', 'isActive', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['fullName', 'mobile', 'alternateMobile', 'email', 'role', 'referenceCode', 'isActive', 'createdAt', 'updatedAt', 'createdBy']) &&
         data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
         data.mobile is string && data.mobile.size() >= 10 && data.mobile.size() <= 20 &&
+        (!('alternateMobile' in data) || (data.alternateMobile is string && data.alternateMobile.size() <= 20)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
         data.role in ['Student', 'Parent', 'Teacher', 'Clerk', 'Principal'] &&
         (!('referenceCode' in data) || (data.referenceCode is string && data.referenceCode.size() <= 40)) &&
         data.isActive is bool &&
@@ -498,7 +534,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().createdBy == existing().createdBy &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'mobile', 'role', 'referenceCode', 'isActive', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'mobile', 'alternateMobile', 'email', 'role', 'referenceCode', 'isActive', 'updatedAt']);
       allow delete: if isValidId(mobileId) && isAdmin();
     }
   }

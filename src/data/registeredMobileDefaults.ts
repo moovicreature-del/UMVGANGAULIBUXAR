@@ -3,7 +3,7 @@ import { RegisteredMobileUser } from '../types';
 export const DEFAULT_REGISTERED_MOBILES: RegisteredMobileUser[] = [
   {
     id: 'mob-office',
-    fullName: 'UMV Gangauli Principal / Office',
+    fullName: 'Anil Kumar Pandey (Principal / Office)',
     mobile: '7979826534',
     role: 'Principal',
     referenceCode: 'UMVG-ADMIN',

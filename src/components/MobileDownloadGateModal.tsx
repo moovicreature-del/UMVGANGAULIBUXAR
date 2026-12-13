@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Lock, Phone, ShieldAlert, X } from 'lucide-react';
+import { Ban, CheckCircle2, Lock, Phone, ShieldAlert, X } from 'lucide-react';
+import { ApprovalStatus } from '../types';
 
 interface MobileDownloadGateModalProps {
   isOpen: boolean;
   documentTitle: string;
   isApprovedByAdmin: boolean;
+  approvalStatus?: ApprovalStatus;
   onClose: () => void;
   onVerifyMobile: (mobile: string) => Promise<{
     verified: boolean;
@@ -18,6 +20,7 @@ export const MobileDownloadGateModal: React.FC<MobileDownloadGateModalProps> = (
   isOpen,
   documentTitle,
   isApprovedByAdmin,
+  approvalStatus,
   onClose,
   onVerifyMobile,
   onApprovedDownload,
@@ -27,6 +30,8 @@ export const MobileDownloadGateModal: React.FC<MobileDownloadGateModalProps> = (
   const [verifying, setVerifying] = useState(false);
 
   if (!isOpen) return null;
+
+  const isRejected = approvalStatus === 'Rejected';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,16 +74,30 @@ export const MobileDownloadGateModal: React.FC<MobileDownloadGateModalProps> = (
         </div>
 
         {!isApprovedByAdmin ? (
-          <div className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] space-y-2 text-xs text-[#991B1B]">
-            <div className="flex items-center gap-2 font-bold text-sm">
-              <ShieldAlert className="w-5 h-5 shrink-0" />
-              <span>Admin Approval Pending</span>
+          isRejected ? (
+            <div className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] space-y-2 text-xs text-[#991B1B]">
+              <div className="flex items-center gap-2 font-bold text-sm">
+                <Ban className="w-5 h-5 shrink-0" />
+                <span>Rejected by Admin · एडमिन द्वारा अस्वीकृत</span>
+              </div>
+              <p className="leading-relaxed">
+                This application/document has been marked <strong>Rejected</strong> by the School
+                Admin. Download and printing are disabled (एडमिन द्वारा अस्वीकृत किए जाने के कारण
+                यह दस्तावेज़ डाउनलोड नहीं किया जा सकता).
+              </p>
             </div>
-            <p className="leading-relaxed">
-              This document is currently waiting for School Admin approval. Downloads are unlocked
-              only after Admin approval (एडमिन के अप्रूवल के बाद ही डाउनलोड किया जा सकता है).
-            </p>
-          </div>
+          ) : (
+            <div className="p-4 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] space-y-2 text-xs text-[#92400E]">
+              <div className="flex items-center gap-2 font-bold text-sm">
+                <ShieldAlert className="w-5 h-5 shrink-0" />
+                <span>Pending for Admin Approval · एडमिन स्वीकृति लंबित</span>
+              </div>
+              <p className="leading-relaxed">
+                This document is currently waiting for School Admin approval. Downloads are unlocked
+                only after Admin approval (एडमिन के अप्रूवल के बाद ही डाउनलोड किया जा सकता है).
+              </p>
+            </div>
+          )
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="p-3 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#166534] flex items-center gap-2">

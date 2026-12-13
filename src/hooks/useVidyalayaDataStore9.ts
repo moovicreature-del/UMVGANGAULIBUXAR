@@ -25,6 +25,7 @@ import {
 import {
   AdmissionRecord,
   AppreciationCertificate,
+  ApprovalStatus,
   ExamSchedule,
   HolidayEntry,
   LeadershipProfile,
@@ -36,6 +37,7 @@ import {
   SchoolSettings,
   StaffMember,
   SyllabusEntry,
+  TeacherType,
 } from '../types';
 import {
   DEFAULT_ADMISSIONS,
@@ -43,14 +45,19 @@ import {
   DEFAULT_HOLIDAYS,
   DEFAULT_MARKSHEETS,
   DEFAULT_NOTICES,
+  DEFAULT_PRINCIPAL_NAME,
+  DEFAULT_PRINCIPAL_NAME_HI,
+  DEFAULT_PRINCIPAL_SIGNATURE_URL,
+  DEFAULT_PRINCIPAL_STAMP_URL,
   DEFAULT_SCHOOL_SETTINGS,
   DEFAULT_STAFF,
   DEFAULT_SYLLABUS,
-} from '../data/vidyalayaData';
-import { DEFAULT_OCCASIONS } from '../data/occasionDefaults';
+  SCHOOL_IMAGES,
+} from '../data/vidyalayaData2';
+import { DEFAULT_OCCASIONS } from '../data/occasionDefaults2';
 import { DEFAULT_LEADERSHIP } from '../data/leadershipDefaults';
 import { DEFAULT_SCHOOL_LOGO } from '../data/logoDefaults';
-import { DEFAULT_CERTIFICATES } from '../data/certificateDefaults';
+import { DEFAULT_CERTIFICATES } from '../data/certificateDefaults2';
 import {
   DEFAULT_REGISTERED_MOBILES,
   normalizeMobileNumber,
@@ -61,38 +68,234 @@ import {
   getAdminBearerToken,
   loginAdminWithCredentials,
 } from '../utils/adminAuthClient';
+import {
+  claimStaffPassword,
+  clearStaffBearerToken,
+  deleteStaffRecordOnServer,
+  loginStaffWithCredentials,
+  setStaffPasswordByAdmin,
+  syncStaffRecordToServer,
+} from '../utils/staffAuthClient';
+import { REMOVED_ASSET_SENTINEL } from '../components/PrincipalSignStampBlock';
+import {
+  extractYearFromDdMmYyyy,
+  formatAnyDateToDdMmYyyy,
+  normalizeMobileDigits,
+} from '../utils/formValidation';
+
+export interface SaveApprovalOptions {
+  forcePending?: boolean;
+}
+
+export interface StudentCardRequestInput {
+  admissionNo: string;
+  studentName: string;
+  fatherName: string;
+  motherName?: string;
+  dob?: string;
+  gender?: 'Male' | 'Female' | 'Other';
+  className: string;
+  stream: string;
+  rollNo?: string;
+  phone: string;
+  alternatePhone?: string;
+  email?: string;
+  bloodGroup?: string;
+  address: string;
+  academicYear: string;
+  photoDataUrl?: string;
+}
+
+export interface StaffCardRequestInput {
+  staffCode: string;
+  name: string;
+  nameHi?: string;
+  designation: string;
+  subject: string;
+  teacherType: TeacherType;
+  dateOfJoining: string;
+  joiningYear?: string;
+  pranNumber: string;
+  mobile: string;
+  alternateMobile?: string;
+  bloodGroup?: string;
+  email?: string;
+  correspondenceAddress?: string;
+  photoDataUrl?: string;
+}
+
+export function resolveApprovalStatus(
+  explicitStatus?: ApprovalStatus | string,
+  downloadApproved?: boolean
+): ApprovalStatus {
+  if (explicitStatus === 'Approved' || explicitStatus === 'Rejected' || explicitStatus === 'Pending') {
+    return explicitStatus;
+  }
+  return downloadApproved ? 'Approved' : 'Pending';
+}
+
+const DEFAULT_CLASS_TEACHER_MAP: Record<string, string> = {
+  'staff-2': 'Class 10',
+  'staff-3': 'Class 9',
+};
+
+const SEEDED_EXTRA_ADMISSIONS: AdmissionRecord[] = [
+  {
+    id: 'adm-3',
+    admissionNo: 'UMVG-2026-003',
+    studentName: 'Rohan Kumar Yadav',
+    fatherName: 'Suresh Prasad Yadav',
+    motherName: 'Kiran Devi',
+    dob: '2011-02-18',
+    gender: 'Male',
+    className: 'Class 9',
+    stream: 'General',
+    rollNo: '260091',
+    category: 'OBC',
+    aadharLast4: '6342',
+    apaarId: '519084112340',
+    phone: '9431852105',
+    alternatePhone: '',
+    email: 'rohan.yadav.umvg@gmail.com',
+    address: 'Village Gangauli, Post Gangauli, Block Simri, District Buxar, Bihar',
+    bloodGroup: 'A+',
+    previousSchool: 'Middle School Gangauli',
+    academicYear: '2026-27',
+    photoDataUrl: SCHOOL_IMAGES.classroom,
+    status: 'Approved',
+    approvalStatus: 'Approved',
+    downloadApproved: true,
+  },
+];
+
+const SEEDED_EXTRA_MARKSHEETS: MarksheetRecord[] = [
+  {
+    id: 'ms-3',
+    rollCode: '75389',
+    rollNo: '260091',
+    registrationNo: '75389-00912-26',
+    studentName: 'Rohan Kumar Yadav',
+    fatherName: 'Suresh Prasad Yadav',
+    motherName: 'Kiran Devi',
+    dob: '2011-02-18',
+    className: 'Class 9',
+    stream: 'General',
+    examName: 'Annual Examination 2026',
+    session: '2026-27',
+    subjects: [
+      { name: 'Hindi', code: '091', maxMarks: 100, passMarks: 30, theoryMarks: 76, practicalMarks: 0, totalMarks: 76, grade: 'A' },
+      { name: 'Sanskrit', code: '092', maxMarks: 100, passMarks: 30, theoryMarks: 72, practicalMarks: 0, totalMarks: 72, grade: 'A' },
+      { name: 'Mathematics', code: '093', maxMarks: 100, passMarks: 30, theoryMarks: 84, practicalMarks: 0, totalMarks: 84, grade: 'A+' },
+      { name: 'Science', code: '094', maxMarks: 100, passMarks: 30, theoryMarks: 60, practicalMarks: 18, totalMarks: 78, grade: 'A' },
+      { name: 'Social Science', code: '095', maxMarks: 100, passMarks: 30, theoryMarks: 62, practicalMarks: 17, totalMarks: 79, grade: 'A' },
+    ],
+    totalObtained: 389,
+    totalMax: 500,
+    percentage: 77.8,
+    division: '1st Division',
+    resultStatus: 'PASS',
+    isPublished: true,
+    downloadApproved: true,
+    approvalStatus: 'Approved',
+  },
+];
 
 function makeId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function normalizePrincipalNameValue(name?: string): string {
+  const trimmed = name?.trim();
+  if (!trimmed || trimmed === 'Smt. Sunita Kumari') {
+    return DEFAULT_PRINCIPAL_NAME;
+  }
+  return trimmed;
+}
+
+function normalizeSchoolNameEn(name?: string): string {
+  const trimmed = name?.trim();
+  if (!trimmed) return DEFAULT_SCHOOL_SETTINGS.schoolNameEn;
+  return trimmed
+    .replace(/\bUCHH\b/g, 'UCHCH')
+    .replace(/\bUchh\b/g, 'Uchch')
+    .replace(/\buchh\b/g, 'uchch');
+}
+
+function normalizeUdiseCode(code?: string): string {
+  const trimmed = code?.trim();
+  if (!trimmed || trimmed === '10301104202') return DEFAULT_SCHOOL_SETTINGS.udiseCode;
+  return trimmed;
+}
+
+function normalizeBsebCode(code?: string): string {
+  const trimmed = code?.trim();
+  if (!trimmed || trimmed === '74042') return DEFAULT_SCHOOL_SETTINGS.bsebCode;
+  return trimmed;
+}
+
+function stripRemovedHelpline(phone?: string): string {
+  const trimmed = (phone || '').trim();
+  if (!trimmed) return '';
+  if (normalizeMobileDigits(trimmed) === '9835411204') return '';
+  return trimmed;
 }
 
 export function useSchoolData() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [adminSessionId, setAdminSessionId] = useState<string | null>(null);
+  const [loggedInStaffId, setLoggedInStaffId] = useState<string | null>(null);
 
   const hasFirestoreAdmin = Boolean(user && user.emailVerified && isAdminEmail(user.email));
   const isAdmin = Boolean(adminSessionId) || hasFirestoreAdmin;
 
   const [settings, setSettings] = useState<SchoolSettings>(DEFAULT_SCHOOL_SETTINGS);
-  const [staffList, setStaffList] = useState<StaffMember[]>(
-    DEFAULT_STAFF.map((s) => ({ ...s, downloadApproved: s.downloadApproved ?? true }))
+  const [staffList, setStaffList] = useState<StaffMember[]>(() =>
+    DEFAULT_STAFF.map((s) => {
+      const defaultCls = DEFAULT_CLASS_TEACHER_MAP[s.id] || '';
+      const approved = s.downloadApproved ?? true;
+      return {
+        ...s,
+        downloadApproved: approved,
+        approvalStatus: resolveApprovalStatus(s.approvalStatus, approved),
+        isClassTeacher: s.isClassTeacher ?? Boolean(defaultCls),
+        assignedClass: s.assignedClass ?? defaultCls,
+      };
+    })
   );
-  const [admissions, setAdmissions] = useState<AdmissionRecord[]>(
-    DEFAULT_ADMISSIONS.map((a) => ({
-      ...a,
-      downloadApproved: a.downloadApproved ?? a.status === 'Approved',
-    }))
-  );
+  const [admissions, setAdmissions] = useState<AdmissionRecord[]>(() => [
+    ...DEFAULT_ADMISSIONS.map((a) => {
+      const status = resolveApprovalStatus(a.approvalStatus || a.status, a.downloadApproved ?? a.status === 'Approved');
+      return {
+        ...a,
+        status,
+        approvalStatus: status,
+        downloadApproved: status === 'Approved',
+      };
+    }),
+    ...SEEDED_EXTRA_ADMISSIONS,
+  ]);
   const [examSchedules, setExamSchedules] = useState<ExamSchedule[]>(
-    DEFAULT_EXAM_SCHEDULES.map((e) => ({ ...e, downloadApproved: e.downloadApproved ?? true }))
+    DEFAULT_EXAM_SCHEDULES.map((e) => {
+      const approved = e.downloadApproved ?? true;
+      return {
+        ...e,
+        downloadApproved: approved,
+        approvalStatus: resolveApprovalStatus(e.approvalStatus, approved),
+      };
+    })
   );
-  const [marksheets, setMarksheets] = useState<MarksheetRecord[]>(
-    DEFAULT_MARKSHEETS.map((m) => ({
-      ...m,
-      downloadApproved: m.downloadApproved ?? m.isPublished,
-    }))
-  );
+  const [marksheets, setMarksheets] = useState<MarksheetRecord[]>(() => [
+    ...DEFAULT_MARKSHEETS.map((m) => {
+      const approved = m.downloadApproved ?? m.isPublished;
+      return {
+        ...m,
+        downloadApproved: approved,
+        approvalStatus: resolveApprovalStatus(m.approvalStatus, approved),
+      };
+    }),
+    ...SEEDED_EXTRA_MARKSHEETS,
+  ]);
   const [notices, setNotices] = useState<SchoolNotice[]>(DEFAULT_NOTICES);
   const [holidays, setHolidays] = useState<HolidayEntry[]>(DEFAULT_HOLIDAYS);
   const [syllabusList, setSyllabusList] = useState<SyllabusEntry[]>(DEFAULT_SYLLABUS);
@@ -100,7 +303,14 @@ export function useSchoolData() {
   const [leadershipList, setLeadershipList] = useState<LeadershipProfile[]>(DEFAULT_LEADERSHIP);
   const [schoolLogos, setSchoolLogos] = useState<SchoolLogoEntry[]>([]);
   const [certificates, setCertificates] = useState<AppreciationCertificate[]>(
-    DEFAULT_CERTIFICATES.map((c) => ({ ...c, downloadApproved: c.downloadApproved ?? true }))
+    DEFAULT_CERTIFICATES.map((c) => {
+      const approved = c.downloadApproved ?? true;
+      return {
+        ...c,
+        downloadApproved: approved,
+        approvalStatus: resolveApprovalStatus(c.approvalStatus, approved),
+      };
+    })
   );
   const [registeredMobiles, setRegisteredMobiles] = useState<RegisteredMobileUser[]>(
     DEFAULT_REGISTERED_MOBILES
@@ -113,6 +323,11 @@ export function useSchoolData() {
   } | null>(null);
 
   const [cloudNotice, setCloudNotice] = useState<string>('');
+
+  const loggedInStaff = useMemo(
+    () => (loggedInStaffId ? staffList.find((s) => s.id === loggedInStaffId) || null : null),
+    [loggedInStaffId, staffList]
+  );
 
   const activeLogoUrl = useMemo(() => {
     const active = schoolLogos.find((l) => l.isActive);
@@ -138,7 +353,28 @@ export function useSchoolData() {
         (snap) => {
           if (snap.exists()) {
             const data = snap.data() as SchoolSettings;
-            setSettings({ ...DEFAULT_SCHOOL_SETTINGS, ...data, id: snap.id });
+            const resolvedSig =
+              data.principalSignatureUrl === REMOVED_ASSET_SENTINEL
+                ? REMOVED_ASSET_SENTINEL
+                : data.principalSignatureUrl?.trim() || DEFAULT_PRINCIPAL_SIGNATURE_URL;
+            const resolvedStamp =
+              data.principalStampUrl === REMOVED_ASSET_SENTINEL
+                ? REMOVED_ASSET_SENTINEL
+                : data.principalStampUrl?.trim() || DEFAULT_PRINCIPAL_STAMP_URL;
+
+            setSettings({
+              ...DEFAULT_SCHOOL_SETTINGS,
+              ...data,
+              id: snap.id,
+              schoolNameEn: normalizeSchoolNameEn(data.schoolNameEn),
+              udiseCode: normalizeUdiseCode(data.udiseCode),
+              bsebCode: normalizeBsebCode(data.bsebCode),
+              phone: stripRemovedHelpline(data.phone) || DEFAULT_SCHOOL_SETTINGS.phone,
+              alternatePhone: stripRemovedHelpline(data.alternatePhone),
+              principalName: normalizePrincipalNameValue(data.principalName),
+              principalSignatureUrl: resolvedSig,
+              principalStampUrl: resolvedStamp,
+            });
           }
         },
         (err) => console.warn('Settings sync note:', err.message)
@@ -152,10 +388,42 @@ export function useSchoolData() {
           if (!snap.empty) {
             const items: StaffMember[] = snap.docs.map((d) => {
               const raw = d.data() as Omit<StaffMember, 'id'>;
+              const isPrincipalRow = d.id === 'staff-1' || raw.teacherType === 'Principal';
+              const needsPrincipalFix = isPrincipalRow && raw.name === 'Smt. Sunita Kumari';
+              const resolvedDoj = formatAnyDateToDdMmYyyy(raw.dateOfJoining, raw.joiningYear);
+              const cleanedMobile =
+                normalizeMobileDigits(raw.mobileForIdCard) === '9835411204'
+                  ? '+91 94318 52104'
+                  : raw.mobileForIdCard;
+              const defaultCls = DEFAULT_CLASS_TEACHER_MAP[d.id] || '';
+              const hasExplicitFlag = typeof raw.isClassTeacher === 'boolean';
+              const resolvedIsClassTeacher = hasExplicitFlag
+                ? Boolean(raw.isClassTeacher)
+                : Boolean(defaultCls);
+              const resolvedAssignedClass =
+                typeof raw.assignedClass === 'string'
+                  ? raw.assignedClass
+                  : resolvedIsClassTeacher
+                  ? defaultCls
+                  : '';
+              const approved = raw.downloadApproved ?? true;
+              const approvalStatus = resolveApprovalStatus(raw.approvalStatus, approved);
+
               return {
                 ...raw,
                 id: d.id,
-                downloadApproved: raw.downloadApproved ?? true,
+                name: needsPrincipalFix ? DEFAULT_PRINCIPAL_NAME : raw.name,
+                nameHi: needsPrincipalFix ? DEFAULT_PRINCIPAL_NAME_HI : raw.nameHi,
+                dateOfJoining: resolvedDoj,
+                joiningYear: extractYearFromDdMmYyyy(resolvedDoj, raw.joiningYear || '2024'),
+                pranNumber: raw.pranNumber || '',
+                mobileForIdCard: cleanedMobile,
+                alternateMobile: stripRemovedHelpline(raw.alternateMobile),
+                email: raw.email || '',
+                downloadApproved: approvalStatus === 'Approved',
+                approvalStatus,
+                isClassTeacher: resolvedIsClassTeacher,
+                assignedClass: resolvedAssignedClass,
               };
             });
             items.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
@@ -219,7 +487,14 @@ export function useSchoolData() {
             setExamSchedules(
               snap.docs.map((d) => {
                 const raw = d.data() as Omit<ExamSchedule, 'id'>;
-                return { ...raw, id: d.id, downloadApproved: raw.downloadApproved ?? true };
+                const approved = raw.downloadApproved ?? true;
+                const approvalStatus = resolveApprovalStatus(raw.approvalStatus, approved);
+                return {
+                  ...raw,
+                  id: d.id,
+                  downloadApproved: approvalStatus === 'Approved',
+                  approvalStatus,
+                };
               })
             );
           }
@@ -252,9 +527,15 @@ export function useSchoolData() {
           if (!snap.empty) {
             const cloudMap = new Map<string, LeadershipProfile>();
             snap.docs.forEach((d) => {
+              const raw = d.data() as Omit<LeadershipProfile, 'id'>;
+              const isPrincipalLeader =
+                d.id === 'leader-principal' || raw.authorityLevel === 'Principal';
+              const needsPrincipalFix = isPrincipalLeader && raw.name === 'Smt. Sunita Kumari';
               cloudMap.set(d.id, {
-                ...(d.data() as Omit<LeadershipProfile, 'id'>),
+                ...raw,
                 id: d.id,
+                name: needsPrincipalFix ? DEFAULT_PRINCIPAL_NAME : raw.name,
+                nameHi: needsPrincipalFix ? DEFAULT_PRINCIPAL_NAME_HI : raw.nameHi,
               });
             });
             const merged = new Map<string, LeadershipProfile>();
@@ -289,11 +570,26 @@ export function useSchoolData() {
           if (!snap.empty) {
             const cloudItems: AppreciationCertificate[] = snap.docs.map((d) => {
               const raw = d.data() as Omit<AppreciationCertificate, 'id'>;
-              return { ...raw, id: d.id, downloadApproved: raw.downloadApproved ?? true };
+              const needsPrincipalFix =
+                raw.recipientRole === 'Principal' && raw.recipientName === 'Smt. Sunita Kumari';
+              const approved = raw.downloadApproved ?? true;
+              const approvalStatus = resolveApprovalStatus(raw.approvalStatus, approved);
+              return {
+                ...raw,
+                id: d.id,
+                recipientName: needsPrincipalFix ? DEFAULT_PRINCIPAL_NAME : raw.recipientName,
+                recipientNameHi: needsPrincipalFix ? DEFAULT_PRINCIPAL_NAME_HI : raw.recipientNameHi,
+                downloadApproved: approvalStatus === 'Approved',
+                approvalStatus,
+              };
             });
             setCertificates([
               ...cloudItems,
-              ...DEFAULT_CERTIFICATES.map((c) => ({ ...c, downloadApproved: true })),
+              ...DEFAULT_CERTIFICATES.map((c) => ({
+                ...c,
+                downloadApproved: true,
+                approvalStatus: 'Approved' as ApprovalStatus,
+              })),
             ]);
           }
         },
@@ -321,10 +617,13 @@ export function useSchoolData() {
           setMarksheets(
             snap.docs.map((d) => {
               const raw = d.data() as Omit<MarksheetRecord, 'id'>;
+              const approved = raw.downloadApproved ?? raw.isPublished;
+              const approvalStatus = resolveApprovalStatus(raw.approvalStatus, approved);
               return {
                 ...raw,
                 id: d.id,
-                downloadApproved: raw.downloadApproved ?? raw.isPublished,
+                downloadApproved: approvalStatus === 'Approved',
+                approvalStatus,
               };
             })
           );
@@ -345,10 +644,16 @@ export function useSchoolData() {
             setAdmissions(
               snap.docs.map((d) => {
                 const raw = d.data() as Omit<AdmissionRecord, 'id'>;
+                const status = resolveApprovalStatus(
+                  raw.approvalStatus || raw.status,
+                  raw.downloadApproved ?? raw.status === 'Approved'
+                );
                 return {
                   ...raw,
                   id: d.id,
-                  downloadApproved: raw.downloadApproved ?? raw.status === 'Approved',
+                  status,
+                  approvalStatus: status,
+                  downloadApproved: status === 'Approved',
                 };
               })
             );
@@ -383,7 +688,7 @@ export function useSchoolData() {
     };
   }, [authReady, user, hasFirestoreAdmin]);
 
-  // Auth methods
+  // Admin Auth methods
   const loginWithGoogle = useCallback(async () => {
     try {
       await signInWithGoogle();
@@ -420,17 +725,55 @@ export function useSchoolData() {
     setCloudNotice('Signed out from Admin Control.');
   }, [user]);
 
-  // Registered Mobile Verification for Downloads
+  // Staff Login / First-Time Password / Logout
+  const loginStaff = useCallback(
+    async (identifier: string, password: string) => {
+      const res = await loginStaffWithCredentials(identifier, password, staffList);
+      if (res.success && res.staff) {
+        setLoggedInStaffId(res.staff.staffId);
+        const roleLabel =
+          res.staff.isClassTeacher && res.staff.assignedClass
+            ? `Class Teacher (${res.staff.assignedClass})`
+            : 'Registered Staff';
+        setCloudNotice(`Welcome ${res.staff.name} — Signed in as ${roleLabel}.`);
+      }
+      return res;
+    },
+    [staffList]
+  );
+
+  const claimStaffFirstTimePassword = useCallback(
+    async (staffCode: string, mobile: string, password: string) => {
+      const res = await claimStaffPassword(staffCode, mobile, password, staffList);
+      if (res.success && res.staff) {
+        setLoggedInStaffId(res.staff.staffId);
+        setCloudNotice(`Staff portal password activated for ${res.staff.name}.`);
+      }
+      return res;
+    },
+    [staffList]
+  );
+
+  const logoutStaff = useCallback(() => {
+    clearStaffBearerToken();
+    setLoggedInStaffId(null);
+    setCloudNotice('Signed out from Staff Portal.');
+  }, []);
+
+  // Registered Mobile Verification for Downloads (checks primary & optional alternate numbers)
   const verifyMobileForDownload = useCallback(
     async (
       mobileInput: string
-    ): Promise<{ verified: boolean; user?: { fullName: string; mobile: string; role: string }; error?: string }> => {
-      const mobile = normalizeMobileNumber(mobileInput);
+    ): Promise<{
+      verified: boolean;
+      user?: { fullName: string; mobile: string; role: string };
+      error?: string;
+    }> => {
+      const mobile = normalizeMobileDigits(mobileInput) || normalizeMobileNumber(mobileInput);
       if (mobile.length !== 10) {
         return { verified: false, error: 'Please enter a valid 10-digit registered mobile number.' };
       }
 
-      // Check server endpoint when Express auth route is mounted
       try {
         const res = await fetch('/api/download/verify', {
           method: 'POST',
@@ -450,12 +793,15 @@ export function useSchoolData() {
       }
 
       const inRegistry = registeredMobiles.find(
-        (m) => m.isActive && normalizeMobileNumber(m.mobile) === mobile
+        (m) =>
+          m.isActive &&
+          (normalizeMobileDigits(m.mobile) === mobile ||
+            (m.alternateMobile && normalizeMobileDigits(m.alternateMobile) === mobile))
       );
       if (inRegistry) {
         const verifiedObj = {
           fullName: inRegistry.fullName,
-          mobile: inRegistry.mobile,
+          mobile,
           role: inRegistry.role,
         };
         setVerifiedDownloadUser(verifiedObj);
@@ -465,7 +811,8 @@ export function useSchoolData() {
       const inAdmissions = admissions.find(
         (a) =>
           (a.status === 'Approved' || a.downloadApproved) &&
-          normalizeMobileNumber(a.phone) === mobile
+          (normalizeMobileDigits(a.phone) === mobile ||
+            (a.alternatePhone && normalizeMobileDigits(a.alternatePhone) === mobile))
       );
       if (inAdmissions) {
         const verifiedObj = {
@@ -478,7 +825,11 @@ export function useSchoolData() {
       }
 
       const inStaff = staffList.find(
-        (s) => s.isActive && normalizeMobileNumber(s.mobileForIdCard || '') === mobile
+        (s) =>
+          s.isActive &&
+          s.approvalStatus !== 'Rejected' &&
+          (normalizeMobileDigits(s.mobileForIdCard) === mobile ||
+            (s.alternateMobile && normalizeMobileDigits(s.alternateMobile) === mobile))
       );
       if (inStaff) {
         const verifiedObj = {
@@ -508,11 +859,15 @@ export function useSchoolData() {
     async (entry: Omit<RegisteredMobileUser, 'id'> & { id?: string }) => {
       if (!isAdmin) return;
       const cleanMobile = normalizeMobileNumber(entry.mobile);
+      const cleanAlt = entry.alternateMobile ? normalizeMobileNumber(entry.alternateMobile) : '';
+      const cleanEmail = (entry.email || '').trim();
       const id = entry.id || makeId('mob');
       const full: RegisteredMobileUser = {
         ...entry,
         id,
         mobile: cleanMobile,
+        alternateMobile: cleanAlt,
+        email: cleanEmail,
       };
       setRegisteredMobiles((prev) => {
         const exists = prev.some((m) => m.id === id);
@@ -536,6 +891,8 @@ export function useSchoolData() {
           await setDoc(doc(db, 'registered_mobiles', id), {
             fullName: full.fullName.slice(0, 100),
             mobile: cleanMobile.slice(0, 20),
+            alternateMobile: cleanAlt.slice(0, 20),
+            email: cleanEmail.slice(0, 120),
             role: full.role,
             referenceCode: (full.referenceCode || '').slice(0, 40),
             isActive: Boolean(full.isActive),
@@ -576,27 +933,61 @@ export function useSchoolData() {
     [isAdmin, hasFirestoreAdmin]
   );
 
-  // Staff CRUD + Download Approval
+  // Staff CRUD + 3-State Approval + Class Teacher Assignment + Login Password
   const registerStaffMember = useCallback(
-    async (member: Omit<StaffMember, 'id' | 'isActive'>) => {
+    async (member: Omit<StaffMember, 'id' | 'isActive'>, options?: SaveApprovalOptions) => {
       const id = makeId('staff');
+      const cleanDoj = formatAnyDateToDdMmYyyy(member.dateOfJoining, member.joiningYear || '2026');
+      const derivedYear = extractYearFromDdMmYyyy(cleanDoj, member.joiningYear || '2026');
+      const cleanMobile = (member.mobileForIdCard || '').trim();
+      const cleanAlt = (member.alternateMobile || '').trim();
+      const cleanPran = (member.pranNumber || '').trim();
+      const cleanEmail = (member.email || '').trim();
+      const assignedCls = (member.assignedClass || '').trim();
+      const isCt = Boolean(assignedCls);
+
+      const forcePending = Boolean(options?.forcePending);
+      const nextStatus: ApprovalStatus = forcePending
+        ? 'Pending'
+        : isAdmin
+        ? resolveApprovalStatus(member.approvalStatus, member.downloadApproved ?? true)
+        : 'Pending';
+      const approvedBool = nextStatus === 'Approved';
+
       const newMember: StaffMember = {
         ...member,
         id,
-        isActive: true,
-        downloadApproved: isAdmin ? member.downloadApproved ?? true : false,
+        dateOfJoining: cleanDoj,
+        joiningYear: derivedYear,
+        pranNumber: cleanPran,
+        mobileForIdCard: cleanMobile,
+        alternateMobile: cleanAlt,
+        email: cleanEmail,
+        isActive: !forcePending || isAdmin ? true : false,
+        downloadApproved: approvedBool,
+        approvalStatus: nextStatus,
+        isClassTeacher: isCt,
+        assignedClass: assignedCls,
         order: staffList.length + 1,
       };
       setStaffList((prev) => [...prev, newMember]);
 
+      if (isAdmin && !forcePending) {
+        syncStaffRecordToServer(newMember).catch(() => {});
+      }
+
       if (!user || !user.emailVerified) {
         setCloudNotice(
-          isAdmin
-            ? 'Staff member added & approved for Home slide & I-Card.'
-            : 'Staff profile added in preview. Admin approval required before I-Card download.'
+          approvedBool
+            ? 'Staff member added & synced for Staff Portal login.'
+            : 'Staff I-Card request saved. Pending for Admin Approval.'
         );
         return { savedToCloud: false, member: newMember };
       }
+
+      const cloudApproved = hasFirestoreAdmin && !forcePending ? approvedBool : false;
+      const cloudStatus: ApprovalStatus = cloudApproved ? 'Approved' : 'Pending';
+      const cloudIsActive = hasFirestoreAdmin && !forcePending;
 
       try {
         await setDoc(doc(db, 'staff_public', id), {
@@ -607,18 +998,30 @@ export function useSchoolData() {
           subject: member.subject.slice(0, 100),
           qualification: (member.qualification || '').slice(0, 120),
           teacherType: member.teacherType,
-          joiningYear: (member.joiningYear || '2026').slice(0, 20),
+          joiningYear: derivedYear.slice(0, 20),
+          dateOfJoining: cleanDoj.slice(0, 15),
+          pranNumber: cleanPran.slice(0, 30),
           photoDataUrl: (member.photoDataUrl || '').slice(0, 240000),
-          isActive: hasFirestoreAdmin,
-          downloadApproved: hasFirestoreAdmin,
+          isActive: cloudIsActive,
+          downloadApproved: cloudApproved,
+          approvalStatus: cloudStatus,
+          isClassTeacher: isCt,
+          assignedClass: assignedCls.slice(0, 30),
           order: staffList.length + 1,
-          mobileForIdCard: (member.mobileForIdCard || '').slice(0, 30),
+          mobileForIdCard: cleanMobile.slice(0, 30),
+          alternateMobile: cleanAlt.slice(0, 20),
           bloodGroup: (member.bloodGroup || '').slice(0, 10),
+          correspondenceAddress: (member.correspondenceAddress || '').slice(0, 250),
+          email: cleanEmail.slice(0, 120),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
           createdBy: user.uid,
         });
-        setCloudNotice('Staff member saved.');
+        setCloudNotice(
+          cloudApproved
+            ? 'Staff member saved.'
+            : 'Staff I-Card form submitted & saved — Pending for Admin Approval.'
+        );
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, `staff_public/${id}`);
       }
@@ -627,29 +1030,85 @@ export function useSchoolData() {
     [user, isAdmin, hasFirestoreAdmin, staffList.length]
   );
 
+  const submitStaffCardRequest = useCallback(
+    async (card: StaffCardRequestInput) => {
+      const cleanDoj = formatAnyDateToDdMmYyyy(card.dateOfJoining, card.joiningYear || '2026');
+      const derivedYear = extractYearFromDdMmYyyy(cleanDoj, card.joiningYear || '2026');
+      return registerStaffMember(
+        {
+          staffCode: card.staffCode.trim() || `UMVG-STF-${Math.floor(100 + Math.random() * 900)}`,
+          name: card.name.trim(),
+          nameHi: (card.nameHi || '').trim(),
+          designation: card.designation.trim() || 'Assistant Teacher',
+          subject: card.subject.trim() || 'General',
+          teacherType: card.teacherType,
+          dateOfJoining: cleanDoj,
+          joiningYear: derivedYear,
+          pranNumber: card.pranNumber.trim(),
+          mobileForIdCard: card.mobile.trim(),
+          alternateMobile: (card.alternateMobile || '').trim(),
+          bloodGroup: card.bloodGroup || 'O+',
+          correspondenceAddress: (card.correspondenceAddress || '').trim(),
+          email: (card.email || '').trim(),
+          photoDataUrl: card.photoDataUrl || '',
+        },
+        { forcePending: true }
+      );
+    },
+    [registerStaffMember]
+  );
+
   const updateStaffMember = useCallback(
     async (updated: StaffMember) => {
       if (!isAdmin) return;
-      setStaffList((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      const cleanDoj = formatAnyDateToDdMmYyyy(updated.dateOfJoining, updated.joiningYear || '2026');
+      const derivedYear = extractYearFromDdMmYyyy(cleanDoj, updated.joiningYear || '2026');
+      const assignedCls = (updated.assignedClass || '').trim();
+      const isCt = Boolean(assignedCls);
+      const nextStatus = resolveApprovalStatus(updated.approvalStatus, updated.downloadApproved ?? true);
+      const normalizedUpdated: StaffMember = {
+        ...updated,
+        dateOfJoining: cleanDoj,
+        joiningYear: derivedYear,
+        pranNumber: (updated.pranNumber || '').trim(),
+        mobileForIdCard: (updated.mobileForIdCard || '').trim(),
+        alternateMobile: (updated.alternateMobile || '').trim(),
+        email: (updated.email || '').trim(),
+        isClassTeacher: isCt,
+        assignedClass: assignedCls,
+        approvalStatus: nextStatus,
+        downloadApproved: nextStatus === 'Approved',
+      };
+      setStaffList((prev) => prev.map((s) => (s.id === updated.id ? normalizedUpdated : s)));
+      syncStaffRecordToServer(normalizedUpdated).catch(() => {});
+
       if (hasFirestoreAdmin) {
         try {
           const ref = doc(db, 'staff_public', updated.id);
           const snap = await getDoc(ref);
           if (snap.exists()) {
             await updateDoc(ref, {
-              staffCode: updated.staffCode.slice(0, 40),
-              name: updated.name.slice(0, 100),
-              nameHi: (updated.nameHi || '').slice(0, 100),
-              designation: updated.designation.slice(0, 100),
-              subject: updated.subject.slice(0, 100),
-              qualification: (updated.qualification || '').slice(0, 120),
-              teacherType: updated.teacherType,
-              joiningYear: (updated.joiningYear || '2026').slice(0, 20),
-              photoDataUrl: (updated.photoDataUrl || '').slice(0, 240000),
-              isActive: Boolean(updated.isActive),
-              downloadApproved: Boolean(updated.downloadApproved ?? true),
-              mobileForIdCard: (updated.mobileForIdCard || '').slice(0, 30),
-              bloodGroup: (updated.bloodGroup || '').slice(0, 10),
+              staffCode: normalizedUpdated.staffCode.slice(0, 40),
+              name: normalizedUpdated.name.slice(0, 100),
+              nameHi: (normalizedUpdated.nameHi || '').slice(0, 100),
+              designation: normalizedUpdated.designation.slice(0, 100),
+              subject: normalizedUpdated.subject.slice(0, 100),
+              qualification: (normalizedUpdated.qualification || '').slice(0, 120),
+              teacherType: normalizedUpdated.teacherType,
+              joiningYear: derivedYear.slice(0, 20),
+              dateOfJoining: cleanDoj.slice(0, 15),
+              pranNumber: (normalizedUpdated.pranNumber || '').slice(0, 30),
+              photoDataUrl: (normalizedUpdated.photoDataUrl || '').slice(0, 240000),
+              isActive: Boolean(normalizedUpdated.isActive),
+              downloadApproved: nextStatus === 'Approved',
+              approvalStatus: nextStatus,
+              isClassTeacher: isCt,
+              assignedClass: assignedCls.slice(0, 30),
+              mobileForIdCard: (normalizedUpdated.mobileForIdCard || '').slice(0, 30),
+              alternateMobile: (normalizedUpdated.alternateMobile || '').slice(0, 20),
+              bloodGroup: (normalizedUpdated.bloodGroup || '').slice(0, 10),
+              correspondenceAddress: (normalizedUpdated.correspondenceAddress || '').slice(0, 250),
+              email: (normalizedUpdated.email || '').slice(0, 120),
               updatedAt: serverTimestamp(),
             });
           }
@@ -657,16 +1116,85 @@ export function useSchoolData() {
           handleFirestoreError(err, OperationType.UPDATE, `staff_public/${updated.id}`);
         }
       }
-      setCloudNotice(`Updated staff profile: ${updated.name}`);
+      setCloudNotice(`Updated staff profile: ${normalizedUpdated.name}`);
     },
     [isAdmin, hasFirestoreAdmin]
   );
 
-  const toggleStaffDownloadApproval = useCallback(
-    async (id: string, nextApproved: boolean) => {
+  const assignClassTeacher = useCallback(
+    async (staffId: string, assignedClass: string) => {
       if (!isAdmin) return;
+      const cleanCls = assignedClass.trim();
+      const isCt = Boolean(cleanCls);
+      const target = staffList.find((s) => s.id === staffId);
+      if (!target) return;
+
+      const updated: StaffMember = {
+        ...target,
+        isClassTeacher: isCt,
+        assignedClass: cleanCls,
+      };
+      setStaffList((prev) => prev.map((s) => (s.id === staffId ? updated : s)));
+      syncStaffRecordToServer(updated).catch(() => {});
+
+      if (hasFirestoreAdmin) {
+        try {
+          const ref = doc(db, 'staff_public', staffId);
+          const snap = await getDoc(ref);
+          if (snap.exists()) {
+            await updateDoc(ref, {
+              isClassTeacher: isCt,
+              assignedClass: cleanCls.slice(0, 30),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } catch (err) {
+          handleFirestoreError(err, OperationType.UPDATE, `staff_public/${staffId}`);
+        }
+      }
+      setCloudNotice(
+        isCt
+          ? `${target.name} assigned as Class Teacher for ${cleanCls}.`
+          : `Removed Class Teacher assignment from ${target.name}.`
+      );
+    },
+    [isAdmin, hasFirestoreAdmin, staffList]
+  );
+
+  const setStaffLoginPassword = useCallback(
+    async (staffId: string, password: string, reset = false) => {
+      if (!isAdmin) {
+        return { success: false, error: 'Admin permission required.' };
+      }
+      const res = await setStaffPasswordByAdmin(staffId, password, reset);
+      if (res.success) {
+        const target = staffList.find((s) => s.id === staffId);
+        setCloudNotice(
+          reset
+            ? `Login password cleared for ${target?.name || 'staff member'}.`
+            : `Login password updated for ${target?.name || 'staff member'}.`
+        );
+      }
+      return res;
+    },
+    [isAdmin, staffList]
+  );
+
+  const setStaffApprovalStatus = useCallback(
+    async (id: string, nextStatus: ApprovalStatus) => {
+      if (!isAdmin) return;
+      const approved = nextStatus === 'Approved';
       setStaffList((prev) =>
-        prev.map((s) => (s.id === id ? { ...s, downloadApproved: nextApproved } : s))
+        prev.map((s) =>
+          s.id === id
+            ? {
+                ...s,
+                downloadApproved: approved,
+                approvalStatus: nextStatus,
+                isActive: approved ? true : s.isActive,
+              }
+            : s
+        )
       );
       if (hasFirestoreAdmin) {
         try {
@@ -674,7 +1202,9 @@ export function useSchoolData() {
           const snap = await getDoc(ref);
           if (snap.exists()) {
             await updateDoc(ref, {
-              downloadApproved: nextApproved,
+              downloadApproved: approved,
+              approvalStatus: nextStatus,
+              ...(approved ? { isActive: true } : {}),
               updatedAt: serverTimestamp(),
             });
           }
@@ -683,16 +1213,32 @@ export function useSchoolData() {
         }
       }
       setCloudNotice(
-        nextApproved ? 'Staff I-Card download approved.' : 'Staff I-Card download held by Admin.'
+        nextStatus === 'Approved'
+          ? 'Staff I-Card approved for download.'
+          : nextStatus === 'Rejected'
+          ? 'Staff I-Card request rejected by Admin.'
+          : 'Staff I-Card moved to Pending.'
       );
     },
     [isAdmin, hasFirestoreAdmin]
+  );
+
+  const toggleStaffDownloadApproval = useCallback(
+    async (id: string, nextApproved: boolean) => {
+      return setStaffApprovalStatus(id, nextApproved ? 'Approved' : 'Pending');
+    },
+    [setStaffApprovalStatus]
   );
 
   const deleteStaffMember = useCallback(
     async (id: string) => {
       if (!isAdmin) return;
       setStaffList((prev) => prev.filter((s) => s.id !== id));
+      if (loggedInStaffId === id) {
+        clearStaffBearerToken();
+        setLoggedInStaffId(null);
+      }
+      deleteStaffRecordOnServer(id).catch(() => {});
       if (hasFirestoreAdmin) {
         try {
           await deleteDoc(doc(db, 'staff_public', id));
@@ -700,32 +1246,49 @@ export function useSchoolData() {
           // local default
         }
       }
-      setCloudNotice('Staff profile deleted.');
+      setCloudNotice('Staff profile / I-Card deleted.');
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, loggedInStaffId]
   );
 
-  // Student Admission CRUD + Approval
+  // Student Admission & Student I-Card Request CRUD + 3-State Approval
   const submitAdmission = useCallback(
-    async (record: Omit<AdmissionRecord, 'id' | 'status'>) => {
+    async (
+      record: Omit<AdmissionRecord, 'id' | 'status'>,
+      options?: SaveApprovalOptions
+    ) => {
       const id = makeId('adm');
+      const forcePending = Boolean(options?.forcePending);
+      const nextStatus: ApprovalStatus = forcePending
+        ? 'Pending'
+        : isAdmin
+        ? 'Approved'
+        : 'Pending';
+      const approvedBool = nextStatus === 'Approved';
+
       const fullRecord: AdmissionRecord = {
         ...record,
         id,
-        status: isAdmin ? 'Approved' : 'Pending',
-        downloadApproved: isAdmin ? true : false,
+        alternatePhone: (record.alternatePhone || '').trim(),
+        email: (record.email || '').trim(),
+        status: nextStatus,
+        approvalStatus: nextStatus,
+        downloadApproved: approvedBool,
         createdBy: user?.uid,
       };
       setAdmissions((prev) => [fullRecord, ...prev]);
 
       if (!user || !user.emailVerified) {
         setCloudNotice(
-          isAdmin
+          approvedBool
             ? 'Student admission saved & approved.'
-            : 'Admission form submitted! Admin approval is required before ID card / receipt download.'
+            : 'Admission form submitted & saved! Pending for Admin Approval.'
         );
         return { savedToCloud: false, record: fullRecord };
       }
+
+      const cloudApproved = hasFirestoreAdmin && !forcePending;
+      const cloudStatus: ApprovalStatus = cloudApproved ? 'Approved' : 'Pending';
 
       try {
         await setDoc(doc(db, 'admissions', id), {
@@ -742,18 +1305,25 @@ export function useSchoolData() {
           aadharLast4: (record.aadharLast4 || '').slice(0, 16),
           apaarId: (record.apaarId || '').slice(0, 30),
           phone: record.phone.slice(0, 20),
+          alternatePhone: (record.alternatePhone || '').slice(0, 20),
+          email: (record.email || '').slice(0, 120),
           address: record.address.slice(0, 250),
           bloodGroup: (record.bloodGroup || '').slice(0, 10),
           previousSchool: (record.previousSchool || '').slice(0, 150),
           academicYear: record.academicYear.slice(0, 20),
           photoDataUrl: (record.photoDataUrl || '').slice(0, 240000),
-          status: hasFirestoreAdmin ? 'Approved' : 'Pending',
-          downloadApproved: hasFirestoreAdmin,
+          status: cloudStatus,
+          approvalStatus: cloudStatus,
+          downloadApproved: cloudApproved,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
           createdBy: user.uid,
         });
-        setCloudNotice('Admission record saved.');
+        setCloudNotice(
+          cloudApproved
+            ? 'Admission record saved.'
+            : 'Admission form submitted & saved — Pending for Admin Approval.'
+        );
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, `admissions/${id}`);
       }
@@ -762,10 +1332,51 @@ export function useSchoolData() {
     [user, isAdmin, hasFirestoreAdmin]
   );
 
+  const submitStudentCardRequest = useCallback(
+    async (card: StudentCardRequestInput) => {
+      return submitAdmission(
+        {
+          admissionNo:
+            card.admissionNo.trim() || `UMVG-ID-${Math.floor(1000 + Math.random() * 9000)}`,
+          studentName: card.studentName.trim(),
+          fatherName: card.fatherName.trim(),
+          motherName: (card.motherName || 'Parent / Guardian').trim(),
+          dob: card.dob?.trim() || '2010-01-01',
+          gender: card.gender || 'Male',
+          className: card.className,
+          stream: card.stream || 'General',
+          rollNo: (card.rollNo || '').trim(),
+          category: 'General',
+          phone: card.phone.trim(),
+          alternatePhone: (card.alternatePhone || '').trim(),
+          email: (card.email || '').trim(),
+          address: card.address.trim() || 'Village Gangauli, Block Simri, District Buxar, Bihar',
+          bloodGroup: card.bloodGroup || 'O+',
+          academicYear: card.academicYear || '2026-27',
+          photoDataUrl: card.photoDataUrl || SCHOOL_IMAGES.classroom,
+        },
+        { forcePending: true }
+      );
+    },
+    [submitAdmission]
+  );
+
   const updateAdmission = useCallback(
     async (updated: AdmissionRecord) => {
       if (!isAdmin) return;
-      setAdmissions((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+      const nextStatus = resolveApprovalStatus(
+        updated.approvalStatus || updated.status,
+        updated.downloadApproved ?? updated.status === 'Approved'
+      );
+      const normalizedUpdated: AdmissionRecord = {
+        ...updated,
+        status: nextStatus,
+        approvalStatus: nextStatus,
+        downloadApproved: nextStatus === 'Approved',
+      };
+      setAdmissions((prev) =>
+        prev.map((a) => (a.id === updated.id ? normalizedUpdated : a))
+      );
       if (hasFirestoreAdmin) {
         try {
           const ref = doc(db, 'admissions', updated.id);
@@ -785,13 +1396,16 @@ export function useSchoolData() {
               aadharLast4: (updated.aadharLast4 || '').slice(0, 16),
               apaarId: (updated.apaarId || '').slice(0, 30),
               phone: updated.phone.slice(0, 20),
+              alternatePhone: (updated.alternatePhone || '').slice(0, 20),
+              email: (updated.email || '').slice(0, 120),
               address: updated.address.slice(0, 250),
               bloodGroup: (updated.bloodGroup || '').slice(0, 10),
               previousSchool: (updated.previousSchool || '').slice(0, 150),
               academicYear: updated.academicYear.slice(0, 20),
               photoDataUrl: (updated.photoDataUrl || '').slice(0, 240000),
-              status: updated.status,
-              downloadApproved: Boolean(updated.downloadApproved ?? updated.status === 'Approved'),
+              status: nextStatus,
+              approvalStatus: nextStatus,
+              downloadApproved: nextStatus === 'Approved',
               updatedAt: serverTimestamp(),
             });
           }
@@ -809,7 +1423,15 @@ export function useSchoolData() {
       if (!isAdmin) return;
       setAdmissions((prev) =>
         prev.map((a) =>
-          a.id === id ? { ...a, status: 'Approved', downloadApproved: true, rollNo } : a
+          a.id === id
+            ? {
+                ...a,
+                status: 'Approved',
+                approvalStatus: 'Approved',
+                downloadApproved: true,
+                rollNo,
+              }
+            : a
         )
       );
       if (hasFirestoreAdmin) {
@@ -819,6 +1441,7 @@ export function useSchoolData() {
           if (snap.exists()) {
             await updateDoc(ref, {
               status: 'Approved',
+              approvalStatus: 'Approved',
               downloadApproved: true,
               rollNo: rollNo.slice(0, 20),
               updatedAt: serverTimestamp(),
@@ -833,16 +1456,18 @@ export function useSchoolData() {
     [isAdmin, hasFirestoreAdmin]
   );
 
-  const toggleAdmissionDownloadApproval = useCallback(
-    async (id: string, nextApproved: boolean) => {
+  const setAdmissionApprovalStatus = useCallback(
+    async (id: string, nextStatus: ApprovalStatus) => {
       if (!isAdmin) return;
+      const approved = nextStatus === 'Approved';
       setAdmissions((prev) =>
         prev.map((a) =>
           a.id === id
             ? {
                 ...a,
-                downloadApproved: nextApproved,
-                status: nextApproved ? 'Approved' : a.status,
+                status: nextStatus,
+                approvalStatus: nextStatus,
+                downloadApproved: approved,
               }
             : a
         )
@@ -853,7 +1478,9 @@ export function useSchoolData() {
           const snap = await getDoc(ref);
           if (snap.exists()) {
             await updateDoc(ref, {
-              downloadApproved: nextApproved,
+              status: nextStatus,
+              approvalStatus: nextStatus,
+              downloadApproved: approved,
               updatedAt: serverTimestamp(),
             });
           }
@@ -862,12 +1489,21 @@ export function useSchoolData() {
         }
       }
       setCloudNotice(
-        nextApproved
-          ? 'Student Receipt & I-Card download approved.'
-          : 'Student download held by Admin.'
+        nextStatus === 'Approved'
+          ? 'Student Admission & I-Card approved for download.'
+          : nextStatus === 'Rejected'
+          ? 'Student Admission / I-Card rejected by Admin.'
+          : 'Student Admission / I-Card set to Pending.'
       );
     },
     [isAdmin, hasFirestoreAdmin]
+  );
+
+  const toggleAdmissionDownloadApproval = useCallback(
+    async (id: string, nextApproved: boolean) => {
+      return setAdmissionApprovalStatus(id, nextApproved ? 'Approved' : 'Pending');
+    },
+    [setAdmissionApprovalStatus]
   );
 
   const deleteAdmission = useCallback(
@@ -881,7 +1517,7 @@ export function useSchoolData() {
           // local default
         }
       }
-      setCloudNotice('Student admission record deleted.');
+      setCloudNotice('Student admission / I-Card record deleted.');
     },
     [isAdmin, hasFirestoreAdmin]
   );
@@ -1119,22 +1755,36 @@ export function useSchoolData() {
 
   const updateSchoolTimings = useCallback(
     async (nextSettings: SchoolSettings) => {
-      setSettings(nextSettings);
+      const normalized: SchoolSettings = {
+        ...nextSettings,
+        schoolNameEn: normalizeSchoolNameEn(nextSettings.schoolNameEn),
+        udiseCode: normalizeUdiseCode(nextSettings.udiseCode),
+        bsebCode: normalizeBsebCode(nextSettings.bsebCode),
+        principalName: normalizePrincipalNameValue(nextSettings.principalName),
+        phone: stripRemovedHelpline(nextSettings.phone) || DEFAULT_SCHOOL_SETTINGS.phone,
+        alternatePhone: stripRemovedHelpline(nextSettings.alternatePhone),
+      };
+      setSettings(normalized);
       if (hasFirestoreAdmin && user) {
         try {
           await setDoc(doc(db, 'school_settings', 'main'), {
-            schoolNameEn: nextSettings.schoolNameEn.slice(0, 150),
-            schoolNameHi: nextSettings.schoolNameHi.slice(0, 150),
-            udiseCode: nextSettings.udiseCode.slice(0, 30),
-            bsebCode: nextSettings.bsebCode.slice(0, 30),
-            email: nextSettings.email.slice(0, 120),
-            phone: nextSettings.phone.slice(0, 40),
-            address: nextSettings.address.slice(0, 250),
-            principalName: nextSettings.principalName.slice(0, 100),
-            currentShift: nextSettings.currentShift,
-            effectiveDate: nextSettings.effectiveDate.slice(0, 40),
-            timingsNote: nextSettings.timingsNote.slice(0, 300),
-            periods: nextSettings.periods.slice(0, 15),
+            schoolNameEn: normalized.schoolNameEn.slice(0, 150),
+            schoolNameHi: normalized.schoolNameHi.slice(0, 150),
+            udiseCode: normalized.udiseCode.slice(0, 30),
+            bsebCode: normalized.bsebCode.slice(0, 80),
+            email: (normalized.email || '').slice(0, 120),
+            phone: normalized.phone.slice(0, 40),
+            alternatePhone: (normalized.alternatePhone || '').slice(0, 40),
+            address: normalized.address.slice(0, 250),
+            principalName: normalized.principalName.slice(0, 100),
+            classTeacherName: (normalized.classTeacherName || '').slice(0, 100),
+            principalSignatureUrl: (normalized.principalSignatureUrl || '').slice(0, 195000),
+            principalStampUrl: (normalized.principalStampUrl || '').slice(0, 195000),
+            classTeacherSignatureUrl: (normalized.classTeacherSignatureUrl || '').slice(0, 195000),
+            currentShift: normalized.currentShift,
+            effectiveDate: normalized.effectiveDate.slice(0, 40),
+            timingsNote: normalized.timingsNote.slice(0, 300),
+            periods: normalized.periods.slice(0, 15),
             updatedAt: serverTimestamp(),
             updatedBy: user.uid,
           });
@@ -1142,7 +1792,7 @@ export function useSchoolData() {
           handleFirestoreError(err, OperationType.WRITE, 'school_settings/main');
         }
       }
-      setCloudNotice('School profile & timings updated.');
+      setCloudNotice('School profile, contact details, signatures & timings updated.');
       return { savedToCloud: hasFirestoreAdmin };
     },
     [hasFirestoreAdmin, user]
@@ -1195,17 +1845,27 @@ export function useSchoolData() {
     [isAdmin, hasFirestoreAdmin]
   );
 
-  // Exam Schedules CRUD + Download Approval
+  // Exam Schedules CRUD + 3-State Approval
   const addExamSchedule = useCallback(
-    async (schedule: Omit<ExamSchedule, 'id'>) => {
+    async (schedule: Omit<ExamSchedule, 'id'>, options?: SaveApprovalOptions) => {
       const id = makeId('exam');
+      const forcePending = Boolean(options?.forcePending);
+      const nextStatus: ApprovalStatus = forcePending
+        ? 'Pending'
+        : isAdmin
+        ? resolveApprovalStatus(schedule.approvalStatus, schedule.downloadApproved ?? true)
+        : 'Pending';
+      const approvedBool = nextStatus === 'Approved';
+
       const full: ExamSchedule = {
         ...schedule,
         id,
-        downloadApproved: isAdmin ? schedule.downloadApproved ?? true : false,
+        downloadApproved: approvedBool,
+        approvalStatus: nextStatus,
       };
       setExamSchedules((prev) => [full, ...prev]);
-      if (hasFirestoreAdmin && user) {
+
+      if (user && user.emailVerified && (hasFirestoreAdmin || nextStatus === 'Pending')) {
         try {
           await setDoc(doc(db, 'exam_schedules', id), {
             title: schedule.title.slice(0, 150),
@@ -1217,7 +1877,8 @@ export function useSchoolData() {
             attachmentName: (schedule.attachmentName || '').slice(0, 150),
             attachmentDataUrl: (schedule.attachmentDataUrl || '').slice(0, 340000),
             entries: schedule.entries.slice(0, 20),
-            downloadApproved: true,
+            downloadApproved: hasFirestoreAdmin && !forcePending ? approvedBool : false,
+            approvalStatus: hasFirestoreAdmin && !forcePending ? nextStatus : 'Pending',
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
             createdBy: user.uid,
@@ -1226,17 +1887,24 @@ export function useSchoolData() {
           handleFirestoreError(err, OperationType.CREATE, `exam_schedules/${id}`);
         }
       }
-      setCloudNotice('Exam schedule saved.');
+      setCloudNotice(
+        approvedBool
+          ? 'Exam schedule saved.'
+          : 'Exam schedule submitted & saved — Pending for Admin Approval.'
+      );
       return { savedToCloud: hasFirestoreAdmin, schedule: full };
     },
     [isAdmin, hasFirestoreAdmin, user]
   );
 
-  const toggleExamDownloadApproval = useCallback(
-    async (id: string, nextApproved: boolean) => {
+  const setExamApprovalStatus = useCallback(
+    async (id: string, nextStatus: ApprovalStatus) => {
       if (!isAdmin) return;
+      const approved = nextStatus === 'Approved';
       setExamSchedules((prev) =>
-        prev.map((e) => (e.id === id ? { ...e, downloadApproved: nextApproved } : e))
+        prev.map((e) =>
+          e.id === id ? { ...e, downloadApproved: approved, approvalStatus: nextStatus } : e
+        )
       );
       if (hasFirestoreAdmin) {
         try {
@@ -1244,7 +1912,8 @@ export function useSchoolData() {
           const snap = await getDoc(ref);
           if (snap.exists()) {
             await updateDoc(ref, {
-              downloadApproved: nextApproved,
+              downloadApproved: approved,
+              approvalStatus: nextStatus,
               updatedAt: serverTimestamp(),
             });
           }
@@ -1253,10 +1922,21 @@ export function useSchoolData() {
         }
       }
       setCloudNotice(
-        nextApproved ? 'Exam schedule download approved.' : 'Exam schedule download held.'
+        nextStatus === 'Approved'
+          ? 'Exam schedule download approved.'
+          : nextStatus === 'Rejected'
+          ? 'Exam schedule rejected by Admin.'
+          : 'Exam schedule moved to Pending.'
       );
     },
     [isAdmin, hasFirestoreAdmin]
+  );
+
+  const toggleExamDownloadApproval = useCallback(
+    async (id: string, nextApproved: boolean) => {
+      return setExamApprovalStatus(id, nextApproved ? 'Approved' : 'Pending');
+    },
+    [setExamApprovalStatus]
   );
 
   const deleteExamSchedule = useCallback(
@@ -1275,20 +1955,52 @@ export function useSchoolData() {
     [isAdmin, hasFirestoreAdmin]
   );
 
-  // Marksheets CRUD + Download Approval
+  // Marksheets CRUD + Class Teacher Scoped Publishing & Entry + 3-State Approval
   const saveMarksheet = useCallback(
-    async (record: Omit<MarksheetRecord, 'id'> & { id?: string }) => {
+    async (
+      record: Omit<MarksheetRecord, 'id'> & { id?: string },
+      options?: SaveApprovalOptions
+    ) => {
+      const forcePending = Boolean(options?.forcePending);
+      const isAssignedTeacherForClass = Boolean(
+        loggedInStaff?.isClassTeacher &&
+          loggedInStaff.assignedClass &&
+          loggedInStaff.assignedClass === record.className
+      );
+      if (!forcePending && !isAdmin && loggedInStaff && !isAssignedTeacherForClass) {
+        setCloudNotice(
+          `Class Teacher permission restricted to ${loggedInStaff.assignedClass || 'assigned class'}.`
+        );
+        return undefined;
+      }
+
+      const canPublish = !forcePending && (isAdmin || isAssignedTeacherForClass);
+      const effectivePublished = canPublish ? Boolean(record.isPublished) : false;
+      const effectiveApproved = forcePending
+        ? false
+        : canPublish
+        ? record.downloadApproved ?? effectivePublished
+        : false;
+      const nextStatus: ApprovalStatus = forcePending
+        ? 'Pending'
+        : resolveApprovalStatus(record.approvalStatus, effectiveApproved);
+
       const id = record.id || makeId('ms');
       const full: MarksheetRecord = {
         ...record,
         id,
-        downloadApproved: isAdmin ? record.downloadApproved ?? record.isPublished : false,
+        mobile: (record.mobile || '').trim(),
+        alternateMobile: (record.alternateMobile || '').trim(),
+        email: (record.email || '').trim(),
+        isPublished: effectivePublished,
+        downloadApproved: effectiveApproved,
+        approvalStatus: nextStatus,
       };
       setMarksheets((prev) => {
         const exists = prev.some((m) => m.id === id);
         return exists ? prev.map((m) => (m.id === id ? full : m)) : [full, ...prev];
       });
-      if (hasFirestoreAdmin && user) {
+      if (user && user.emailVerified && (hasFirestoreAdmin || (forcePending && !record.id))) {
         try {
           await setDoc(doc(db, 'marksheets', id), {
             rollCode: record.rollCode.slice(0, 20),
@@ -1308,8 +2020,12 @@ export function useSchoolData() {
             percentage: Number(record.percentage),
             division: record.division.slice(0, 30),
             resultStatus: record.resultStatus,
-            isPublished: Boolean(record.isPublished),
-            downloadApproved: Boolean(full.downloadApproved),
+            isPublished: hasFirestoreAdmin && !forcePending ? effectivePublished : false,
+            downloadApproved: hasFirestoreAdmin && !forcePending ? Boolean(effectiveApproved) : false,
+            approvalStatus: hasFirestoreAdmin && !forcePending ? nextStatus : 'Pending',
+            mobile: (record.mobile || '').slice(0, 20),
+            alternateMobile: (record.alternateMobile || '').slice(0, 20),
+            email: (record.email || '').slice(0, 120),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
             createdBy: user.uid,
@@ -1318,18 +2034,40 @@ export function useSchoolData() {
           handleFirestoreError(err, OperationType.WRITE, `marksheets/${id}`);
         }
       }
-      setCloudNotice(record.isPublished ? 'Marksheet published.' : 'Marksheet draft saved.');
+      setCloudNotice(
+        forcePending
+          ? `Marksheet for ${full.studentName} submitted & saved — Pending for Admin Approval.`
+          : effectivePublished
+          ? `Marksheet published for ${full.studentName} (${full.className}).`
+          : 'Marksheet draft saved.'
+      );
       return { savedToCloud: hasFirestoreAdmin, marksheet: full };
     },
-    [isAdmin, hasFirestoreAdmin, user]
+    [isAdmin, loggedInStaff, hasFirestoreAdmin, user]
   );
 
   const togglePublishMarksheet = useCallback(
     async (id: string, nextPublished: boolean) => {
-      if (!isAdmin) return;
+      const target = marksheets.find((m) => m.id === id);
+      const isAssignedTeacherForClass = Boolean(
+        target &&
+          loggedInStaff?.isClassTeacher &&
+          loggedInStaff.assignedClass &&
+          loggedInStaff.assignedClass === target.className
+      );
+      if (!isAdmin && !isAssignedTeacherForClass) return;
+
+      const nextStatus: ApprovalStatus = nextPublished ? 'Approved' : 'Pending';
       setMarksheets((prev) =>
         prev.map((m) =>
-          m.id === id ? { ...m, isPublished: nextPublished, downloadApproved: nextPublished } : m
+          m.id === id
+            ? {
+                ...m,
+                isPublished: nextPublished,
+                downloadApproved: nextPublished,
+                approvalStatus: nextStatus,
+              }
+            : m
         )
       );
       if (hasFirestoreAdmin) {
@@ -1340,30 +2078,7 @@ export function useSchoolData() {
             await updateDoc(ref, {
               isPublished: nextPublished,
               downloadApproved: nextPublished,
-              updatedAt: serverTimestamp(),
-            });
-          }
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, `marksheets/${id}`);
-        }
-      }
-    },
-    [isAdmin, hasFirestoreAdmin]
-  );
-
-  const toggleMarksheetDownloadApproval = useCallback(
-    async (id: string, nextApproved: boolean) => {
-      if (!isAdmin) return;
-      setMarksheets((prev) =>
-        prev.map((m) => (m.id === id ? { ...m, downloadApproved: nextApproved } : m))
-      );
-      if (hasFirestoreAdmin) {
-        try {
-          const ref = doc(db, 'marksheets', id);
-          const snap = await getDoc(ref);
-          if (snap.exists()) {
-            await updateDoc(ref, {
-              downloadApproved: nextApproved,
+              approvalStatus: nextStatus,
               updatedAt: serverTimestamp(),
             });
           }
@@ -1372,10 +2087,63 @@ export function useSchoolData() {
         }
       }
       setCloudNotice(
-        nextApproved ? 'Marksheet download approved.' : 'Marksheet download held by Admin.'
+        nextPublished
+          ? `Marksheet published for ${target?.studentName || 'student'}.`
+          : `Marksheet unpublished for ${target?.studentName || 'student'}.`
+      );
+    },
+    [isAdmin, loggedInStaff, marksheets, hasFirestoreAdmin]
+  );
+
+  const setMarksheetApprovalStatus = useCallback(
+    async (id: string, nextStatus: ApprovalStatus) => {
+      if (!isAdmin) return;
+      const approved = nextStatus === 'Approved';
+      setMarksheets((prev) =>
+        prev.map((m) =>
+          m.id === id
+            ? {
+                ...m,
+                downloadApproved: approved,
+                approvalStatus: nextStatus,
+                isPublished: approved ? true : nextStatus === 'Rejected' ? false : m.isPublished,
+              }
+            : m
+        )
+      );
+      if (hasFirestoreAdmin) {
+        try {
+          const ref = doc(db, 'marksheets', id);
+          const snap = await getDoc(ref);
+          if (snap.exists()) {
+            await updateDoc(ref, {
+              downloadApproved: approved,
+              approvalStatus: nextStatus,
+              ...(approved ? { isPublished: true } : {}),
+              ...(nextStatus === 'Rejected' ? { isPublished: false } : {}),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } catch (err) {
+          handleFirestoreError(err, OperationType.UPDATE, `marksheets/${id}`);
+        }
+      }
+      setCloudNotice(
+        nextStatus === 'Approved'
+          ? 'Marksheet approved & unlocked for download.'
+          : nextStatus === 'Rejected'
+          ? 'Marksheet rejected by Admin.'
+          : 'Marksheet moved to Pending.'
       );
     },
     [isAdmin, hasFirestoreAdmin]
+  );
+
+  const toggleMarksheetDownloadApproval = useCallback(
+    async (id: string, nextApproved: boolean) => {
+      return setMarksheetApprovalStatus(id, nextApproved ? 'Approved' : 'Pending');
+    },
+    [setMarksheetApprovalStatus]
   );
 
   const deleteMarksheet = useCallback(
@@ -1394,15 +2162,30 @@ export function useSchoolData() {
     [isAdmin, hasFirestoreAdmin]
   );
 
-  // Certificates CRUD + Download Approval
+  // Certificates CRUD + 3-State Approval
   const saveCertificate = useCallback(
-    async (cert: Omit<AppreciationCertificate, 'id'> & { id?: string }) => {
+    async (
+      cert: Omit<AppreciationCertificate, 'id'> & { id?: string },
+      options?: SaveApprovalOptions
+    ) => {
+      const forcePending = Boolean(options?.forcePending);
       const isSample = cert.id?.startsWith('cert-');
-      const id = cert.id && !isSample ? cert.id : makeId('cawd');
+      const id = cert.id && !isSample && !forcePending ? cert.id : makeId('cawd');
+      const nextStatus: ApprovalStatus = forcePending
+        ? 'Pending'
+        : isAdmin
+        ? resolveApprovalStatus(cert.approvalStatus, cert.downloadApproved ?? true)
+        : 'Pending';
+      const approvedBool = nextStatus === 'Approved';
+
       const full: AppreciationCertificate = {
         ...cert,
         id,
-        downloadApproved: isAdmin ? cert.downloadApproved ?? true : false,
+        mobile: (cert.mobile || '').trim(),
+        alternateMobile: (cert.alternateMobile || '').trim(),
+        email: (cert.email || '').trim(),
+        downloadApproved: approvedBool,
+        approvalStatus: nextStatus,
       };
 
       setCertificates((prev) => {
@@ -1410,10 +2193,12 @@ export function useSchoolData() {
         return exists ? prev.map((c) => (c.id === id ? full : c)) : [full, ...prev];
       });
 
-      if (hasFirestoreAdmin && user) {
+      if (user && user.emailVerified && (hasFirestoreAdmin || forcePending)) {
         try {
           const ref = doc(db, 'certificates', id);
           const snap = await getDoc(ref);
+          const cloudApproved = hasFirestoreAdmin && !forcePending ? approvedBool : false;
+          const cloudStatus: ApprovalStatus = hasFirestoreAdmin && !forcePending ? nextStatus : 'Pending';
           const payload = {
             certificateNo: cert.certificateNo.slice(0, 50),
             recipientRole: cert.recipientRole,
@@ -1430,12 +2215,16 @@ export function useSchoolData() {
             photoDataUrl: (cert.photoDataUrl || '').slice(0, 240000),
             signatoryLeftLabel: (cert.signatoryLeftLabel || '').slice(0, 100),
             signatoryRightLabel: (cert.signatoryRightLabel || '').slice(0, 100),
-            downloadApproved: Boolean(full.downloadApproved),
+            downloadApproved: Boolean(cloudApproved),
+            approvalStatus: cloudStatus,
+            mobile: (cert.mobile || '').slice(0, 20),
+            alternateMobile: (cert.alternateMobile || '').slice(0, 20),
+            email: (cert.email || '').slice(0, 120),
             updatedAt: serverTimestamp(),
           };
-          if (snap.exists()) {
+          if (snap.exists() && hasFirestoreAdmin) {
             await updateDoc(ref, payload);
-          } else {
+          } else if (!snap.exists()) {
             await setDoc(ref, {
               ...payload,
               createdAt: serverTimestamp(),
@@ -1447,20 +2236,23 @@ export function useSchoolData() {
         }
       }
       setCloudNotice(
-        isAdmin
+        approvedBool
           ? 'Appreciation Certificate saved & approved for download.'
-          : 'Certificate saved as draft. Admin approval required before download.'
+          : 'Certificate submitted & saved — Pending for Admin Approval.'
       );
       return { savedToCloud: hasFirestoreAdmin, certificate: full };
     },
     [isAdmin, hasFirestoreAdmin, user]
   );
 
-  const toggleCertificateDownloadApproval = useCallback(
-    async (id: string, nextApproved: boolean) => {
+  const setCertificateApprovalStatus = useCallback(
+    async (id: string, nextStatus: ApprovalStatus) => {
       if (!isAdmin) return;
+      const approved = nextStatus === 'Approved';
       setCertificates((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, downloadApproved: nextApproved } : c))
+        prev.map((c) =>
+          c.id === id ? { ...c, downloadApproved: approved, approvalStatus: nextStatus } : c
+        )
       );
       if (hasFirestoreAdmin && !id.startsWith('cert-')) {
         try {
@@ -1468,7 +2260,8 @@ export function useSchoolData() {
           const snap = await getDoc(ref);
           if (snap.exists()) {
             await updateDoc(ref, {
-              downloadApproved: nextApproved,
+              downloadApproved: approved,
+              approvalStatus: nextStatus,
               updatedAt: serverTimestamp(),
             });
           }
@@ -1477,12 +2270,21 @@ export function useSchoolData() {
         }
       }
       setCloudNotice(
-        nextApproved
+        nextStatus === 'Approved'
           ? 'Appreciation Certificate approved for download.'
-          : 'Certificate download held by Admin.'
+          : nextStatus === 'Rejected'
+          ? 'Appreciation Certificate rejected by Admin.'
+          : 'Appreciation Certificate moved to Pending.'
       );
     },
     [isAdmin, hasFirestoreAdmin]
+  );
+
+  const toggleCertificateDownloadApproval = useCallback(
+    async (id: string, nextApproved: boolean) => {
+      return setCertificateApprovalStatus(id, nextApproved ? 'Approved' : 'Pending');
+    },
+    [setCertificateApprovalStatus]
   );
 
   const deleteCertificate = useCallback(
@@ -1508,6 +2310,9 @@ export function useSchoolData() {
       const full: LeadershipProfile = {
         ...leader,
         id,
+        mobile: (leader.mobile || '').trim(),
+        alternateMobile: (leader.alternateMobile || '').trim(),
+        email: (leader.email || '').trim(),
         seniorityRank: Math.max(1, Math.min(20, Number(leader.seniorityRank) || 1)),
       };
 
@@ -1529,6 +2334,9 @@ export function useSchoolData() {
             designation: full.designation.slice(0, 140),
             designationHi: (full.designationHi || '').slice(0, 140),
             photoDataUrl: (full.photoDataUrl || '').slice(0, 240000),
+            mobile: (full.mobile || '').slice(0, 20),
+            alternateMobile: (full.alternateMobile || '').slice(0, 20),
+            email: (full.email || '').slice(0, 120),
             updatedAt: serverTimestamp(),
           };
           if (snap.exists()) {
@@ -1664,6 +2472,10 @@ export function useSchoolData() {
     claimAdminCredentials,
     loginWithAdminCredentials,
     logout,
+    loggedInStaff,
+    loginStaff,
+    claimStaffFirstTimePassword,
+    logoutStaff,
     cloudNotice,
     setCloudNotice,
     settings,
@@ -1686,12 +2498,18 @@ export function useSchoolData() {
     saveRegisteredMobile,
     deleteRegisteredMobile,
     registerStaffMember,
+    submitStaffCardRequest,
     updateStaffMember,
+    assignClassTeacher,
+    setStaffLoginPassword,
+    setStaffApprovalStatus,
     toggleStaffDownloadApproval,
     deleteStaffMember,
     submitAdmission,
+    submitStudentCardRequest,
     updateAdmission,
     approveAdmission,
+    setAdmissionApprovalStatus,
     toggleAdmissionDownloadApproval,
     deleteAdmission,
     addOccasionPhoto,
@@ -1707,13 +2525,16 @@ export function useSchoolData() {
     addSyllabus,
     deleteSyllabus,
     addExamSchedule,
+    setExamApprovalStatus,
     toggleExamDownloadApproval,
     deleteExamSchedule,
     saveMarksheet,
     togglePublishMarksheet,
+    setMarksheetApprovalStatus,
     toggleMarksheetDownloadApproval,
     deleteMarksheet,
     saveCertificate,
+    setCertificateApprovalStatus,
     toggleCertificateDownloadApproval,
     deleteCertificate,
     saveLeadershipProfile,

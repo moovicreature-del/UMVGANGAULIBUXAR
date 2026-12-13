@@ -99,6 +99,171 @@ function normalizeMobile(raw: string): string {
   return digits.length > 10 ? digits.slice(-10) : digits;
 }
 
+interface ServerStaffRecord {
+  id: string;
+  staffCode: string;
+  name: string;
+  mobile: string;
+  alternateMobile?: string;
+  isActive: boolean;
+  isClassTeacher: boolean;
+  assignedClass: string;
+}
+
+interface StaffCredentialHash {
+  salt: string;
+  passwordHash: string;
+}
+
+const serverStaffDirectory = new Map<string, ServerStaffRecord>([
+  [
+    "staff-1",
+    {
+      id: "staff-1",
+      staffCode: "UMVG-STF-01",
+      name: "Anil Kumar Pandey",
+      mobile: "7979826534",
+      alternateMobile: "9431088211",
+      isActive: true,
+      isClassTeacher: false,
+      assignedClass: "",
+    },
+  ],
+  [
+    "staff-2",
+    {
+      id: "staff-2",
+      staffCode: "UMVG-STF-02",
+      name: "Sri Rajeshwar Prasad Verma",
+      mobile: "9431852104",
+      alternateMobile: "9931244019",
+      isActive: true,
+      isClassTeacher: true,
+      assignedClass: "Class 10",
+    },
+  ],
+  [
+    "staff-3",
+    {
+      id: "staff-3",
+      staffCode: "UMVG-STF-03",
+      name: "Smt. Anjali Tiwari",
+      mobile: "9431265890",
+      alternateMobile: "",
+      isActive: true,
+      isClassTeacher: true,
+      assignedClass: "Class 9",
+    },
+  ],
+  [
+    "staff-4",
+    {
+      id: "staff-4",
+      staffCode: "UMVG-STF-04",
+      name: "Sri Arvind Kumar Choubey",
+      mobile: "9122044819",
+      alternateMobile: "",
+      isActive: true,
+      isClassTeacher: false,
+      assignedClass: "",
+    },
+  ],
+  [
+    "staff-5",
+    {
+      id: "staff-5",
+      staffCode: "UMVG-STF-05",
+      name: "Smt. Pooja Kumari Pandey",
+      mobile: "9934172056",
+      alternateMobile: "",
+      isActive: true,
+      isClassTeacher: false,
+      assignedClass: "",
+    },
+  ],
+]);
+
+const staffCredentials = new Map<string, StaffCredentialHash>();
+
+function findActiveStaffByIdentifier(identifierRaw: string): ServerStaffRecord | undefined {
+  const clean = String(identifierRaw || "").trim();
+  if (!clean) return undefined;
+  const digits = normalizeMobile(clean);
+  for (const st of serverStaffDirectory.values()) {
+    if (!st.isActive) continue;
+    if (st.staffCode.trim().toLowerCase() === clean.toLowerCase()) return st;
+    if (
+      digits.length === 10 &&
+      (normalizeMobile(st.mobile) === digits ||
+        (st.alternateMobile && normalizeMobile(st.alternateMobile) === digits))
+    ) {
+      return st;
+    }
+  }
+  return undefined;
+}
+
+function issueStaffBearerToken(staff: ServerStaffRecord): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      sub: staff.id,
+      staffCode: staff.staffCode,
+      role: "staff",
+      isClassTeacher: staff.isClassTeacher,
+      assignedClass: staff.assignedClass,
+      exp: Date.now() + 12 * 60 * 60 * 1000,
+    })
+  ).toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", SESSION_SECRET)
+    .update(payload)
+    .digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+function verifyStaffBearerToken(token: string): { sub: string; staffCode: string; role: string } | null {
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  const expectedSig = crypto
+    .createHmac("sha256", SESSION_SECRET)
+    .update(payload)
+    .digest("base64url");
+  if (!safeEqual(sig, expectedSig)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!parsed || parsed.role !== "staff" || typeof parsed.exp !== "number") {
+      return null;
+    }
+    if (Date.now() > parsed.exp) return null;
+    return {
+      sub: String(parsed.sub),
+      staffCode: String(parsed.staffCode || ""),
+      role: "staff",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function requireStaffAuth(req: Request, res: Response, next: NextFunction) {
+  const header = req.headers.authorization || "";
+  if (!header.startsWith("Bearer ")) {
+    return res.status(401).json({ error: "Staff authentication required." });
+  }
+  const token = header.slice(7).trim();
+  const verified = verifyStaffBearerToken(token);
+  if (!verified) {
+    return res.status(401).json({ error: "Invalid or expired Staff session." });
+  }
+  const staff = serverStaffDirectory.get(verified.sub);
+  if (!staff || !staff.isActive) {
+    return res.status(403).json({ error: "Staff account is inactive or removed." });
+  }
+  (req as any).staffUser = staff;
+  next();
+}
+
 // Server-side registered mobile directory (seeded with official school helpline; managed via Admin)
 const serverRegisteredMobiles = new Map<
   string,
@@ -214,6 +379,191 @@ app.get("/api/admin/session", requireAdminAuth, (req, res) => {
   res.json({ authenticated: true, adminUser: (req as any).adminUser });
 });
 
+// Admin-protected Staff Roster Sync & Password Management
+app.post("/api/admin/staff-sync", requireAdminAuth, (req, res) => {
+  const id = String(req.body?.id || "").trim().slice(0, 80);
+  const staffCode = String(req.body?.staffCode || "").trim().slice(0, 40);
+  const name = String(req.body?.name || "").trim().slice(0, 100);
+  const mobile = normalizeMobile(req.body?.mobileForIdCard || req.body?.mobile || "");
+  const alternateMobile = normalizeMobile(req.body?.alternateMobile || "");
+  const isActive = Boolean(req.body?.isActive ?? true);
+  const isClassTeacher = Boolean(req.body?.isClassTeacher ?? false);
+  const assignedClass = isClassTeacher
+    ? String(req.body?.assignedClass || "").trim().slice(0, 30)
+    : "";
+
+  if (!id || !staffCode || !name) {
+    return res.status(400).json({ error: "Staff ID, code, and name are required." });
+  }
+
+  const record: ServerStaffRecord = {
+    id,
+    staffCode,
+    name,
+    mobile,
+    alternateMobile,
+    isActive,
+    isClassTeacher: Boolean(isClassTeacher && assignedClass),
+    assignedClass,
+  };
+  serverStaffDirectory.set(id, record);
+  return res.json({ success: true, staff: record });
+});
+
+app.delete("/api/admin/staff-sync/:id", requireAdminAuth, (req, res) => {
+  const id = String(req.params.id || "").trim();
+  serverStaffDirectory.delete(id);
+  staffCredentials.delete(id);
+  return res.json({ success: true });
+});
+
+app.post("/api/admin/staff-password", requireAdminAuth, (req, res) => {
+  const staffId = String(req.body?.staffId || "").trim();
+  const reset = Boolean(req.body?.reset);
+  if (!staffId || !serverStaffDirectory.has(staffId)) {
+    return res.status(404).json({ error: "Registered staff member not found." });
+  }
+  if (reset) {
+    staffCredentials.delete(staffId);
+    return res.json({ success: true, reset: true });
+  }
+  const password = String(req.body?.password || "").trim();
+  if (password.length < 4 || password.length > 64) {
+    return res.status(400).json({ error: "Password must be 4 to 64 characters." });
+  }
+  const salt = crypto.randomBytes(16).toString("hex");
+  const passwordHash = hashPasswordScrypt(password, salt);
+  staffCredentials.set(staffId, { salt, passwordHash });
+  return res.json({ success: true });
+});
+
+// Staff Auth Endpoints (Lookup, First-Time Claim, Login, Session)
+app.post("/api/staff/status", (req, res) => {
+  const identifier = String(req.body?.identifier || "").trim();
+  const staff = findActiveStaffByIdentifier(identifier);
+  if (!staff) {
+    return res.status(404).json({
+      found: false,
+      error: "No active registered staff found for this Staff Code or Mobile Number.",
+    });
+  }
+  return res.json({
+    found: true,
+    staffId: staff.id,
+    staffCode: staff.staffCode,
+    name: staff.name,
+    isClassTeacher: staff.isClassTeacher,
+    assignedClass: staff.assignedClass,
+    hasPassword: staffCredentials.has(staff.id),
+  });
+});
+
+app.post("/api/staff/claim-password", (req, res) => {
+  const staffCode = String(req.body?.staffCode || "").trim();
+  const mobile = normalizeMobile(req.body?.mobile || "");
+  const password = String(req.body?.password || "").trim();
+
+  if (!staffCode || mobile.length !== 10 || password.length < 4 || password.length > 64) {
+    return res.status(400).json({
+      error: "Staff Code, 10-digit Registered Mobile, and Password (4-64 chars) are required.",
+    });
+  }
+
+  let matched: ServerStaffRecord | undefined;
+  for (const st of serverStaffDirectory.values()) {
+    if (
+      st.isActive &&
+      st.staffCode.trim().toLowerCase() === staffCode.toLowerCase() &&
+      (normalizeMobile(st.mobile) === mobile ||
+        (st.alternateMobile && normalizeMobile(st.alternateMobile) === mobile))
+    ) {
+      matched = st;
+      break;
+    }
+  }
+
+  if (!matched) {
+    return res.status(403).json({
+      error: "Staff Code and Registered Mobile Number do not match any active staff record.",
+    });
+  }
+
+  if (staffCredentials.has(matched.id)) {
+    return res.status(403).json({
+      error: "Staff password is already activated. Please log in directly or contact Admin to reset.",
+    });
+  }
+
+  const salt = crypto.randomBytes(16).toString("hex");
+  const passwordHash = hashPasswordScrypt(password, salt);
+  staffCredentials.set(matched.id, { salt, passwordHash });
+  const token = issueStaffBearerToken(matched);
+  return res.json({
+    success: true,
+    token,
+    staff: {
+      id: matched.id,
+      staffCode: matched.staffCode,
+      name: matched.name,
+      isClassTeacher: matched.isClassTeacher,
+      assignedClass: matched.assignedClass,
+    },
+  });
+});
+
+app.post("/api/staff/login", (req, res) => {
+  const identifier = String(req.body?.identifier || "").trim();
+  const password = String(req.body?.password || "").trim();
+  if (!identifier || !password) {
+    return res.status(400).json({ error: "Staff Code / Mobile Number and Password are required." });
+  }
+
+  const staff = findActiveStaffByIdentifier(identifier);
+  if (!staff) {
+    return res.status(404).json({ error: "No active registered staff found for this ID or mobile." });
+  }
+
+  const cred = staffCredentials.get(staff.id);
+  if (!cred) {
+    return res.status(428).json({
+      needsPasswordSetup: true,
+      error: "Staff password not activated yet. Complete First-Time Password Setup using your Staff Code & Registered Mobile.",
+    });
+  }
+
+  const candidateHash = hashPasswordScrypt(password, cred.salt);
+  if (!safeEqual(candidateHash, cred.passwordHash)) {
+    return res.status(401).json({ error: "Invalid Staff password." });
+  }
+
+  const token = issueStaffBearerToken(staff);
+  return res.json({
+    success: true,
+    token,
+    staff: {
+      id: staff.id,
+      staffCode: staff.staffCode,
+      name: staff.name,
+      isClassTeacher: staff.isClassTeacher,
+      assignedClass: staff.assignedClass,
+    },
+  });
+});
+
+app.get("/api/staff/session", requireStaffAuth, (req, res) => {
+  const staff = (req as any).staffUser as ServerStaffRecord;
+  res.json({
+    authenticated: true,
+    staff: {
+      id: staff.id,
+      staffCode: staff.staffCode,
+      name: staff.name,
+      isClassTeacher: staff.isClassTeacher,
+      assignedClass: staff.assignedClass,
+    },
+  });
+});
+
 // Admin-protected Registered Mobile management
 app.get("/api/admin/registered-mobiles", requireAdminAuth, (_req, res) => {
   res.json({ items: Array.from(serverRegisteredMobiles.values()) });
@@ -274,7 +624,7 @@ app.post("/api/gemini/chat", async (req, res) => {
     if (!aiClient) {
       return res.status(200).json({
         reply:
-          "Uchh Madhyamik Vidyalaya Gangauli Simri Buxar Portal. Contact: umsgangaulibuxar@gmail.com | +91 79798 26534.",
+          "Uchch Madhyamik Vidyalaya Gangauli Simri Buxar Portal. Contact: umsgangaulibuxar@gmail.com | +91 79798 26534.",
       });
     }
     const contents = [];

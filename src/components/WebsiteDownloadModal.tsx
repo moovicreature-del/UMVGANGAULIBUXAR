@@ -1,0 +1,238 @@
+import React, { useState } from 'react';
+import {
+  CheckCircle2,
+  Download,
+  FileDown,
+  MonitorSmartphone,
+  Share,
+  Smartphone,
+  X,
+} from 'lucide-react';
+import { SchoolSettings } from '../types';
+import { useLanguage } from '../contexts/LanguageContext';
+import { usePWAInstall } from '../hooks/usePWAInstall';
+
+interface WebsiteDownloadModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  settings: SchoolSettings;
+}
+
+export const WebsiteDownloadModal: React.FC<WebsiteDownloadModalProps> = ({
+  isOpen,
+  onClose,
+  settings,
+}) => {
+  const { t } = useLanguage();
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const [installFeedback, setInstallFeedback] = useState('');
+
+  if (!isOpen) return null;
+
+  const portalUrl =
+    typeof window !== 'undefined' ? window.location.origin + window.location.pathname : '';
+
+  const handleInstallApp = async () => {
+    setInstallFeedback('');
+    const accepted = await install();
+    if (accepted) {
+      setInstallFeedback(
+        t(
+          'School Web App installed successfully! You can now launch it from your Home Screen.',
+          'स्कूल वेब ऐप सफलतापूर्वक इंस्टॉल हो गया है! अब आप इसे होम स्क्रीन से खोल सकते हैं।'
+        )
+      );
+    } else {
+      setInstallFeedback(
+        t(
+          'Installation was cancelled. You can use the browser menu or download the shortcut below.',
+          'इंस्टॉलेशन रद्द हो गया। आप ब्राउज़र मेनू या नीचे दिए गए शॉर्टकट डाउनलोड का उपयोग कर सकते हैं।'
+        )
+      );
+    }
+  };
+
+  const handleDownloadShortcut = () => {
+    const safeUrl = portalUrl || 'https://localhost:3000/';
+    const htmlContent = `<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${settings.schoolNameEn} — Portal Shortcut</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #FBF9F5; color: #1C1917; margin: 0; padding: 32px 16px; display: flex; justify-content: center; }
+    .card { max-width: 560px; width: 100%; background: #fff; border: 1px solid #D6CEBE; border-radius: 14px; padding: 28px; box-shadow: 0 6px 24px rgba(0,0,0,0.06); }
+    .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #9A3412; margin-bottom: 8px; }
+    h1 { font-size: 20px; margin: 0 0 6px; color: #1C1917; }
+    h2 { font-size: 16px; margin: 0 0 14px; color: #1E3A8A; font-weight: 600; }
+    .meta { font-size: 13px; color: #44403C; line-height: 1.7; background: #FBF9F5; border: 1px solid #E5E0D8; border-radius: 10px; padding: 14px; margin-bottom: 18px; }
+    .btn { display: inline-block; background: #1E3A8A; color: #fff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 20px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">Government of Bihar · Department of Education · Buxar</div>
+    <h1>${settings.schoolNameEn}</h1>
+    <h2>${settings.schoolNameHi}</h2>
+    <div class="meta">
+      <div><strong>UDISE Code:</strong> ${settings.udiseCode}</div>
+      <div><strong>BSEB Code:</strong> ${settings.bsebCode}</div>
+      <div><strong>Principal:</strong> ${settings.principalName}</div>
+      <div><strong>Phone:</strong> ${settings.phone}</div>
+      <div><strong>Email:</strong> ${settings.email}</div>
+      <div><strong>Address:</strong> ${settings.address}</div>
+    </div>
+    <a class="btn" href="${safeUrl}">Open Official School Portal →</a>
+  </div>
+</body>
+</html>`;
+
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = 'UMV-Gangauli-Simri-Portal-Shortcut.html';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(objectUrl);
+
+    setInstallFeedback(
+      t(
+        'Website launcher file (UMV-Gangauli-Simri-Portal-Shortcut.html) downloaded.',
+        'वेबसाइट शॉर्टकट फ़ाइल (UMV-Gangauli-Simri-Portal-Shortcut.html) डाउनलोड हो गई है।'
+      )
+    );
+  };
+
+  return (
+    <div
+      className="no-print fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="website-download-title"
+    >
+      <div className="bg-white border border-[#E5E0D8] rounded-xl max-w-lg w-full p-6 space-y-5 shadow-xl max-h-[90vh] overflow-y-auto">
+        <div className="flex items-start justify-between border-b border-[#E5E0D8] pb-3.5">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#1E3A8A] shrink-0">
+              <Download className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-[11px] uppercase tracking-widest text-[#9A3412] font-semibold">
+                {t('Install App & Offline Shortcut', 'ऐप इंस्टॉल और ऑफलाइन शॉर्टकट')}
+              </p>
+              <h2 id="website-download-title" className="font-display text-lg font-bold text-[#1C1917]">
+                {t('Download School Website', 'विद्यालय वेबसाइट डाउनलोड करें')}
+              </h2>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('Close', 'बंद करें')}
+            className="p-1.5 rounded-lg hover:bg-[#F5F0E6] text-[#57534E]"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-3.5 rounded-lg bg-[#FBF9F5] border border-[#E5E0D8] space-y-1">
+          <p className="text-xs font-bold text-[#1C1917]">{settings.schoolNameEn}</p>
+          <p className="text-xs font-semibold text-[#1E3A8A]">{settings.schoolNameHi}</p>
+          <p className="text-[11px] text-[#57534E]">
+            {t(
+              'Install this school portal as an app on your phone or computer for fast one-tap access & offline support.',
+              'त्वरित एक्सेस और ऑफलाइन सहायता के लिए इस विद्यालय पोर्टल को अपने फोन या कंप्यूटर पर ऐप के रूप में इंस्टॉल करें।'
+            )}
+          </p>
+        </div>
+
+        {isInstalled && (
+          <div className="p-3.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] flex items-center gap-2.5 text-xs font-semibold text-[#15803D]">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>
+              {t(
+                'School App is already installed on this device.',
+                'स्कूल ऐप आपके डिवाइस पर पहले से इंस्टॉल है।'
+              )}
+            </span>
+          </div>
+        )}
+
+        {isInstallable && !isInstalled && (
+          <button
+            type="button"
+            onClick={handleInstallApp}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] transition-colors"
+          >
+            <MonitorSmartphone className="w-4 h-4" />
+            <span>
+              {t(
+                'Install Official School App Now (One-Tap)',
+                'आधिकारिक स्कूल ऐप अभी इंस्टॉल करें (एक क्लिक)'
+              )}
+            </span>
+          </button>
+        )}
+
+        <div className="space-y-3">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#44403C]">
+            {t('Device Installation Guide', 'डिवाइस पर इंस्टॉल करने की विधि')}
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="p-3 rounded-lg border border-[#E5E0D8] bg-white space-y-1.5">
+              <div className="flex items-center gap-1.5 font-bold text-[#1E3A8A]">
+                <Smartphone className="w-4 h-4" />
+                <span>{t('Android / Desktop Chrome', 'एंड्रॉइड / डेस्कटॉप क्रोम')}</span>
+              </div>
+              <p className="text-[#57534E] leading-relaxed">
+                {t(
+                  'Open browser menu (⋮) or address bar Install icon and select "Install App" or "Add to Home Screen".',
+                  'ब्राउज़र मेनू (⋮) या एड्रेस बार के इंस्टॉल आइकन को खोलें और "Install App" या "Add to Home Screen" चुनें।'
+                )}
+              </p>
+            </div>
+
+            <div className={`p-3 rounded-lg border bg-white space-y-1.5 ${isIOS ? 'border-[#1E3A8A] ring-1 ring-[#1E3A8A]/20' : 'border-[#E5E0D8]'}`}>
+              <div className="flex items-center gap-1.5 font-bold text-[#9A3412]">
+                <Share className="w-4 h-4" />
+                <span>{t('iPhone / iPad (Safari)', 'आईफोन / आईपैड (सफारी)')}</span>
+              </div>
+              <p className="text-[#57534E] leading-relaxed">
+                {t(
+                  'Tap the Share icon (↑) in Safari toolbar, scroll down, and tap "Add to Home Screen".',
+                  'सफारी टूलबार में Share (↑) बटन दबाएँ, नीचे स्क्रॉल करें और "Add to Home Screen" पर टैप करें।'
+                )}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="pt-2 border-t border-[#E5E0D8] space-y-2.5">
+          <button
+            type="button"
+            onClick={handleDownloadShortcut}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] transition-colors"
+          >
+            <FileDown className="w-4 h-4" />
+            <span>
+              {t(
+                'Download Website Shortcut & Info File (.html)',
+                'वेबसाइट शॉर्टकट व स्कूल विवरण फ़ाइल डाउनलोड करें (.html)'
+              )}
+            </span>
+          </button>
+
+          {installFeedback && (
+            <p className="text-xs font-medium text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg px-3 py-2">
+              {installFeedback}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

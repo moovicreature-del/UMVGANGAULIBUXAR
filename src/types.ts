@@ -1,10 +1,13 @@
 export type PortalSection =
   | 'home'
+  | 'staff-portal'
   | 'admission-id'
   | 'exam-marksheet'
   | 'syllabus-notice'
   | 'timings-holiday'
-  | 'certificates';
+  | 'certificates'
+  | 'download-print'
+  | 'motivational-quotes';
 
 export interface TimingPeriod {
   label: string;
@@ -21,13 +24,20 @@ export interface SchoolSettings {
   bsebCode: string;
   email: string;
   phone: string;
+  alternatePhone?: string;
   address: string;
   principalName: string;
+  classTeacherName?: string;
+  principalSignatureUrl?: string;
+  principalStampUrl?: string;
+  classTeacherSignatureUrl?: string;
   currentShift: 'Day' | 'Morning';
   effectiveDate: string;
   timingsNote: string;
   periods: TimingPeriod[];
 }
+
+export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
 
 export type TeacherType = 'Principal' | 'BPSC TRE' | 'Niyojit' | 'Guest' | 'Non-Teaching';
 
@@ -41,12 +51,20 @@ export interface StaffMember {
   qualification?: string;
   teacherType: TeacherType;
   joiningYear?: string;
+  dateOfJoining?: string;
+  pranNumber?: string;
   photoDataUrl?: string;
   isActive: boolean;
   downloadApproved?: boolean;
+  approvalStatus?: ApprovalStatus;
+  isClassTeacher?: boolean;
+  assignedClass?: string;
   order?: number;
   mobileForIdCard?: string;
+  alternateMobile?: string;
   bloodGroup?: string;
+  correspondenceAddress?: string;
+  email?: string;
 }
 
 export interface AdmissionRecord {
@@ -64,13 +82,16 @@ export interface AdmissionRecord {
   aadharLast4?: string;
   apaarId?: string;
   phone: string;
+  alternatePhone?: string;
+  email?: string;
   address: string;
   bloodGroup?: string;
   previousSchool?: string;
   academicYear: string;
   photoDataUrl?: string;
-  status: 'Pending' | 'Approved';
+  status: ApprovalStatus;
   downloadApproved?: boolean;
+  approvalStatus?: ApprovalStatus;
   createdBy?: string;
 }
 
@@ -94,6 +115,7 @@ export interface ExamSchedule {
   attachmentDataUrl?: string;
   entries: ExamScheduleEntry[];
   downloadApproved?: boolean;
+  approvalStatus?: ApprovalStatus;
 }
 
 export interface SubjectMark {
@@ -128,6 +150,10 @@ export interface MarksheetRecord {
   resultStatus: 'PASS' | 'COMPARTMENT' | 'FAIL';
   isPublished: boolean;
   downloadApproved?: boolean;
+  approvalStatus?: ApprovalStatus;
+  mobile?: string;
+  alternateMobile?: string;
+  email?: string;
 }
 
 export type NoticeCategory =
@@ -204,6 +230,9 @@ export interface LeadershipProfile {
   designation: string;
   designationHi?: string;
   photoDataUrl?: string;
+  mobile?: string;
+  alternateMobile?: string;
+  email?: string;
 }
 
 export interface SchoolLogoEntry {
@@ -239,15 +268,40 @@ export interface AppreciationCertificate {
   signatoryLeftLabel?: string;
   signatoryRightLabel?: string;
   downloadApproved?: boolean;
+  approvalStatus?: ApprovalStatus;
+  mobile?: string;
+  alternateMobile?: string;
+  email?: string;
 }
 
 export interface RegisteredMobileUser {
   id: string;
   fullName: string;
   mobile: string;
+  alternateMobile?: string;
+  email?: string;
   role: 'Student' | 'Parent' | 'Teacher' | 'Clerk' | 'Principal';
   referenceCode?: string;
   isActive: boolean;
 }
+
+export type QuoteCategory =
+  | 'Study & Focus'
+  | 'Hard Work & Discipline'
+  | 'Self-Confidence'
+  | 'Exam & Success'
+  | 'Character & Knowledge'
+  | 'Dreams & Perseverance';
+
+export interface MotivationalQuote {
+  id: string;
+  index: number;
+  category: QuoteCategory;
+  quoteHi: string;
+  quoteEn: string;
+  authorEn: string;
+  authorHi: string;
+}
+
 
 
