@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Ban,
   CheckCircle2,
   Clock,
-  Lock,
   RotateCcw,
   Save,
   Trash2,
@@ -25,6 +24,7 @@ import {
   isValidMobile10,
   isValidOptionalEmail,
   isValidOptionalMobile,
+  normalizeMobileDigits,
 } from '../utils/formValidation';
 import {
   SaveApprovalOptions,
@@ -36,6 +36,8 @@ import {
   CertificateLandscapeSheet,
 } from './CertificateLandscapeSheet3';
 import { PendingApprovalPayload } from './PendingApprovalModal';
+import { DocumentExportButtons } from './DocumentExportButtons';
+import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface AppreciationCertificatePortalProps {
@@ -45,6 +47,7 @@ interface AppreciationCertificatePortalProps {
   staffList: StaffMember[];
   certificates: AppreciationCertificate[];
   isAdmin: boolean;
+  verifiedMobile?: string;
   onSaveCertificate: (
     cert: Omit<AppreciationCertificate, 'id'> & { id?: string },
     options?: SaveApprovalOptions
@@ -92,6 +95,7 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
   staffList,
   certificates,
   isAdmin,
+  verifiedMobile = '',
   onSaveCertificate,
   onSetCertificateApproval,
   onDeleteCertificate,
@@ -99,42 +103,80 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
   onRequestDownload,
 }) => {
   const { t } = useLanguage();
-  const initialPreset = CERTIFICATE_ROLE_PRESETS.Student;
+  const createBlankCertDraft = (
+    role: CertificateRecipientRole = 'Student',
+    count = certificates.length
+  ): Omit<AppreciationCertificate, 'id'> & { id?: string } => {
+    const preset = CERTIFICATE_ROLE_PRESETS[role];
+    return {
+      certificateNo: `UMVG/CERT/2026/${String(count + 1).padStart(3, '0')}`,
+      recipientRole: role,
+      recipientName: '',
+      recipientNameHi: '',
+      designationOrClass: preset.defaultDesignationOrClass,
+      awardTitle: preset.awardTitle,
+      awardTitleHi: preset.awardTitleHi,
+      citation: preset.citation,
+      occasion: preset.occasion,
+      issueDate: new Date().toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
+      session: '2026-27',
+      themeStyle: preset.recommendedTheme,
+      photoDataUrl: '',
+      signatoryLeftLabel: preset.signatoryLeftLabel,
+      signatoryRightLabel: preset.signatoryRightLabel,
+      downloadApproved: false,
+      approvalStatus: 'Pending',
+      mobile: '',
+      alternateMobile: '',
+      email: '',
+    };
+  };
 
-  const [draft, setDraft] = useState<Omit<AppreciationCertificate, 'id'> & { id?: string }>({
-    certificateNo: `UMVG/CERT/2026/${String(certificates.length + 1).padStart(3, '0')}`,
-    recipientRole: 'Student',
-    recipientName: admissions[0]?.studentName || 'Aarav Kumar Singh',
-    recipientNameHi: 'आरव कुमार सिंह',
-    designationOrClass: admissions[0]
-      ? `${admissions[0].className} · Roll No. ${admissions[0].rollNo || '260101'}`
-      : initialPreset.defaultDesignationOrClass,
-    awardTitle: initialPreset.awardTitle,
-    awardTitleHi: initialPreset.awardTitleHi,
-    citation: initialPreset.citation,
-    occasion: initialPreset.occasion,
-    issueDate: new Date().toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    }),
-    session: '2026-27',
-    themeStyle: 'royal-gold',
-    photoDataUrl: admissions[0]?.photoDataUrl || '',
-    signatoryLeftLabel: initialPreset.signatoryLeftLabel,
-    signatoryRightLabel: initialPreset.signatoryRightLabel,
-    downloadApproved: true,
-    approvalStatus: 'Approved',
-    mobile: admissions[0]?.phone || '',
-    alternateMobile: admissions[0]?.alternatePhone || '',
-    email: admissions[0]?.email || '',
-  });
+  const [draft, setDraft] = useState<Omit<AppreciationCertificate, 'id'> & { id?: string }>(() =>
+    createBlankCertDraft('Student')
+  );
 
-  const [quickPickVal, setQuickPickVal] = useState<string>('');
-  const [showPhotoOnCert, setShowPhotoOnCert] = useState(true);
+  const [quickPickVal, setQuickPickVal] = useState<string>('manual');
+  const [showPhotoOnCert, setShowPhotoOnCert] = useState(false);
   const [roleFilter, setRoleFilter] = useState<'All' | CertificateRecipientRole>('All');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [saveSuccess, setSaveSuccess] = useState('');
+  const certSheetRef = useRef<HTMLDivElement>(null);
+
+  const cleanVerifiedMobile = normalizeMobileDigits(verifiedMobile);
+  const selectableAdmissions = isAdmin
+    ? admissions
+    : cleanVerifiedMobile
+    ? admissions.filter((a) => {
+        const st = resolveApprovalStatus(
+          a.approvalStatus || a.status,
+          a.downloadApproved ?? a.status === 'Approved'
+        );
+        return (
+          st === 'Approved' &&
+          (normalizeMobileDigits(a.phone) === cleanVerifiedMobile ||
+            normalizeMobileDigits(a.alternatePhone) === cleanVerifiedMobile)
+        );
+      })
+    : [];
+
+  const selectableStaff = isAdmin
+    ? staffList
+    : cleanVerifiedMobile
+    ? staffList.filter((s) => {
+        const st = resolveApprovalStatus(s.approvalStatus, s.downloadApproved ?? true);
+        return (
+          st === 'Approved' &&
+          (normalizeMobileDigits(s.mobileForIdCard) === cleanVerifiedMobile ||
+            normalizeMobileDigits(s.alternateMobile) === cleanVerifiedMobile)
+        );
+      })
+    : [];
 
   const liveSavedCert = draft.id ? certificates.find((c) => c.id === draft.id) : undefined;
   const draftApprovalStatus: ApprovalStatus = liveSavedCert
@@ -144,85 +186,29 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
 
   const handleRoleSwitch = (nextRole: CertificateRecipientRole) => {
     const preset = CERTIFICATE_ROLE_PRESETS[nextRole];
-    let suggestedName = draft.recipientName;
-    let suggestedNameHi = draft.recipientNameHi || '';
-    let suggestedDesig = preset.defaultDesignationOrClass;
-    let suggestedPhoto = '';
-    let suggestedMobile = '';
-    let suggestedAltMobile = '';
-    let suggestedEmail = '';
-
-    if (nextRole === 'Student' && admissions[0]) {
-      suggestedName = admissions[0].studentName;
-      suggestedNameHi = '';
-      suggestedDesig = `${admissions[0].className} · Roll No. ${admissions[0].rollNo || '260101'}`;
-      suggestedPhoto = admissions[0].photoDataUrl || '';
-      suggestedMobile = admissions[0].phone || '';
-      suggestedAltMobile = admissions[0].alternatePhone || '';
-      suggestedEmail = admissions[0].email || '';
-    } else if (nextRole === 'Principal') {
-      const principal = staffList.find((s) => s.teacherType === 'Principal') || staffList[0];
-      if (principal) {
-        suggestedName = principal.name;
-        suggestedNameHi = principal.nameHi || '';
-        suggestedDesig = `${principal.designation} · ${settings.schoolNameEn}`;
-        suggestedPhoto = principal.photoDataUrl || '';
-        suggestedMobile = principal.mobileForIdCard || '';
-        suggestedAltMobile = principal.alternateMobile || '';
-        suggestedEmail = principal.email || '';
-      }
-    } else if (nextRole === 'Teacher') {
-      const teacher =
-        staffList.find((s) => s.teacherType === 'BPSC TRE' || s.teacherType === 'Niyojit') ||
-        staffList[1] ||
-        staffList[0];
-      if (teacher) {
-        suggestedName = teacher.name;
-        suggestedNameHi = teacher.nameHi || '';
-        suggestedDesig = `${teacher.designation} · ${teacher.subject}`;
-        suggestedPhoto = teacher.photoDataUrl || '';
-        suggestedMobile = teacher.mobileForIdCard || '';
-        suggestedAltMobile = teacher.alternateMobile || '';
-        suggestedEmail = teacher.email || '';
-      }
-    } else if (nextRole === 'Clerk') {
-      const clerk = staffList.find((s) => s.teacherType === 'Non-Teaching');
-      if (clerk) {
-        suggestedName = clerk.name;
-        suggestedNameHi = clerk.nameHi || '';
-        suggestedDesig = `${clerk.designation} · ${clerk.subject}`;
-        suggestedPhoto = clerk.photoDataUrl || '';
-        suggestedMobile = clerk.mobileForIdCard || '';
-        suggestedAltMobile = clerk.alternateMobile || '';
-        suggestedEmail = clerk.email || '';
-      } else {
-        suggestedName = 'Sri Manoj Kumar Mishra';
-        suggestedNameHi = 'श्री मनोज कुमार मिश्र';
-      }
-    }
-
-    setQuickPickVal('');
+    setQuickPickVal('manual');
     setFormError('');
+    setShowPhotoOnCert(false);
     setDraft((prev) => ({
       ...prev,
       id: undefined,
       recipientRole: nextRole,
-      recipientName: suggestedName,
-      recipientNameHi: suggestedNameHi,
-      designationOrClass: suggestedDesig,
+      recipientName: '',
+      recipientNameHi: '',
+      designationOrClass: preset.defaultDesignationOrClass,
       awardTitle: preset.awardTitle,
       awardTitleHi: preset.awardTitleHi,
       citation: preset.citation,
       occasion: preset.occasion,
       themeStyle: preset.recommendedTheme,
-      photoDataUrl: suggestedPhoto,
+      photoDataUrl: '',
       signatoryLeftLabel: preset.signatoryLeftLabel,
       signatoryRightLabel: preset.signatoryRightLabel,
       downloadApproved: false,
       approvalStatus: 'Pending',
-      mobile: suggestedMobile,
-      alternateMobile: suggestedAltMobile,
-      email: suggestedEmail,
+      mobile: '',
+      alternateMobile: '',
+      email: '',
     }));
   };
 
@@ -293,11 +279,17 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
   };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
-    const compressed = await compressImageFile(file, 360, 360, 0.8);
-    setDraft((prev) => ({ ...prev, photoDataUrl: compressed }));
-    setShowPhotoOnCert(true);
+    try {
+      const compressed = await compressImageFile(file, 360, 360, 0.8);
+      setDraft((prev) => ({ ...prev, photoDataUrl: compressed }));
+      setShowPhotoOnCert(true);
+    } catch {
+      setFormError('Unable to process selected photo.');
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -320,21 +312,34 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
       return;
     }
     setSaving(true);
+    setSaveSuccess('');
     try {
+      const submittedRole = draft.recipientRole;
+      const submittedName = draft.recipientName.trim();
+      const submittedRef = draft.certificateNo;
+      const submittedMob = draft.mobile.trim();
+      const submittedAward = draft.awardTitle;
+
       const res = (await onSaveCertificate(draft, { forcePending: true })) as
         | { certificate?: AppreciationCertificate }
         | undefined;
       const savedCert = res?.certificate;
-      if (savedCert) {
-        setDraft(savedCert);
-      }
       onTriggerPendingPopup({
         docType: 'Appreciation Certificate (प्रशंसा प्रमाण-पत्र)',
-        applicantName: savedCert?.recipientName || draft.recipientName,
-        referenceNo: savedCert?.certificateNo || draft.certificateNo,
-        mobile: savedCert?.mobile || draft.mobile,
-        extraNote: `Category: ${draft.recipientRole} · ${draft.awardTitle}`,
+        applicantName: savedCert?.recipientName || submittedName,
+        referenceNo: savedCert?.certificateNo || submittedRef,
+        mobile: savedCert?.mobile || submittedMob,
+        extraNote: `Category: ${submittedRole} · ${submittedAward}`,
       });
+      setQuickPickVal('manual');
+      setShowPhotoOnCert(false);
+      setDraft(createBlankCertDraft(submittedRole, certificates.length + 1));
+      setSaveSuccess(
+        'Certificate submitted for Admin approval. Form has been reset for privacy.'
+      );
+      setTimeout(() => setSaveSuccess(''), 6000);
+    } catch {
+      setFormError('Could not save Appreciation Certificate. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -352,9 +357,18 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const filteredArchive = certificates.filter(
-    (c) => roleFilter === 'All' || c.recipientRole === roleFilter
-  );
+  const filteredArchive = certificates.filter((c) => {
+    if (roleFilter !== 'All' && c.recipientRole !== roleFilter) return false;
+    if (isAdmin) return true;
+    const st = resolveApprovalStatus(c.approvalStatus, c.downloadApproved ?? true);
+    if (st !== 'Approved') return false;
+    if (c.id.startsWith('cert-')) return true;
+    return (
+      Boolean(cleanVerifiedMobile) &&
+      (normalizeMobileDigits(c.mobile) === cleanVerifiedMobile ||
+        normalizeMobileDigits(c.alternateMobile) === cleanVerifiedMobile)
+    );
+  });
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
@@ -391,9 +405,33 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
             <RotateCcw className="w-3.5 h-3.5" />
             <span>{t('Reset Template', 'टेम्पलेट रीसेट करें')}</span>
           </button>
-          <button
-            type="button"
-            onClick={() =>
+          <DocumentExportButtons
+            locked={!isDraftApproved}
+            onDownloadJpg={() =>
+              onRequestDownload(
+                `Appreciation Certificate (JPG) — ${draft.recipientName || 'Certificate'}`,
+                isDraftApproved,
+                () =>
+                  downloadElementAsJpg(
+                    certSheetRef.current,
+                    `certificate-${draft.certificateNo || 'umvg'}-${draft.recipientName || 'honour'}`
+                  ),
+                draftApprovalStatus
+              )
+            }
+            onDownloadPdf={() =>
+              onRequestDownload(
+                `Appreciation Certificate (PDF) — ${draft.recipientName || 'Certificate'}`,
+                isDraftApproved,
+                () =>
+                  downloadElementAsPdf(
+                    certSheetRef.current,
+                    `certificate-${draft.certificateNo || 'umvg'}-${draft.recipientName || 'honour'}`
+                  ),
+                draftApprovalStatus
+              )
+            }
+            onPrint={() =>
               onRequestDownload(
                 `Appreciation Certificate — ${draft.recipientName || 'Certificate'}`,
                 isDraftApproved,
@@ -401,16 +439,7 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
                 draftApprovalStatus
               )
             }
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] whitespace-nowrap"
-          >
-            <Lock className="w-3.5 h-3.5" />
-            <span>
-              {t(
-                'Download / Print A4 Landscape PDF',
-                'A4 लैंडस्केप PDF डाउनलोड / प्रिंट करें'
-              )}
-            </span>
-          </button>
+          />
         </div>
       </div>
 
@@ -477,17 +506,19 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
           settings={settings}
           logoUrl={logoUrl}
           showPhoto={showPhotoOnCert}
+          sheetRef={certSheetRef}
         />
 
         <p className="no-print text-xs text-[#57534E] text-center">
           Formatted in true A4 Landscape (297mm × 210mm) with 3D raised Bihar Govt. Official Seal,
-          Principal Official Stamp &amp; Signature. Admin approval and registered mobile verification
-          are required before printing/saving PDF.
+          Class Teacher Signature (Left) &amp; Principal Signature over School Stamp (Right). Admin
+          approval and registered mobile verification are required before downloading JPG/PDF.
         </p>
       </div>
 
       {/* CERTIFICATE EDITOR CONSOLE */}
       <form
+        autoComplete="off"
         onSubmit={handleSave}
         className="no-print bg-white border border-[#E5E0D8] rounded-xl p-5 sm:p-6 space-y-5"
       >
@@ -512,7 +543,7 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
                 >
                   <option value="">Auto-Fill from Admission Registry...</option>
                   <option value="manual">-- Manual Name Entry (स्वयं नाम लिखें) --</option>
-                  {admissions.map((adm) => (
+                  {selectableAdmissions.map((adm) => (
                     <option key={adm.id} value={adm.id}>
                       {adm.studentName} ({adm.className} · {adm.admissionNo})
                     </option>
@@ -526,7 +557,7 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
                 >
                   <option value="">Auto-Fill from School Staff...</option>
                   <option value="manual">-- Manual Name Entry (स्वयं नाम लिखें) --</option>
-                  {staffList.map((st) => (
+                  {selectableStaff.map((st) => (
                     <option key={st.id} value={st.id}>
                       {st.name} — {st.designation}
                     </option>
@@ -768,6 +799,13 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
             </div>
           </div>
         </div>
+
+        {saveSuccess && (
+          <div className="px-4 py-2.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs font-semibold text-[#15803D] flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{saveSuccess}</span>
+          </div>
+        )}
 
         {formError && (
           <div className="px-4 py-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#B91C1C]">

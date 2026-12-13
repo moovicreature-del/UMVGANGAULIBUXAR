@@ -12,10 +12,16 @@ import {
   LogIn,
   UserCheck,
   Sparkles,
+  Facebook,
+  MessageCircle,
+  Phone,
 } from 'lucide-react';
 import {
+  AdmissionRecord,
+  AppreciationCertificate,
   HolidayEntry,
   LeadershipProfile,
+  MarksheetRecord,
   OccasionPhoto,
   PortalSection,
   SchoolNotice,
@@ -25,32 +31,48 @@ import {
 import { SCHOOL_IMAGES } from '../data/vidyalayaData2';
 import { OccasionSlider } from './OccasionSlider4';
 import { LeadershipStrip } from './LeadershipStrip4';
+import { HomeMobileDownloadTab } from './HomeMobileDownloadTab';
 import { resolvePrincipalName } from './PrincipalSignStampBlock';
 import { formatAnyDateToDdMmYyyy } from '../utils/formValidation';
 import { useLanguage } from '../contexts/LanguageContext';
+import {
+  OFFICIAL_FACEBOOK_URL,
+  OFFICIAL_WHATSAPP_CHAT_URL,
+  OFFICIAL_WHATSAPP_DISPLAY,
+} from '../utils/pdfPosterBuilder';
 
 interface HomeSectionProps {
   settings: SchoolSettings;
   logoUrl: string;
   staffList: StaffMember[];
+  admissions: AdmissionRecord[];
+  certificates: AppreciationCertificate[];
+  marksheets: MarksheetRecord[];
   occasions: OccasionPhoto[];
   leadershipList: LeadershipProfile[];
   notices: SchoolNotice[];
   holidays: HolidayEntry[];
   loggedInStaff: StaffMember | null;
+  leadershipReady?: boolean;
   onNavigate: (section: PortalSection) => void;
+  onVerifyMobile?: (mobile: string) => Promise<unknown>;
 }
 
 export const HomeSection: React.FC<HomeSectionProps> = ({
   settings,
   logoUrl,
   staffList,
+  admissions,
+  certificates,
+  marksheets,
   occasions,
   leadershipList,
   notices,
   holidays,
   loggedInStaff,
+  leadershipReady = true,
   onNavigate,
+  onVerifyMobile,
 }) => {
   const { isHi, t } = useLanguage();
   const activeStaff = staffList.filter((s) => s.isActive);
@@ -73,12 +95,12 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
   const shiftLabel =
     settings.currentShift === 'Morning'
       ? t('Morning Shift · 06:30 AM - 11:30 AM', 'प्रातःकालीन पाली · 06:30 AM - 11:30 AM')
-      : t('Day Shift · 09:00 AM - 04:00 PM', 'दिवा पाली · 09:00 AM - 04:00 PM');
+      : t('Day Shift · 09:30 AM to 04:00 PM', 'दिवा पाली · 09:30 AM to 04:00 PM');
 
   return (
     <main className="space-y-16 pb-8">
       {/* Top-of-Home-Page Seniority Leadership Strip (Public Read-Only) */}
-      <LeadershipStrip leaders={leadershipList} />
+      <LeadershipStrip leaders={leadershipList} isLoading={!leadershipReady} />
 
       {/* Institutional Hero Split */}
       <section className="border-b border-[#E5E0D8] bg-white !mt-0">
@@ -167,6 +189,19 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                   </button>
                   <button
                     type="button"
+                    onClick={() => {
+                      const el = document.getElementById('mobile-document-download-tab');
+                      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="inline-flex items-center gap-1.5 px-5 py-3 text-sm font-semibold text-white bg-[#B45309] rounded-lg hover:bg-[#92400E] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Phone className="w-4 h-4" />
+                    <span>
+                      {t('Download by Mobile No.', 'मोबाइल नंबर से डाउनलोड')}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => onNavigate('exam-marksheet')}
                     className="px-5 py-3 text-sm font-semibold text-[#1C1917] bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg hover:bg-[#F2EDE4] transition-colors whitespace-nowrap shrink-0"
                   >
@@ -227,12 +262,32 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
             </div>
             <div>
               <p className="text-xs uppercase tracking-wider text-[#78716C]">
-                {t('Office Helpline', 'कार्यालय हेल्पलाइन')}
+                {t('Office Helpline & Social', 'कार्यालय हेल्पलाइन व सोशल मीडिया')}
               </p>
               <p className="text-sm font-semibold text-[#1C1917] mt-1 font-mono-tabular">
                 {settings.phone}
                 {settings.alternatePhone ? ` / ${settings.alternatePhone}` : ''}
               </p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold">
+                <a
+                  href={OFFICIAL_WHATSAPP_CHAT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[#15803D] hover:underline font-mono-tabular"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>WhatsApp {OFFICIAL_WHATSAPP_DISPLAY}</span>
+                </a>
+                <a
+                  href={OFFICIAL_FACEBOOK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[#1877F2] hover:underline"
+                >
+                  <Facebook className="w-3.5 h-3.5" />
+                  <span>Facebook</span>
+                </a>
+              </div>
             </div>
             <div>
               <p className="text-xs uppercase tracking-wider text-[#78716C]">
@@ -253,6 +308,17 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Dedicated Home Page Mobile-Verified Approved Document Download Tab */}
+      <HomeMobileDownloadTab
+        settings={settings}
+        logoUrl={logoUrl}
+        admissions={admissions}
+        staffList={staffList}
+        certificates={certificates}
+        marksheets={marksheets}
+        onVerifyMobile={onVerifyMobile}
+      />
 
       {/* Dedicated Home Page Staff Login Tab / Banner */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 !mt-8">

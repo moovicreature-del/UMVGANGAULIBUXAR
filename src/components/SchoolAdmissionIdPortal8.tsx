@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Ban,
   CheckCircle2,
   Clock,
   CreditCard,
-  Lock,
   Printer,
   Save,
   Trash2,
@@ -29,6 +28,7 @@ import {
   isValidMobile10,
   isValidOptionalEmail,
   isValidOptionalMobile,
+  normalizeMobileDigits,
 } from '../utils/formValidation';
 import {
   SaveApprovalOptions,
@@ -37,9 +37,15 @@ import {
   resolveApprovalStatus,
 } from '../hooks/useVidyalayaDataStore9';
 import { EMPLOYER_DEO_ADDRESS, StaffIdentityCardPair } from './StaffIdentityCardPair4';
-import { PrincipalSignStampBlock, REMOVED_ASSET_SENTINEL } from './PrincipalSignStampBlock';
-import { IcardRibbonCutSlot, IcardSignStampBlock } from './IcardDesignElements';
+import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
+import {
+  IcardClassTeacherSignBlock,
+  IcardRibbonCutSlot,
+  IcardSignStampBlock,
+} from './IcardDesignElements';
 import { PendingApprovalPayload } from './PendingApprovalModal';
+import { DocumentExportButtons } from './DocumentExportButtons';
+import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface AdmissionAndIdSectionProps {
@@ -48,6 +54,7 @@ interface AdmissionAndIdSectionProps {
   admissions: AdmissionRecord[];
   staffList: StaffMember[];
   isAdmin: boolean;
+  verifiedMobile?: string;
   onSubmitAdmission: (
     record: Omit<AdmissionRecord, 'id' | 'status'>,
     options?: SaveApprovalOptions
@@ -108,6 +115,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
   admissions,
   staffList,
   isAdmin,
+  verifiedMobile = '',
   onSubmitAdmission,
   onSubmitStudentCardRequest,
   onSubmitStaffCardRequest,
@@ -121,15 +129,13 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<SubTab>('admission');
 
-  const classTeacherSig =
-    settings.classTeacherSignatureUrl &&
-    settings.classTeacherSignatureUrl !== REMOVED_ASSET_SENTINEL
-      ? settings.classTeacherSignatureUrl
-      : '';
+  const receiptRef = useRef<HTMLDivElement>(null);
+  const manualAdmFormRef = useRef<HTMLDivElement>(null);
+  const studentCardRef = useRef<HTMLDivElement>(null);
+  const staffCardPairRef = useRef<HTMLDivElement>(null);
 
-  // Admission Form State
-  const [admForm, setAdmForm] = useState({
-    admissionNo: `UMVG-2026-${String(admissions.length + 101).padStart(3, '0')}`,
+  const createBlankAdmissionForm = (count = admissions.length) => ({
+    admissionNo: `UMVG-2026-${String(count + 101).padStart(3, '0')}`,
     studentName: '',
     fatherName: '',
     motherName: '',
@@ -150,58 +156,93 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     academicYear: '2026-27',
     photoDataUrl: '',
   });
+
+  const createBlankStudentCard = (count = admissions.length) => ({
+    admissionNo: `UMVG-2026-${String(count + 101).padStart(3, '0')}`,
+    studentName: '',
+    fatherName: '',
+    className: 'Class 9',
+    stream: 'General',
+    rollNo: '',
+    dob: '',
+    bloodGroup: 'O+',
+    phone: '',
+    alternatePhone: '',
+    email: '',
+    address: '',
+    academicYear: '2026-27',
+    photoDataUrl: '',
+  });
+
+  const createBlankStaffCard = (count = staffList.length) => ({
+    staffCode: `UMVG-STF-${String(count + 1).padStart(2, '0')}`,
+    name: '',
+    nameHi: '',
+    designation: 'Secondary Teacher (TGT)',
+    subject: '',
+    teacherType: 'BPSC TRE' as StaffMember['teacherType'],
+    joiningYear: '2026',
+    dateOfJoining: '',
+    pranNumber: '',
+    bloodGroup: 'O+',
+    mobile: '',
+    alternateMobile: '',
+    email: '',
+    correspondenceAddress: '',
+    photoDataUrl: '',
+  });
+
+  // Admission Form State (always starts blank)
+  const [admForm, setAdmForm] = useState(() => createBlankAdmissionForm());
   const [admError, setAdmError] = useState('');
+  const [admSuccess, setAdmSuccess] = useState('');
   const [submittedReceipt, setSubmittedReceipt] = useState<AdmissionRecord | null>(null);
   const [showPrintableAdmissionForm, setShowPrintableAdmissionForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // Student ID Card State
-  const [selectedStudentId, setSelectedStudentId] = useState<string>(admissions[0]?.id || 'manual');
-  const [studentCard, setStudentCard] = useState({
-    admissionNo: admissions[0]?.admissionNo || 'UMVG-2026-001',
-    studentName: admissions[0]?.studentName || 'Aarav Kumar Singh',
-    fatherName: admissions[0]?.fatherName || 'Manoj Kumar Singh',
-    className: admissions[0]?.className || 'Class 10',
-    stream: admissions[0]?.stream || 'General',
-    rollNo: admissions[0]?.rollNo || '260101',
-    dob: admissions[0]?.dob || '2010-04-12',
-    bloodGroup: admissions[0]?.bloodGroup || 'B+',
-    phone: admissions[0]?.phone || '9876543210',
-    alternatePhone: admissions[0]?.alternatePhone || '',
-    email: admissions[0]?.email || '',
-    address:
-      admissions[0]?.address ||
-      'Village Gangauli, Post Gangauli, Block Simri, District Buxar, Bihar',
-    academicYear: admissions[0]?.academicYear || '2026-27',
-    photoDataUrl: admissions[0]?.photoDataUrl || SCHOOL_IMAGES.classroom,
-  });
+  // Student ID Card State (starts blank; only Admin or verified owner can load approved records)
+  const [selectedStudentId, setSelectedStudentId] = useState<string>('manual');
+  const [studentCard, setStudentCard] = useState(() => createBlankStudentCard());
   const [stuCardError, setStuCardError] = useState('');
+  const [stuCardSuccess, setStuCardSuccess] = useState('');
   const [savingStuCard, setSavingStuCard] = useState(false);
 
-  // Staff ID Card State
-  const [selectedStaffId, setSelectedStaffId] = useState<string>(staffList[0]?.id || 'manual');
-  const [staffCard, setStaffCard] = useState({
-    staffCode: staffList[0]?.staffCode || 'UMVG-STF-01',
-    name: staffList[0]?.name || DEFAULT_PRINCIPAL_NAME,
-    nameHi: staffList[0]?.nameHi || DEFAULT_PRINCIPAL_NAME_HI,
-    designation: staffList[0]?.designation || 'Pradhanaadhyapak (Principal)',
-    subject: staffList[0]?.subject || 'Administration & Hindi',
-    teacherType: staffList[0]?.teacherType || 'Principal',
-    joiningYear: staffList[0]?.joiningYear || '2016',
-    dateOfJoining: formatAnyDateToDdMmYyyy(
-      staffList[0]?.dateOfJoining,
-      staffList[0]?.joiningYear || '2016'
-    ),
-    pranNumber: staffList[0]?.pranNumber || '110098451201',
-    bloodGroup: staffList[0]?.bloodGroup || 'O+',
-    mobile: staffList[0]?.mobileForIdCard || settings.phone,
-    alternateMobile: staffList[0]?.alternateMobile || '',
-    email: staffList[0]?.email || '',
-    correspondenceAddress: staffList[0]?.correspondenceAddress || settings.address,
-    photoDataUrl: staffList[0]?.photoDataUrl || SCHOOL_IMAGES.principal,
-  });
+  // Staff ID Card State (starts blank; only Admin or verified owner can load approved records)
+  const [selectedStaffId, setSelectedStaffId] = useState<string>('manual');
+  const [staffCard, setStaffCard] = useState(() => createBlankStaffCard());
   const [staffCardError, setStaffCardError] = useState('');
+  const [staffCardSuccess, setStaffCardSuccess] = useState('');
   const [savingStaffCard, setSavingStaffCard] = useState(false);
+
+  const cleanVerifiedMobile = normalizeMobileDigits(verifiedMobile);
+  const selectableAdmissions = isAdmin
+    ? admissions
+    : cleanVerifiedMobile
+    ? admissions.filter((a) => {
+        const st = resolveApprovalStatus(
+          a.approvalStatus || a.status,
+          a.downloadApproved ?? a.status === 'Approved'
+        );
+        return (
+          st === 'Approved' &&
+          (normalizeMobileDigits(a.phone) === cleanVerifiedMobile ||
+            normalizeMobileDigits(a.alternatePhone) === cleanVerifiedMobile)
+        );
+      })
+    : [];
+
+  const selectableStaff = isAdmin
+    ? staffList
+    : cleanVerifiedMobile
+    ? staffList.filter((s) => {
+        const st = resolveApprovalStatus(s.approvalStatus, s.downloadApproved ?? true);
+        return (
+          st === 'Approved' &&
+          (normalizeMobileDigits(s.mobileForIdCard) === cleanVerifiedMobile ||
+            normalizeMobileDigits(s.alternateMobile) === cleanVerifiedMobile)
+        );
+      })
+    : [];
 
   const activeAdmissionRecord = admissions.find((a) => a.id === selectedStudentId);
   const studentCardApprovalStatus: ApprovalStatus = activeAdmissionRecord
@@ -236,15 +277,23 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     e: React.ChangeEvent<HTMLInputElement>,
     target: 'admission' | 'student-id' | 'staff-id'
   ) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
-    const compressed = await compressImageFile(file, 360, 360, 0.78);
-    if (target === 'admission') {
-      setAdmForm((prev) => ({ ...prev, photoDataUrl: compressed }));
-    } else if (target === 'student-id') {
-      setStudentCard((prev) => ({ ...prev, photoDataUrl: compressed }));
-    } else {
-      setStaffCard((prev) => ({ ...prev, photoDataUrl: compressed }));
+    try {
+      const compressed = await compressImageFile(file, 360, 360, 0.78);
+      if (target === 'admission') {
+        setAdmForm((prev) => ({ ...prev, photoDataUrl: compressed }));
+      } else if (target === 'student-id') {
+        setStudentCard((prev) => ({ ...prev, photoDataUrl: compressed }));
+      } else {
+        setStaffCard((prev) => ({ ...prev, photoDataUrl: compressed }));
+      }
+    } catch {
+      if (target === 'admission') setAdmError('Unable to read selected image.');
+      else if (target === 'student-id') setStuCardError('Unable to read selected image.');
+      else setStaffCardError('Unable to read selected image.');
     }
   };
 
@@ -252,22 +301,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     setSelectedStudentId(id);
     setStuCardError('');
     if (id === 'manual') {
-      setStudentCard({
-        admissionNo: `UMVG-2026-${String(admissions.length + 101).padStart(3, '0')}`,
-        studentName: '',
-        fatherName: '',
-        className: 'Class 9',
-        stream: 'General',
-        rollNo: '',
-        dob: '',
-        bloodGroup: 'B+',
-        phone: '',
-        alternatePhone: '',
-        email: '',
-        address: settings.address,
-        academicYear: '2026-27',
-        photoDataUrl: SCHOOL_IMAGES.classroom,
-      });
+      setStudentCard(createBlankStudentCard());
       return;
     }
     const found = admissions.find((a) => a.id === id);
@@ -295,23 +329,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     setSelectedStaffId(id);
     setStaffCardError('');
     if (id === 'manual') {
-      setStaffCard({
-        staffCode: `UMVG-STF-${String(staffList.length + 1).padStart(2, '0')}`,
-        name: '',
-        nameHi: '',
-        designation: 'Secondary Teacher (TGT)',
-        subject: '',
-        teacherType: 'BPSC TRE',
-        joiningYear: '2026',
-        dateOfJoining: '',
-        pranNumber: '',
-        bloodGroup: 'O+',
-        mobile: '',
-        alternateMobile: '',
-        email: '',
-        correspondenceAddress: settings.address,
-        photoDataUrl: SCHOOL_IMAGES.teacherMale,
-      });
+      setStaffCard(createBlankStaffCard());
       return;
     }
     const found = staffList.find((s) => s.id === id);
@@ -357,24 +375,38 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     }
 
     setSubmitting(true);
+    setAdmSuccess('');
     try {
+      const submittedName = admForm.studentName.trim();
+      const submittedNo = admForm.admissionNo;
+      const submittedPhone = admForm.phone.trim();
+      const submittedClass = `${admForm.className} (${admForm.stream})`;
       const res = await onSubmitAdmission(
         {
           ...admForm,
+          motherName: admForm.motherName.trim() || 'Guardian',
+          dob: admForm.dob.trim() || '2010-01-01',
+          address: admForm.address.trim() || settings.address,
           photoDataUrl: admForm.photoDataUrl || SCHOOL_IMAGES.classroom,
         },
         { forcePending: true }
       );
-      if (res?.record) {
-        setSubmittedReceipt(res.record);
-        onTriggerPendingPopup({
-          docType: 'Admission Form (नामांकन प्रपत्र)',
-          applicantName: res.record.studentName,
-          referenceNo: res.record.admissionNo,
-          mobile: res.record.phone,
-          extraNote: `Class: ${res.record.className} (${res.record.stream})`,
-        });
-      }
+      onTriggerPendingPopup({
+        docType: 'Admission Form (नामांकन प्रपत्र)',
+        applicantName: res?.record?.studentName || submittedName,
+        referenceNo: res?.record?.admissionNo || submittedNo,
+        mobile: res?.record?.phone || submittedPhone,
+        extraNote: `Class: ${res?.record ? `${res.record.className} (${res.record.stream})` : submittedClass}`,
+      });
+      setSubmittedReceipt(null);
+      setShowPrintableAdmissionForm(false);
+      setAdmForm(createBlankAdmissionForm(admissions.length + 1));
+      setAdmSuccess(
+        'Admission form submitted for Admin approval. Form has been reset for privacy.'
+      );
+      setTimeout(() => setAdmSuccess(''), 6000);
+    } catch {
+      setAdmError('Could not submit admission form. Please check inputs and try again.');
     } finally {
       setSubmitting(false);
     }
@@ -404,7 +436,12 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
   const handleSaveStudentCardRequest = async () => {
     if (!validateStudentCard()) return;
     setSavingStuCard(true);
+    setStuCardSuccess('');
     try {
+      const submittedName = studentCard.studentName.trim();
+      const submittedNo = studentCard.admissionNo;
+      const submittedPhone = studentCard.phone.trim();
+      const submittedClass = studentCard.className;
       const res = await onSubmitStudentCardRequest({
         admissionNo: studentCard.admissionNo,
         studentName: studentCard.studentName,
@@ -421,27 +458,37 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         academicYear: studentCard.academicYear,
         photoDataUrl: studentCard.photoDataUrl,
       });
-      if (res?.record) {
-        setSelectedStudentId(res.record.id);
-        onTriggerPendingPopup({
-          docType: 'Student I-Card (छात्र पहचान पत्र)',
-          applicantName: res.record.studentName,
-          referenceNo: res.record.admissionNo,
-          mobile: res.record.phone,
-          extraNote: `Class: ${res.record.className}`,
-        });
-      }
+      onTriggerPendingPopup({
+        docType: 'Student I-Card (छात्र पहचान पत्र)',
+        applicantName: res?.record?.studentName || submittedName,
+        referenceNo: res?.record?.admissionNo || submittedNo,
+        mobile: res?.record?.phone || submittedPhone,
+        extraNote: `Class: ${res?.record?.className || submittedClass}`,
+      });
+      setSelectedStudentId('manual');
+      setStudentCard(createBlankStudentCard(admissions.length + 1));
+      setStuCardSuccess(
+        'Student I-Card submitted for Admin approval. Form has been reset for privacy.'
+      );
+      setTimeout(() => setStuCardSuccess(''), 6000);
+    } catch {
+      setStuCardError('Could not submit Student I-Card request. Please try again.');
     } finally {
       setSavingStuCard(false);
     }
   };
 
-  const handleDownloadStudentCard = () => {
+  const handleDownloadStudentCard = (format: 'jpg' | 'pdf' | 'print') => {
     if (!validateStudentCard()) return;
     onRequestDownload(
-      `Student I-Card — ${studentCard.studentName}`,
+      `Student I-Card (${format.toUpperCase()}) — ${studentCard.studentName}`,
       isStudentCardApproved,
-      () => window.print(),
+      () => {
+        const base = `student-icard-${studentCard.admissionNo || 'card'}-${studentCard.studentName}`;
+        if (format === 'jpg') return downloadElementAsJpg(studentCardRef.current, base);
+        if (format === 'pdf') return downloadElementAsPdf(studentCardRef.current, base);
+        window.print();
+      },
       studentCardApprovalStatus
     );
   };
@@ -480,7 +527,11 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
   const handleSaveStaffCardRequest = async () => {
     if (!validateStaffCard()) return;
     setSavingStaffCard(true);
+    setStaffCardSuccess('');
     try {
+      const submittedName = staffCard.name.trim();
+      const submittedRef = `${staffCard.staffCode} · PRAN ${staffCard.pranNumber}`;
+      const submittedMobile = staffCard.mobile.trim();
       const res = await onSubmitStaffCardRequest({
         staffCode: staffCard.staffCode,
         name: staffCard.name,
@@ -498,26 +549,38 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         correspondenceAddress: staffCard.correspondenceAddress,
         photoDataUrl: staffCard.photoDataUrl,
       });
-      if (res?.member) {
-        setSelectedStaffId(res.member.id);
-        onTriggerPendingPopup({
-          docType: 'Staff I-Card (स्टाफ पहचान पत्र)',
-          applicantName: res.member.name,
-          referenceNo: `${res.member.staffCode} · PRAN ${res.member.pranNumber}`,
-          mobile: res.member.mobileForIdCard,
-        });
-      }
+      onTriggerPendingPopup({
+        docType: 'Staff I-Card (स्टाफ पहचान पत्र)',
+        applicantName: res?.member?.name || submittedName,
+        referenceNo: res?.member
+          ? `${res.member.staffCode} · PRAN ${res.member.pranNumber}`
+          : submittedRef,
+        mobile: res?.member?.mobileForIdCard || submittedMobile,
+      });
+      setSelectedStaffId('manual');
+      setStaffCard(createBlankStaffCard(staffList.length + 1));
+      setStaffCardSuccess(
+        'Staff I-Card submitted for Admin approval. Form has been reset for privacy.'
+      );
+      setTimeout(() => setStaffCardSuccess(''), 6000);
+    } catch {
+      setStaffCardError('Could not submit Staff I-Card request. Please try again.');
     } finally {
       setSavingStaffCard(false);
     }
   };
 
-  const handleDownloadStaffCard = () => {
+  const handleDownloadStaffCard = (format: 'jpg' | 'pdf' | 'print') => {
     if (!validateStaffCard()) return;
     onRequestDownload(
-      `Staff I-Card — ${staffCard.name}`,
+      `Staff I-Card (${format.toUpperCase()}) — ${staffCard.name}`,
       isStaffCardApproved,
-      () => window.print(),
+      () => {
+        const base = `staff-icard-${staffCard.staffCode || 'card'}-${staffCard.name}`;
+        if (format === 'jpg') return downloadElementAsJpg(staffCardPairRef.current, base);
+        if (format === 'pdf') return downloadElementAsPdf(staffCardPairRef.current, base);
+        window.print();
+      },
       staffCardApprovalStatus
     );
   };
@@ -546,7 +609,18 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setActiveTab(tab.id);
+                setAdmError('');
+                setStuCardError('');
+                setStaffCardError('');
+                if (!isAdmin) {
+                  setSelectedStudentId('manual');
+                  setStudentCard(createBlankStudentCard());
+                  setSelectedStaffId('manual');
+                  setStaffCard(createBlankStaffCard());
+                }
+              }}
               className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                 activeTab === tab.id
                   ? 'bg-white text-[#1E3A8A] shadow-xs'
@@ -563,7 +637,10 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
       {activeTab === 'admission' && (
         <div className="space-y-10">
           {activeReceiptRecord ? (
-            <div className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-6">
+            <div
+              ref={receiptRef}
+              className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-6"
+            >
               <div className="flex items-center gap-4 border-b border-[#E5E0D8] pb-4">
                 <img
                   src={logoUrl}
@@ -657,26 +734,16 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 </dl>
               </div>
 
-              <div className="grid grid-cols-2 items-end gap-6 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
-                <div>
-                  <div className="h-12 flex items-end">
-                    {classTeacherSig && (
-                      <img
-                        src={classTeacherSig}
-                        alt="Class Teacher Signature"
-                        className="max-h-10 object-contain mix-blend-multiply"
-                      />
-                    )}
-                  </div>
-                  <p className="font-semibold text-[#1C1917] pt-1 border-t border-dashed border-[#D6CEBE] inline-block pr-6">
-                    {settings.classTeacherName || 'Class Teacher / Admission Incharge'}
-                  </p>
-                  <p className="text-[10px]">Class Teacher Signature</p>
-                </div>
+              <div className="flex flex-wrap items-start justify-between gap-6 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+                <ClassTeacherSignBlock
+                  settings={settings}
+                  variant="form"
+                  roleLabel="Class Teacher / Admission Incharge"
+                />
                 <PrincipalSignStampBlock
                   settings={settings}
                   variant="form"
-                  roleLabel="Pradhanaadhyapak (Principal)"
+                  roleLabel="Issuing Authority · Pradhanaadhyapak (Principal)"
                   subLabel="Official Stamp & Signature"
                 />
               </div>
@@ -688,7 +755,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 >
                   Submit Another Admission
                 </button>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <button
                     onClick={() => {
                       handleSelectAdmittedStudent(activeReceiptRecord.id);
@@ -698,8 +765,34 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                   >
                     View Student I-Card
                   </button>
-                  <button
-                    onClick={() =>
+                  <DocumentExportButtons
+                    compact
+                    locked={!isReceiptApproved}
+                    onDownloadJpg={() =>
+                      onRequestDownload(
+                        `Admission Slip (JPG) — ${activeReceiptRecord.studentName}`,
+                        isReceiptApproved,
+                        () =>
+                          downloadElementAsJpg(
+                            receiptRef.current,
+                            `admission-slip-${activeReceiptRecord.admissionNo}-${activeReceiptRecord.studentName}`
+                          ),
+                        receiptApprovalStatus
+                      )
+                    }
+                    onDownloadPdf={() =>
+                      onRequestDownload(
+                        `Admission Slip (PDF) — ${activeReceiptRecord.studentName}`,
+                        isReceiptApproved,
+                        () =>
+                          downloadElementAsPdf(
+                            receiptRef.current,
+                            `admission-slip-${activeReceiptRecord.admissionNo}-${activeReceiptRecord.studentName}`
+                          ),
+                        receiptApprovalStatus
+                      )
+                    }
+                    onPrint={() =>
                       onRequestDownload(
                         `Admission Slip — ${activeReceiptRecord.studentName}`,
                         isReceiptApproved,
@@ -707,16 +800,13 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                         receiptApprovalStatus
                       )
                     }
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>Print / Download Admission Slip</span>
-                  </button>
+                  />
                 </div>
               </div>
             </div>
           ) : (
             <form
+              autoComplete="off"
               onSubmit={handleSubmitAdmission}
               className="no-print bg-white border border-[#E5E0D8] rounded-xl p-6 sm:p-8 space-y-6"
             >
@@ -1021,6 +1111,13 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 </div>
               </div>
 
+              {admSuccess && (
+                <div className="px-4 py-2.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs font-semibold text-[#15803D] flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{admSuccess}</span>
+                </div>
+              )}
+
               {admError && (
                 <div className="px-4 py-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#B91C1C]">
                   {admError}
@@ -1053,7 +1150,10 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
           )}
 
           {!activeReceiptRecord && showPrintableAdmissionForm && (
-            <div className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-5">
+            <div
+              ref={manualAdmFormRef}
+              className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-5"
+            >
               <div className="flex items-center gap-4 border-b-2 border-[#1C1917] pb-4">
                 <img
                   src={logoUrl}
@@ -1136,34 +1236,48 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 items-end gap-6 pt-5 border-t border-[#E5E0D8] text-xs text-[#57534E]">
-                <div>
-                  <div className="h-12 flex items-end">
-                    {classTeacherSig && (
-                      <img
-                        src={classTeacherSig}
-                        alt="Class Teacher Signature"
-                        className="max-h-10 object-contain mix-blend-multiply"
-                      />
-                    )}
-                  </div>
-                  <p className="font-semibold text-[#1C1917] pt-1 border-t border-dashed border-[#D6CEBE] inline-block pr-6">
-                    {settings.classTeacherName || 'Class Teacher / Admission Incharge'}
-                  </p>
-                  <p className="text-[10px]">Class Teacher Signature</p>
-                </div>
+              <div className="flex flex-wrap items-start justify-between gap-6 pt-5 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+                <ClassTeacherSignBlock
+                  settings={settings}
+                  variant="form"
+                  roleLabel="Class Teacher / Admission Incharge"
+                />
                 <PrincipalSignStampBlock
                   settings={settings}
                   variant="form"
-                  roleLabel="Pradhanaadhyapak (Principal)"
+                  roleLabel="Issuing Authority · Pradhanaadhyapak (Principal)"
                   subLabel="Official Stamp & Signature"
                 />
               </div>
 
               <div className="no-print flex justify-end pt-2">
-                <button
-                  type="button"
-                  onClick={() =>
+                <DocumentExportButtons
+                  locked={!isAdmin}
+                  onDownloadJpg={() =>
+                    onRequestDownload(
+                      `Official Admission Form (JPG) — ${admForm.studentName || 'Manual'}`,
+                      isAdmin,
+                      () =>
+                        downloadElementAsJpg(
+                          manualAdmFormRef.current,
+                          `admission-form-${admForm.admissionNo}-${admForm.studentName || 'manual'}`
+                        ),
+                      isAdmin ? 'Approved' : 'Pending'
+                    )
+                  }
+                  onDownloadPdf={() =>
+                    onRequestDownload(
+                      `Official Admission Form (PDF) — ${admForm.studentName || 'Manual'}`,
+                      isAdmin,
+                      () =>
+                        downloadElementAsPdf(
+                          manualAdmFormRef.current,
+                          `admission-form-${admForm.admissionNo}-${admForm.studentName || 'manual'}`
+                        ),
+                      isAdmin ? 'Approved' : 'Pending'
+                    )
+                  }
+                  onPrint={() =>
                     onRequestDownload(
                       `Official Admission Form — ${admForm.studentName || 'Manual'}`,
                       isAdmin,
@@ -1171,16 +1285,13 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                       isAdmin ? 'Approved' : 'Pending'
                     )
                   }
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Print / Download Admission Form</span>
-                </button>
+                />
               </div>
             </div>
           )}
 
-          {/* Admissions Registry Table */}
+          {/* Admissions Registry Table (Admin Only for student data privacy) */}
+          {isAdmin && (
           <div className="no-print bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display text-lg font-bold text-[#1C1917]">
@@ -1272,6 +1383,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
               </table>
             </div>
           </div>
+          )}
         </div>
       )}
 
@@ -1279,7 +1391,14 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
       {activeTab === 'student-id' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Controls */}
-          <div className="no-print lg:col-span-6 bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSaveStudentCardRequest();
+            }}
+            className="no-print lg:col-span-6 bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-xl font-bold text-[#1C1917]">
                 Student I-Card Generator (छात्र पहचान पत्र)
@@ -1336,7 +1455,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg bg-white"
               >
                 <option value="manual">-- Manual Entry (नया छात्र नाम स्वयं लिखें) --</option>
-                {admissions.map((a) => (
+                {selectableAdmissions.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.studentName} ({a.className} · {a.admissionNo})
                   </option>
@@ -1467,6 +1586,12 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                   className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
                 />
               </div>
+              {stuCardSuccess && (
+                <div className="sm:col-span-2 px-3 py-2 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs font-semibold text-[#15803D] flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{stuCardSuccess}</span>
+                </div>
+              )}
               {stuCardError && (
                 <div className="sm:col-span-2 px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#B91C1C]">
                   {stuCardError}
@@ -1493,22 +1618,24 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                     <Save className="w-4 h-4" />
                     <span>{savingStuCard ? 'Saving...' : 'Submit & Save Student I-Card'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleDownloadStudentCard}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
-                  >
-                    <Printer className="w-4 h-4" />
-                    <span>Download / Print</span>
-                  </button>
+                  <DocumentExportButtons
+                    compact
+                    locked={!isStudentCardApproved}
+                    onDownloadJpg={() => handleDownloadStudentCard('jpg')}
+                    onDownloadPdf={() => handleDownloadStudentCard('pdf')}
+                    onPrint={() => handleDownloadStudentCard('print')}
+                  />
                 </div>
               </div>
             </div>
-          </div>
+          </form>
 
           {/* Printable Student ID Card Preview */}
           <div className="lg:col-span-6 flex justify-center">
-            <div className="print-only-area w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-sm">
+            <div
+              ref={studentCardRef}
+              className="print-only-area w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-sm"
+            >
               <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
               <div className="bg-[#1E3A8A] text-white px-3.5 py-3 flex items-center gap-3">
                 <img
@@ -1526,8 +1653,8 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 </div>
               </div>
 
-              <div className="bg-[#9A3412] text-white text-center py-1 text-[11px] font-semibold tracking-wider uppercase">
-                Student Identity Card · {studentCard.academicYear}
+              <div className="bg-[#9A3412] text-white text-center py-1 text-[10.5px] font-semibold tracking-wider uppercase">
+                Student Identity Card · {studentCard.academicYear} · UDISE {settings.udiseCode}
               </div>
 
               <div className="p-4 flex flex-col items-center space-y-3.5">
@@ -1595,9 +1722,12 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                   </div>
                 </dl>
 
-                <div className="w-full flex items-end justify-between gap-2 pt-3 border-t border-[#E5E0D8] text-[9.5px] text-[#57534E]">
-                  <span className="font-mono-tabular shrink-0">UDISE: {settings.udiseCode}</span>
-                  <IcardSignStampBlock settings={settings} roleLabel="Principal Signature & Seal" />
+                <div className="w-full flex items-start justify-between gap-2 pt-2.5 border-t border-[#E5E0D8]">
+                  <IcardClassTeacherSignBlock settings={settings} />
+                  <IcardSignStampBlock
+                    settings={settings}
+                    roleLabel="Issuing Authority · Principal"
+                  />
                 </div>
               </div>
             </div>
@@ -1608,7 +1738,14 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
       {/* TAB 3: STAFF I-CARD (FRONT WITH QR + BACK WITH DETAILS & BARCODE) */}
       {activeTab === 'staff-id' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-          <div className="no-print xl:col-span-5 bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSaveStaffCardRequest();
+            }}
+            className="no-print xl:col-span-5 bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-xl font-bold text-[#1C1917]">
                 Staff I-Card Generator (शिक्षक / कर्मी पहचान पत्र)
@@ -1665,7 +1802,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg bg-white"
               >
                 <option value="manual">-- Manual Entry (नया स्टाफ नाम स्वयं लिखें) --</option>
-                {staffList.map((s) => (
+                {selectableStaff.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name} ({s.designation})
                   </option>
@@ -1846,6 +1983,13 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 <span className="text-[#1C1917]">{EMPLOYER_DEO_ADDRESS}</span>
               </div>
 
+              {staffCardSuccess && (
+                <div className="sm:col-span-2 px-3 py-2 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs font-semibold text-[#15803D] flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{staffCardSuccess}</span>
+                </div>
+              )}
+
               {staffCardError && (
                 <div className="sm:col-span-2 px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#B91C1C]">
                   {staffCardError}
@@ -1873,18 +2017,18 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                     <Save className="w-4 h-4" />
                     <span>{savingStaffCard ? 'Saving...' : 'Submit & Save Staff I-Card'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleDownloadStaffCard}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#9A3412] rounded-lg hover:bg-[#7C2D12]"
-                  >
-                    <Printer className="w-4 h-4" />
-                    <span>Download / Print</span>
-                  </button>
+                  <DocumentExportButtons
+                    compact
+                    primaryTone="terracotta"
+                    locked={!isStaffCardApproved}
+                    onDownloadJpg={() => handleDownloadStaffCard('jpg')}
+                    onDownloadPdf={() => handleDownloadStaffCard('pdf')}
+                    onPrint={() => handleDownloadStaffCard('print')}
+                  />
                 </div>
               </div>
             </div>
-          </div>
+          </form>
 
           {/* Printable Staff Front + Back ID Card Preview */}
           <div className="xl:col-span-7">
@@ -1893,6 +2037,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
               settings={settings}
               logoUrl={logoUrl}
               isApproved={isStaffCardApproved}
+              cardPairRef={staffCardPairRef}
             />
           </div>
         </div>

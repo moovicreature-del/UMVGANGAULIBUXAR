@@ -6,7 +6,12 @@ import './schoolPortal.css';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   try {
-    registerSW({ immediate: true });
+    registerSW({
+      immediate: true,
+      onRegisterError() {
+        // Ignore SW registration error in restricted preview frames
+      },
+    });
   } catch {
     // ignore SW registration failure in restricted environments
   }

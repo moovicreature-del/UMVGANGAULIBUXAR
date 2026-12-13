@@ -28,6 +28,12 @@ export function resolvePrincipalStampUrl(settings?: Partial<SchoolSettings>): st
   return raw || DEFAULT_PRINCIPAL_STAMP_URL;
 }
 
+export function resolveClassTeacherSignatureUrl(settings?: Partial<SchoolSettings>): string {
+  const raw = settings?.classTeacherSignatureUrl?.trim();
+  if (raw === REMOVED_ASSET_SENTINEL) return '';
+  return raw || '';
+}
+
 export type SignStampVariant = 'icard' | 'marksheet' | 'certificate' | 'form';
 
 interface PrincipalSignStampBlockProps {
@@ -44,50 +50,60 @@ interface PrincipalSignStampBlockProps {
 const VARIANT_METRICS: Record<
   SignStampVariant,
   {
+    stageHeightClass: string;
     stampClass: string;
     sigBoxClass: string;
+    overlapClass: string;
+    teacherSigClass: string;
     lineClass: string;
     nameClass: string;
     roleClass: string;
     subClass: string;
-    gapClass: string;
   }
 > = {
   icard: {
-    stampClass: 'w-[70px] h-[25px]',
+    stageHeightClass: 'h-[40px]',
+    stampClass: 'w-[72px] h-[25px]',
     sigBoxClass: 'w-[66px] h-[18px]',
+    overlapClass: '-mb-1.5 z-10',
+    teacherSigClass: 'max-h-[30px] max-w-[92px]',
     lineClass: 'w-full pt-0.5 border-t border-dashed border-[#D6CEBE]',
-    nameClass: 'text-[9px] font-bold text-[#1C1917] leading-tight',
-    roleClass: 'text-[7.5px] text-[#57534E] leading-tight',
-    subClass: 'text-[7px] text-[#78716C] leading-tight',
-    gapClass: 'gap-0.5',
+    nameClass: 'text-[8.5px] font-bold text-[#1C1917] leading-tight',
+    roleClass: 'text-[7px] font-semibold text-[#57534E] leading-tight',
+    subClass: 'text-[6.5px] text-[#78716C] leading-tight',
   },
   marksheet: {
-    stampClass: 'w-[146px] h-[56px]',
-    sigBoxClass: 'w-[114px] h-[36px]',
-    lineClass: 'pt-1 border-t border-dashed border-[#D6CEBE] pl-4',
+    stageHeightClass: 'h-[76px]',
+    stampClass: 'w-[140px] h-[50px]',
+    sigBoxClass: 'w-[116px] h-[34px]',
+    overlapClass: '-mb-2.5 z-10',
+    teacherSigClass: 'max-h-[48px] max-w-[156px]',
+    lineClass: 'w-full pt-1 border-t border-dashed border-[#D6CEBE]',
     nameClass: 'text-xs font-bold text-[#1C1917] leading-tight',
-    roleClass: 'text-[11px] text-[#57534E] leading-tight',
-    subClass: 'text-[10px] text-[#78716C] leading-tight',
-    gapClass: 'gap-2.5',
+    roleClass: 'text-[10.5px] font-semibold text-[#57534E] leading-tight',
+    subClass: 'text-[9.5px] text-[#78716C] leading-tight',
   },
   certificate: {
-    stampClass: 'w-[154px] h-[60px]',
-    sigBoxClass: 'w-[132px] h-[40px]',
-    lineClass: 'w-52 border-b border-dashed pb-0.5',
-    nameClass: 'text-[10.5px] font-semibold text-[#44403C] leading-tight',
-    roleClass: 'text-xs font-bold leading-snug',
-    subClass: 'text-[10px] uppercase tracking-wider text-[#78716C]',
-    gapClass: 'gap-2',
+    stageHeightClass: 'h-[82px]',
+    stampClass: 'w-[146px] h-[54px]',
+    sigBoxClass: 'w-[126px] h-[36px]',
+    overlapClass: '-mb-2.5 z-10',
+    teacherSigClass: 'max-h-[52px] max-w-[165px]',
+    lineClass: 'w-52 border-t border-dashed pt-1',
+    nameClass: 'text-xs font-bold text-[#1C1917] leading-tight',
+    roleClass: 'text-[11px] font-bold leading-snug',
+    subClass: 'text-[9.5px] uppercase tracking-wider text-[#78716C]',
   },
   form: {
-    stampClass: 'w-[138px] h-[54px]',
-    sigBoxClass: 'w-[110px] h-[34px]',
-    lineClass: 'pt-1 border-t border-dashed border-[#D6CEBE] pl-4',
+    stageHeightClass: 'h-[72px]',
+    stampClass: 'w-[134px] h-[48px]',
+    sigBoxClass: 'w-[110px] h-[32px]',
+    overlapClass: '-mb-2.5 z-10',
+    teacherSigClass: 'max-h-[46px] max-w-[150px]',
+    lineClass: 'w-full pt-1 border-t border-dashed border-[#D6CEBE]',
     nameClass: 'text-xs font-bold text-[#1C1917] leading-tight',
-    roleClass: 'text-[10px] text-[#57534E] leading-tight',
-    subClass: 'text-[9.5px] text-[#78716C] leading-tight',
-    gapClass: 'gap-2',
+    roleClass: 'text-[10px] font-semibold text-[#57534E] leading-tight',
+    subClass: 'text-[9px] text-[#78716C] leading-tight',
   },
 };
 
@@ -146,50 +162,106 @@ export const PrincipalSignStampBlock: React.FC<PrincipalSignStampBlockProps> = (
 
   if (variant === 'certificate') {
     return (
-      <div className="flex flex-col items-center text-center pt-1">
+      <div className="flex flex-col items-center text-center">
+        <div className={`${m.stageHeightClass} flex flex-col items-center justify-end pb-0.5`}>
+          {sigUrl && (
+            <div className={m.overlapClass}>
+              <PrincipalSignatureImg src={sigUrl} boxClassName={m.sigBoxClass} />
+            </div>
+          )}
+          <PrincipalStampImg src={stampUrl} className={`${m.stampClass} opacity-95`} />
+        </div>
         <div
-          className={`flex items-end justify-center ${m.gapClass} ${m.lineClass}`}
+          className={`${m.lineClass} flex flex-col items-center justify-center px-2`}
           style={{ borderColor: borderColor || '#1E3A8A' }}
         >
-          <PrincipalStampImg src={stampUrl} className={`${m.stampClass} opacity-95`} />
-          <PrincipalSignatureImg src={sigUrl} boxClassName={m.sigBoxClass} />
-        </div>
-        <div className="min-h-[34px] flex flex-col items-center justify-center pt-1.5 px-2">
-          <p className={m.roleClass} style={{ color: labelColor || '#1E3A8A' }}>
-            {roleLabel || 'Pradhanaadhyapak (Principal)'}
-          </p>
           {!hideNameBelow && <p className={m.nameClass}>{principalName}</p>}
+          <p className={m.roleClass} style={{ color: labelColor || '#1E3A8A' }}>
+            {roleLabel || 'Issuing Authority · Pradhanaadhyapak (Principal)'}
+          </p>
+          <p className={`${m.subClass} pt-0.5`}>{subLabel || 'Official Stamp & Signature'}</p>
         </div>
-        <p className={`${m.subClass} pt-0.5`}>{subLabel || 'Official Stamp & Signature'}</p>
       </div>
     );
   }
 
   const isCenter = align === 'center';
 
-  if (variant === 'icard') {
-    return (
-      <div
-        className={`flex flex-col ${
-          isCenter ? 'items-center text-center' : 'items-end text-right'
-        } shrink-0`}
-      >
-        <div
-          className={`flex flex-col ${
-            isCenter ? 'items-center' : 'items-center'
-          } mb-0.5`}
-        >
+  return (
+    <div
+      className={`flex flex-col ${
+        isCenter ? 'items-center text-center' : 'items-end text-right'
+      } shrink-0`}
+    >
+      <div className="inline-flex flex-col items-center">
+        <div className={`${m.stageHeightClass} flex flex-col items-center justify-end pb-0.5`}>
           {sigUrl && (
-            <div className="-mb-0.5 z-10">
+            <div className={m.overlapClass}>
               <PrincipalSignatureImg src={sigUrl} boxClassName={m.sigBoxClass} />
             </div>
           )}
           <PrincipalStampImg src={stampUrl} className={`${m.stampClass} opacity-95`} />
         </div>
-        <div className={m.lineClass}>
-          <p className={m.nameClass}>{principalName}</p>
-          <p className={m.roleClass}>{roleLabel || 'Pradhanaadhyapak (Principal)'}</p>
+        <div className={`${m.lineClass} text-center px-3`}>
+          {!hideNameBelow && <p className={m.nameClass}>{principalName}</p>}
+          <p className={m.roleClass}>
+            {roleLabel || 'Issuing Authority · Pradhanaadhyapak (Principal)'}
+          </p>
           {subLabel && <p className={m.subClass}>{subLabel}</p>}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface ClassTeacherSignBlockProps {
+  settings: SchoolSettings;
+  variant: Exclude<SignStampVariant, 'icard'>;
+  nameOverride?: string;
+  roleLabel?: string;
+  subLabel?: string;
+  borderColor?: string;
+  labelColor?: string;
+  align?: 'left' | 'center';
+}
+
+export const ClassTeacherSignBlock: React.FC<ClassTeacherSignBlockProps> = ({
+  settings,
+  variant,
+  nameOverride,
+  roleLabel,
+  subLabel,
+  borderColor,
+  labelColor,
+  align = variant === 'certificate' ? 'center' : 'left',
+}) => {
+  const m = VARIANT_METRICS[variant];
+  const sigUrl = resolveClassTeacherSignatureUrl(settings);
+  const displayName =
+    nameOverride?.trim() || settings.classTeacherName?.trim() || 'Class Teacher';
+
+  if (variant === 'certificate') {
+    return (
+      <div className="flex flex-col items-center text-center">
+        <div className={`${m.stageHeightClass} flex items-end justify-center pb-0.5`}>
+          {sigUrl && (
+            <img
+              src={sigUrl}
+              alt="Class Teacher Signature"
+              referrerPolicy="no-referrer"
+              className={`${m.teacherSigClass} object-contain mix-blend-multiply select-none`}
+            />
+          )}
+        </div>
+        <div
+          className={`${m.lineClass} flex flex-col items-center justify-center px-2`}
+          style={{ borderColor: borderColor || '#1E3A8A' }}
+        >
+          <p className={m.nameClass}>{displayName}</p>
+          <p className={m.roleClass} style={{ color: labelColor || '#1E3A8A' }}>
+            {roleLabel || 'Coordinator / Class Teacher'}
+          </p>
+          <p className={`${m.subClass} pt-0.5`}>{subLabel || 'Signature & Date'}</p>
         </div>
       </div>
     );
@@ -198,21 +270,25 @@ export const PrincipalSignStampBlock: React.FC<PrincipalSignStampBlockProps> = (
   return (
     <div
       className={`flex flex-col ${
-        isCenter ? 'items-center text-center' : 'items-end text-right'
+        align === 'center' ? 'items-center text-center' : 'items-start text-left'
       } shrink-0`}
     >
-      <div
-        className={`flex items-end ${
-          isCenter ? 'justify-center' : 'justify-end'
-        } ${m.gapClass} mb-0.5`}
-      >
-        <PrincipalStampImg src={stampUrl} className={`${m.stampClass} opacity-95`} />
-        <PrincipalSignatureImg src={sigUrl} boxClassName={m.sigBoxClass} />
-      </div>
-      <div className={m.lineClass}>
-        <p className={m.nameClass}>{principalName}</p>
-        <p className={m.roleClass}>{roleLabel || 'Pradhanaadhyapak (Principal)'}</p>
-        {subLabel && <p className={m.subClass}>{subLabel}</p>}
+      <div className="inline-flex flex-col items-center min-w-[165px]">
+        <div className={`${m.stageHeightClass} flex items-end justify-center pb-0.5`}>
+          {sigUrl && (
+            <img
+              src={sigUrl}
+              alt="Class Teacher Signature"
+              referrerPolicy="no-referrer"
+              className={`${m.teacherSigClass} object-contain mix-blend-multiply select-none`}
+            />
+          )}
+        </div>
+        <div className={`${m.lineClass} text-center px-3`}>
+          <p className={m.nameClass}>{displayName}</p>
+          <p className={m.roleClass}>{roleLabel || 'Class Teacher Signature (वर्ग शिक्षक)'}</p>
+          {subLabel && <p className={m.subClass}>{subLabel}</p>}
+        </div>
       </div>
     </div>
   );

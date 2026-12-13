@@ -11,6 +11,7 @@ import {
 import { SchoolSettings } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { OFFICIAL_SCHOOL_WEBSITE_URL } from '../utils/pdfPosterBuilder';
 
 interface WebsiteDownloadModalProps {
   isOpen: boolean;
@@ -29,8 +30,7 @@ export const WebsiteDownloadModal: React.FC<WebsiteDownloadModalProps> = ({
 
   if (!isOpen) return null;
 
-  const portalUrl =
-    typeof window !== 'undefined' ? window.location.origin + window.location.pathname : '';
+  const portalUrl = OFFICIAL_SCHOOL_WEBSITE_URL;
 
   const handleInstallApp = async () => {
     setInstallFeedback('');
@@ -53,7 +53,7 @@ export const WebsiteDownloadModal: React.FC<WebsiteDownloadModalProps> = ({
   };
 
   const handleDownloadShortcut = () => {
-    const safeUrl = portalUrl || 'https://localhost:3000/';
+    const safeUrl = portalUrl;
     const htmlContent = `<!doctype html>
 <html lang="hi">
 <head>

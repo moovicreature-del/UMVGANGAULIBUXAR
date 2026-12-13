@@ -25,11 +25,11 @@ export const SCHOOL_IMAGES = {
 };
 
 export const DAY_SHIFT_PERIODS: TimingPeriod[] = [
-  { label: 'Prayer & Assembly', labelHi: 'चेतना सत्र एवं प्रार्थना', time: '09:00 AM - 09:30 AM', activity: 'Morning assembly, Bihar state prayer, attendance & newspaper reading' },
-  { label: '1st Period', labelHi: 'प्रथम घंटी', time: '09:30 AM - 10:15 AM', activity: 'Core Language / Mathematics instruction' },
-  { label: '2nd Period', labelHi: 'द्वितीय घंटी', time: '10:15 AM - 11:00 AM', activity: 'Science & Social Science classes' },
-  { label: '3rd Period', labelHi: 'तृतीय घंटी', time: '11:00 AM - 11:45 AM', activity: 'Board subject lecture & lab practice' },
-  { label: '4th Period', labelHi: 'चतुर्थ घंटी', time: '11:45 AM - 12:30 PM', activity: 'Elective / Stream subject period' },
+  { label: 'Prayer & Assembly', labelHi: 'चेतना सत्र एवं प्रार्थना', time: '09:30 AM - 09:50 AM', activity: 'Morning assembly, Bihar state prayer, attendance & newspaper reading' },
+  { label: '1st Period', labelHi: 'प्रथम घंटी', time: '09:50 AM - 10:30 AM', activity: 'Core Language / Mathematics instruction' },
+  { label: '2nd Period', labelHi: 'द्वितीय घंटी', time: '10:30 AM - 11:10 AM', activity: 'Science & Social Science classes' },
+  { label: '3rd Period', labelHi: 'तृतीय घंटी', time: '11:10 AM - 11:50 AM', activity: 'Board subject lecture & lab practice' },
+  { label: '4th Period', labelHi: 'चतुर्थ घंटी', time: '11:50 AM - 12:30 PM', activity: 'Elective / Stream subject period' },
   { label: 'Mid-Day / Tiffin Break', labelHi: 'मध्यांतर / मध्याह्न भोजन', time: '12:30 PM - 01:10 PM', activity: 'Recess & MDM / Nutrition break' },
   { label: '5th Period', labelHi: 'पंचम घंटी', time: '01:10 PM - 01:55 PM', activity: 'Afternoon academic session' },
   { label: '6th Period', labelHi: 'षष्ठम घंटी', time: '01:55 PM - 02:40 PM', activity: 'ICT Lab / Smart Class / Practical' },
@@ -69,7 +69,7 @@ export const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
   principalStampUrl: DEFAULT_PRINCIPAL_STAMP_URL,
   currentShift: 'Day',
   effectiveDate: '01 Dec 2026',
-  timingsNote: 'Bihar Government Education Department standard Day Shift (09:00 AM to 04:00 PM) with Mission Daksh remedial support.',
+  timingsNote: 'Bihar Government Education Department standard Day Shift (09:30 AM to 04:00 PM) with Mission Daksh remedial support.',
   periods: DAY_SHIFT_PERIODS,
 };
 
@@ -214,12 +214,12 @@ export const DEFAULT_NOTICES: SchoolNotice[] = [
   },
   {
     id: 'not-4',
-    title: 'Winter Session School Timings Update (09:00 AM - 04:00 PM)',
+    title: 'Winter Session School Timings Update (09:30 AM to 04:00 PM)',
     titleHi: 'शीतकालीन विद्यालय समय-सारणी निर्देश',
     category: 'Bihar Govt Order',
     noticeNumber: 'DEOBXR/2026/492',
     publishDate: '28 Nov 2026',
-    summary: 'As per District Education Officer (DEO) Buxar directive, all classes will operate from 09:00 AM to 04:00 PM with Mission Daksh remedial session from 02:40 PM.',
+    summary: 'As per District Education Officer (DEO) Buxar directive, all classes will operate from 09:30 AM to 04:00 PM with Mission Daksh remedial session from 02:40 PM.',
     isUrgent: false,
   },
 ];

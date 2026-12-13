@@ -81,6 +81,7 @@ function SchoolPortalContent() {
     syllabusList,
     occasions,
     leadershipList,
+    leadershipReady,
     schoolLogos,
     activeLogoUrl,
     certificates,
@@ -353,12 +354,17 @@ function SchoolPortalContent() {
             settings={settings}
             logoUrl={activeLogoUrl}
             staffList={staffList}
+            admissions={admissions}
+            certificates={certificates}
+            marksheets={marksheets}
             occasions={occasions}
             leadershipList={leadershipList}
+            leadershipReady={leadershipReady}
             notices={notices}
             holidays={holidays}
             loggedInStaff={loggedInStaff}
             onNavigate={setActiveSection}
+            onVerifyMobile={verifyMobileForDownload}
           />
         )}
 
@@ -388,6 +394,7 @@ function SchoolPortalContent() {
             admissions={admissions}
             staffList={staffList}
             isAdmin={isAdmin}
+            verifiedMobile={verifiedDownloadUser?.mobile || ''}
             onSubmitAdmission={submitAdmission}
             onSubmitStudentCardRequest={submitStudentCardRequest}
             onSubmitStaffCardRequest={submitStaffCardRequest}
@@ -408,6 +415,7 @@ function SchoolPortalContent() {
             examSchedules={examSchedules}
             marksheets={marksheets}
             isAdmin={isAdmin}
+            verifiedMobile={verifiedDownloadUser?.mobile || ''}
             onSaveMarksheet={saveMarksheet}
             onTogglePublishMarksheet={togglePublishMarksheet}
             onSetMarksheetApproval={setMarksheetApprovalStatus}
@@ -434,6 +442,7 @@ function SchoolPortalContent() {
             certificates={certificates}
             examSchedules={examSchedules}
             isAdmin={isAdmin}
+            verifiedMobile={verifiedDownloadUser?.mobile || ''}
             onNavigate={setActiveSection}
             onOpenSignaturesManager={() => openControlCenterAt('signatures')}
             onSaveCertificate={saveCertificate}
@@ -480,6 +489,7 @@ function SchoolPortalContent() {
             staffList={staffList}
             certificates={certificates}
             isAdmin={isAdmin}
+            verifiedMobile={verifiedDownloadUser?.mobile || ''}
             onSaveCertificate={saveCertificate}
             onSetCertificateApproval={setCertificateApprovalStatus}
             onDeleteCertificate={deleteCertificate}
@@ -594,6 +604,7 @@ function SchoolPortalContent() {
         isOpen={showShareWebsite}
         onClose={() => setShowShareWebsite(false)}
         settings={settings}
+        logoUrl={activeLogoUrl}
       />
     </div>
   );

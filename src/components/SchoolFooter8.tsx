@@ -1,8 +1,13 @@
 import React from 'react';
-import { Download, Share2 } from 'lucide-react';
+import { Download, Facebook, MessageCircle, Share2 } from 'lucide-react';
 import { SchoolSettings, PortalSection } from '../types';
 import { resolvePrincipalName } from './PrincipalSignStampBlock';
 import { useLanguage } from '../contexts/LanguageContext';
+import {
+  OFFICIAL_FACEBOOK_URL,
+  OFFICIAL_WHATSAPP_CHAT_URL,
+  OFFICIAL_WHATSAPP_DISPLAY,
+} from '../utils/pdfPosterBuilder';
 
 interface SchoolFooterProps {
   settings: SchoolSettings;
@@ -181,6 +186,31 @@ export const SchoolFooter: React.FC<SchoolFooterProps> = ({
             <p className="text-xs text-[#A8A29E] pt-1">
               {t('Principal', 'प्रधानाध्यापक')}: {principalName}
             </p>
+            <div className="pt-3 border-t border-[#292524] space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#A8A29E]">
+                {t('Official Social Media', 'आधिकारिक सोशल मीडिया')}
+              </p>
+              <div className="flex flex-col gap-2">
+                <a
+                  href={OFFICIAL_FACEBOOK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 text-xs font-semibold text-[#93C5FD] hover:text-white transition-colors"
+                >
+                  <Facebook className="w-4 h-4 shrink-0" />
+                  <span>{t('Facebook School Page', 'फेसबुक स्कूल पेज')}</span>
+                </a>
+                <a
+                  href={OFFICIAL_WHATSAPP_CHAT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 text-xs font-semibold text-[#86EFAC] hover:text-white transition-colors font-mono-tabular"
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0" />
+                  <span>WhatsApp: {OFFICIAL_WHATSAPP_DISPLAY}</span>
+                </a>
+              </div>
+            </div>
           </div>
         </div>
       </div>

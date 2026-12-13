@@ -6,7 +6,7 @@ import {
   CertificateThemeStyle,
   SchoolSettings,
 } from '../types';
-import { PrincipalSignStampBlock, REMOVED_ASSET_SENTINEL } from './PrincipalSignStampBlock';
+import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
 
 export const CERT_ROLE_OPTIONS: Array<{
   role: CertificateRecipientRole;
@@ -308,6 +308,7 @@ interface CertificateLandscapeSheetProps {
   settings: SchoolSettings;
   logoUrl: string;
   showPhoto?: boolean;
+  sheetRef?: React.Ref<HTMLDivElement>;
 }
 
 export const CertificateLandscapeSheet: React.FC<CertificateLandscapeSheetProps> = ({
@@ -315,19 +316,16 @@ export const CertificateLandscapeSheet: React.FC<CertificateLandscapeSheetProps>
   settings,
   logoUrl,
   showPhoto = true,
+  sheetRef,
 }) => {
   const theme = CERT_THEME_CONFIG[cert.themeStyle] || CERT_THEME_CONFIG['royal-gold'];
   const roleHindiLabel =
     CERT_ROLE_OPTIONS.find((r) => r.role === cert.recipientRole)?.labelHi || cert.recipientRole;
 
-  const classTeacherSig =
-    settings.classTeacherSignatureUrl && settings.classTeacherSignatureUrl !== REMOVED_ASSET_SENTINEL
-      ? settings.classTeacherSignatureUrl
-      : '';
-
   return (
     <div className="overflow-x-auto pb-2">
       <div
+        ref={sheetRef}
         className="print-only-area print-landscape-area relative w-full min-w-[880px] max-w-[1060px] mx-auto aspect-[297/210] rounded-xl shadow-lg overflow-hidden flex flex-col"
         style={{
           backgroundColor: theme.paperBg,
@@ -541,46 +539,27 @@ export const CertificateLandscapeSheet: React.FC<CertificateLandscapeSheetProps>
           </div>
 
           {/* 4. SYMMETRIC SIGNATURE, OFFICIAL STAMP & 3D EMBOSSED GOVERNMENT SEAL */}
-          <div className="relative z-10 grid grid-cols-3 items-center gap-6 px-6 sm:px-8 pt-2 pb-1">
-            {/* Left Signatory (Class Teacher / Coordinator) — Matched vertical baseline */}
-            <div className="flex flex-col items-center text-center pt-1">
-              <div
-                className="w-48 h-[60px] border-b border-dashed flex items-end justify-center pb-0.5"
-                style={{ borderColor: theme.primaryHex }}
-              >
-                {classTeacherSig && (
-                  <img
-                    src={classTeacherSig}
-                    alt="Class Teacher Signature"
-                    className="max-h-11 max-w-[155px] object-contain mix-blend-multiply"
-                  />
-                )}
-              </div>
-              <div className="min-h-[34px] flex flex-col items-center justify-center pt-1.5 px-2">
-                <p className="text-xs font-bold leading-snug" style={{ color: theme.primaryHex }}>
-                  {cert.signatoryLeftLabel || 'Coordinator / Class Teacher'}
-                </p>
-                {settings.classTeacherName && (
-                  <p className="text-[10.5px] font-semibold text-[#44403C]">
-                    {settings.classTeacherName}
-                  </p>
-                )}
-              </div>
-              <p className="text-[10px] uppercase tracking-wider text-[#78716C] pt-0.5">
-                Signature &amp; Date
-              </p>
-            </div>
+          <div className="relative z-10 grid grid-cols-3 items-start gap-6 px-6 sm:px-8 pt-2 pb-1">
+            {/* Left Signatory (Class Teacher / Coordinator) — Matched vertical baseline parallel to Principal */}
+            <ClassTeacherSignBlock
+              settings={settings}
+              variant="certificate"
+              roleLabel={cert.signatoryLeftLabel || 'Coordinator / Class Teacher'}
+              subLabel="Signature & Date"
+              borderColor={theme.primaryHex}
+              labelColor={theme.primaryHex}
+            />
 
             {/* Center 3D Seal */}
-            <div className="flex items-center justify-center">
+            <div className="flex items-center justify-center self-center">
               <EmbossedGovtSeal3D accentHex={theme.sealInner} udiseCode={settings.udiseCode} />
             </div>
 
-            {/* Right Signatory (Principal Official Stamp + Signature + Anil Kumar Pandey) */}
+            {/* Right Signatory (Principal Signature above Official Stamp above Name) */}
             <PrincipalSignStampBlock
               settings={settings}
               variant="certificate"
-              roleLabel={cert.signatoryRightLabel || 'Pradhanaadhyapak (Principal)'}
+              roleLabel={cert.signatoryRightLabel || 'Issuing Authority · Pradhanaadhyapak (Principal)'}
               subLabel="Official Stamp & Signature"
               borderColor={theme.primaryHex}
               labelColor={theme.primaryHex}

@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 
 export type PortalLanguage = 'en' | 'hi';
 
-const LANG_STORAGE_KEY = 'umvg_portal_lang';
+const LANG_STORAGE_KEY = 'umvg_portal_lang_v2';
 
 interface LanguageContextValue {
   lang: PortalLanguage;
@@ -13,20 +13,20 @@ interface LanguageContextValue {
 }
 
 const LanguageContext = createContext<LanguageContextValue>({
-  lang: 'en',
-  isHi: false,
+  lang: 'hi',
+  isHi: true,
   setLang: () => {},
   toggleLang: () => {},
-  t: (enText) => enText,
+  t: (_enText, hiText) => hiText,
 });
 
 function readStoredLanguage(): PortalLanguage {
-  if (typeof window === 'undefined') return 'en';
+  if (typeof window === 'undefined') return 'hi';
   try {
     const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
-    return saved === 'hi' ? 'hi' : 'en';
+    return saved === 'en' ? 'en' : 'hi';
   } catch {
-    return 'en';
+    return 'hi';
   }
 }
 
@@ -49,7 +49,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const toggleLang = useCallback(() => {
-    setLangState((prev) => (prev === 'en' ? 'hi' : 'en'));
+    setLangState((prev) => (prev === 'hi' ? 'en' : 'hi'));
   }, []);
 
   const t = useCallback(

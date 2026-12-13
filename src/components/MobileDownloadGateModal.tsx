@@ -33,6 +33,12 @@ export const MobileDownloadGateModal: React.FC<MobileDownloadGateModalProps> = (
 
   const isRejected = approvalStatus === 'Rejected';
 
+  const handleClose = () => {
+    setMobile('');
+    setError('');
+    onClose();
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -48,6 +54,8 @@ export const MobileDownloadGateModal: React.FC<MobileDownloadGateModalProps> = (
       } else {
         setError(res.error || 'Registered mobile number verification failed.');
       }
+    } catch {
+      setError('Verification failed. Please try again.');
     } finally {
       setVerifying(false);
     }
@@ -65,7 +73,7 @@ export const MobileDownloadGateModal: React.FC<MobileDownloadGateModalProps> = (
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close"
             className="p-1.5 rounded-lg hover:bg-[#F5F0E6]"
           >

@@ -340,7 +340,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
     alternatePhone: '',
     email: '',
     bloodGroup: 'B+',
-    address: settings.address,
+    address: '',
     academicYear: '2026-27',
     photoDataUrl: '',
     status: 'Approved' as AdmissionRecord['status'],
@@ -562,10 +562,16 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
     w = 480,
     h = 480
   ) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
-    const compressed = await compressImageFile(file, w, h, 0.78);
-    cb(compressed);
+    try {
+      const compressed = await compressImageFile(file, w, h, 0.78);
+      cb(compressed);
+    } catch {
+      flagError('Unable to process selected image.');
+    }
   };
 
   const activePrincipalSigUrl = resolvePrincipalSignatureUrl(settings);
@@ -877,6 +883,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                 </div>
 
                 <form
+                  autoComplete="off"
                   onSubmit={async (e) => {
                     e.preventDefault();
                     if (!mobForm.fullName.trim()) {
@@ -1435,6 +1442,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
           {activeTab === 'staff' && (
             <div className="space-y-6">
               <form
+                autoComplete="off"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!staffForm.name.trim()) {
@@ -1562,6 +1570,27 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                       onClick={() => {
                         setStaffEditId(undefined);
                         setStaffLoginPasswordDraft('');
+                        setStaffForm({
+                          staffCode: '',
+                          name: '',
+                          nameHi: '',
+                          designation: 'Secondary Teacher (TGT)',
+                          subject: '',
+                          qualification: '',
+                          teacherType: 'BPSC TRE',
+                          joiningYear: '2026',
+                          dateOfJoining: '',
+                          pranNumber: '',
+                          mobileForIdCard: '',
+                          alternateMobile: '',
+                          bloodGroup: 'O+',
+                          email: '',
+                          correspondenceAddress: '',
+                          photoDataUrl: '',
+                          isActive: true,
+                          downloadApproved: true,
+                          assignedClass: '',
+                        });
                       }}
                       className="text-xs text-[#9A3412] underline shrink-0"
                     >
@@ -1978,6 +2007,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
           {activeTab === 'leadership' && (
             <div className="space-y-6">
               <form
+                autoComplete="off"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!leaderForm.name.trim() || !leaderForm.designation.trim()) {
@@ -2035,7 +2065,21 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   {leaderEditId && (
                     <button
                       type="button"
-                      onClick={() => setLeaderEditId(undefined)}
+                      onClick={() => {
+                        setLeaderEditId(undefined);
+                        setLeaderForm({
+                          seniorityRank: leadershipList.length + 1,
+                          authorityLevel: 'Other Official',
+                          name: '',
+                          nameHi: '',
+                          designation: '',
+                          designationHi: '',
+                          photoDataUrl: '',
+                          mobile: '',
+                          alternateMobile: '',
+                          email: '',
+                        });
+                      }}
                       className="text-xs text-[#9A3412] underline"
                     >
                       Clear Edit
@@ -2203,6 +2247,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
           {activeTab === 'students' && (
             <div className="space-y-6">
               <form
+                autoComplete="off"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!stuForm.studentName.trim()) {
@@ -2225,12 +2270,16 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   if (stuEditId) {
                     await onUpdateAdmission({
                       ...stuForm,
+                      address: stuForm.address.trim() || settings.address,
                       id: stuEditId,
                     });
                     notify(`Student record updated: ${stuForm.studentName}`);
                   } else {
                     await onSubmitAdmission({
                       ...stuForm,
+                      motherName: stuForm.motherName.trim() || 'Guardian',
+                      dob: stuForm.dob.trim() || '2010-01-01',
+                      address: stuForm.address.trim() || settings.address,
                       admissionNo:
                         stuForm.admissionNo ||
                         `UMVG-2026-${String(admissions.length + 101).padStart(3, '0')}`,
@@ -2254,7 +2303,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     alternatePhone: '',
                     email: '',
                     bloodGroup: 'B+',
-                    address: settings.address,
+                    address: '',
                     academicYear: '2026-27',
                     photoDataUrl: '',
                     status: 'Approved',
@@ -2270,7 +2319,30 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   {stuEditId && (
                     <button
                       type="button"
-                      onClick={() => setStuEditId(undefined)}
+                      onClick={() => {
+                        setStuEditId(undefined);
+                        setStuForm({
+                          admissionNo: '',
+                          studentName: '',
+                          fatherName: '',
+                          motherName: '',
+                          dob: '',
+                          gender: 'Male',
+                          className: 'Class 10',
+                          stream: 'General',
+                          rollNo: '',
+                          category: 'OBC',
+                          phone: '',
+                          alternatePhone: '',
+                          email: '',
+                          bloodGroup: 'B+',
+                          address: '',
+                          academicYear: '2026-27',
+                          photoDataUrl: '',
+                          status: 'Approved',
+                          downloadApproved: true,
+                        });
+                      }}
                       className="text-xs text-[#9A3412] underline"
                     >
                       Clear Edit
@@ -2508,6 +2580,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
           {activeTab === 'occasions' && (
             <div className="space-y-6">
               <form
+                autoComplete="off"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!occForm.title.trim() || !occForm.photoDataUrl) return;
@@ -2540,7 +2613,17 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   {occEditId && (
                     <button
                       type="button"
-                      onClick={() => setOccEditId(undefined)}
+                      onClick={() => {
+                        setOccEditId(undefined);
+                        setOccForm({
+                          title: '',
+                          titleHi: '',
+                          category: 'School Event',
+                          eventDate: new Date().toISOString().slice(0, 10),
+                          caption: '',
+                          photoDataUrl: '',
+                        });
+                      }}
                       className="text-xs text-[#9A3412] underline"
                     >
                       Clear Edit
@@ -2682,6 +2765,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
           {activeTab === 'notices' && (
             <div className="space-y-6">
               <form
+                autoComplete="off"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!notForm.title.trim() || !notForm.summary.trim()) return;
@@ -2716,7 +2800,22 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   {notEditId && (
                     <button
                       type="button"
-                      onClick={() => setNotEditId(undefined)}
+                      onClick={() => {
+                        setNotEditId(undefined);
+                        setNotForm({
+                          title: '',
+                          titleHi: '',
+                          category: 'General',
+                          noticeNumber: '',
+                          publishDate: new Date().toLocaleDateString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          }),
+                          summary: '',
+                          isUrgent: false,
+                        });
+                      }}
                       className="text-xs text-[#9A3412] underline"
                     >
                       Clear Edit
@@ -2845,6 +2944,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
           {activeTab === 'calendar-settings' && (
             <div className="space-y-8">
               <form
+                autoComplete="off"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!isValidMobile10(settingsDraft.phone)) {
@@ -2962,6 +3062,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   {holEditId ? 'Edit Calendar Holiday' : 'Add / Edit Bihar School Calendar Holidays'}
                 </h3>
                 <form
+                  autoComplete="off"
                   onSubmit={async (e) => {
                     e.preventDefault();
                     if (!holForm.title.trim() || !holForm.startDate) return;

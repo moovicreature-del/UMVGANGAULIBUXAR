@@ -31,7 +31,7 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
   onOpenShareWebsite,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { lang, setLang, t } = useLanguage();
+  const { lang, setLang, toggleLang, t } = useLanguage();
   const { isInstallable, isInstalled } = usePWAInstall();
   const isSignedIn = isAdmin || Boolean(user);
 
@@ -76,26 +76,19 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
-            {/* Language Switcher EN / HI */}
+            {/* Language Switcher HI (Default) / EN */}
             <div
               className="inline-flex items-center bg-[#0F172A]/60 border border-[#3B82F6]/40 rounded-md p-0.5"
               role="group"
               aria-label={t('Website Language Toggle', 'वेबसाइट भाषा बदलें')}
             >
-              <span className="hidden sm:inline-flex items-center gap-1 px-1.5 text-[10px] font-semibold text-[#BFDBFE]">
-                <Languages className="w-3 h-3" />
-              </span>
               <button
                 type="button"
-                onClick={() => setLang('en')}
-                aria-pressed={lang === 'en'}
-                className={`px-2 py-0.5 text-[11px] font-bold rounded transition-colors ${
-                  lang === 'en'
-                    ? 'bg-white text-[#172554]'
-                    : 'text-[#DBEAFE] hover:text-white'
-                }`}
+                onClick={toggleLang}
+                title={t('Switch Language (Hindi / English)', 'भाषा बदलें (हिन्दी / English)')}
+                className="hidden sm:inline-flex items-center gap-1 px-1.5 text-[10px] font-semibold text-[#BFDBFE] hover:text-white"
               >
-                English
+                <Languages className="w-3 h-3" />
               </button>
               <button
                 type="button"
@@ -108,6 +101,18 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
                 }`}
               >
                 हिन्दी
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                aria-pressed={lang === 'en'}
+                className={`px-2 py-0.5 text-[11px] font-bold rounded transition-colors ${
+                  lang === 'en'
+                    ? 'bg-white text-[#172554]'
+                    : 'text-[#DBEAFE] hover:text-white'
+                }`}
+              >
+                English
               </button>
             </div>
 

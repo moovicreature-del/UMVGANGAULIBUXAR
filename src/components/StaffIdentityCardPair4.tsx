@@ -32,6 +32,7 @@ interface StaffIdentityCardPairProps {
   settings: SchoolSettings;
   logoUrl: string;
   isApproved: boolean;
+  cardPairRef?: React.Ref<HTMLDivElement>;
 }
 
 export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
@@ -39,6 +40,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
   settings,
   logoUrl,
   isApproved,
+  cardPairRef,
 }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [showQrInspector, setShowQrInspector] = useState(false);
@@ -123,7 +125,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
   return (
     <div className="w-full space-y-4">
       {/* Printable Front + Back Pair Container */}
-      <div className="print-only-area">
+      <div ref={cardPairRef} className="print-only-area bg-white p-2 rounded-xl">
         <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-5 items-stretch justify-items-center">
           {/* =============================================================== */}
           {/* FRONT SIDE OF STAFF I-CARD                                      */}
@@ -236,7 +238,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                 </p>
               </div>
 
-              <IcardSignStampBlock settings={settings} roleLabel="Issuing Authority" />
+              <IcardSignStampBlock settings={settings} roleLabel="Issuing Authority · Principal" />
             </div>
           </div>
 

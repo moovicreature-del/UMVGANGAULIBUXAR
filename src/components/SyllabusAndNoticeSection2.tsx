@@ -72,43 +72,49 @@ export const SyllabusAndNoticeSection: React.FC<SyllabusAndNoticeSectionProps> =
   const handleSaveSyllabus = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!sylForm.subject.trim() || !sylForm.chaptersSummary.trim()) return;
-    await onAddSyllabus(sylForm);
-    setShowAddSyllabus(false);
-    setSylForm({
-      className: 'Class 10',
-      stream: 'General',
-      subject: '',
-      subjectCode: '',
-      medium: 'Hindi / English',
-      bookName: '',
-      chaptersSummary: '',
-      academicYear: '2026-27',
-    });
+    try {
+      await onAddSyllabus(sylForm);
+    } finally {
+      setShowAddSyllabus(false);
+      setSylForm({
+        className: 'Class 10',
+        stream: 'General',
+        subject: '',
+        subjectCode: '',
+        medium: 'Hindi / English',
+        bookName: '',
+        chaptersSummary: '',
+        academicYear: '2026-27',
+      });
+    }
   };
 
   const handleSaveNotice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!noticeForm.title.trim() || !noticeForm.summary.trim()) return;
-    if (editingNoticeId) {
-      await onUpdateNotice({ id: editingNoticeId, ...noticeForm });
+    try {
+      if (editingNoticeId) {
+        await onUpdateNotice({ id: editingNoticeId, ...noticeForm });
+      } else {
+        await onAddNotice(noticeForm);
+      }
+    } finally {
       setEditingNoticeId(null);
-    } else {
-      await onAddNotice(noticeForm);
+      setShowAddNotice(false);
+      setNoticeForm({
+        title: '',
+        titleHi: '',
+        category: 'General',
+        noticeNumber: `UMVG/2026/${116 + notices.length}`,
+        publishDate: new Date().toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        }),
+        summary: '',
+        isUrgent: false,
+      });
     }
-    setShowAddNotice(false);
-    setNoticeForm({
-      title: '',
-      titleHi: '',
-      category: 'General',
-      noticeNumber: `UMVG/2026/${116 + notices.length}`,
-      publishDate: new Date().toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      }),
-      summary: '',
-      isUrgent: false,
-    });
   };
 
   const handleEditNoticeClick = (n: SchoolNotice) => {
@@ -199,6 +205,7 @@ export const SyllabusAndNoticeSection: React.FC<SyllabusAndNoticeSectionProps> =
 
           {showAddSyllabus && (
             <form
+              autoComplete="off"
               onSubmit={handleSaveSyllabus}
               className="bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4"
             >
@@ -381,6 +388,7 @@ export const SyllabusAndNoticeSection: React.FC<SyllabusAndNoticeSectionProps> =
 
           {showAddNotice && (
             <form
+              autoComplete="off"
               onSubmit={handleSaveNotice}
               className="bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4"
             >

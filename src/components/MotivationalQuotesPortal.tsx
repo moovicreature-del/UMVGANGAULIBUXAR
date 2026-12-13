@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Copy,
   Download,
+  ExternalLink,
   FileDown,
   Image as ImageIcon,
   Printer,
@@ -24,11 +25,12 @@ import {
   StatusPosterLangMode,
   StatusPosterThemeId,
   downloadQuotesBookPdf,
+  downloadSingleQuotePosterPdf,
   downloadWhatsAppStatusJpg,
   renderWhatsAppStatusJpg,
 } from '../utils/quoteExport';
+import { OFFICIAL_SCHOOL_WEBSITE_URL } from '../utils/pdfPosterBuilder';
 import { useLanguage } from '../contexts/LanguageContext';
-import { resolvePrincipalName } from './PrincipalSignStampBlock';
 
 interface MotivationalQuotesPortalProps {
   settings: SchoolSettings;
@@ -126,6 +128,13 @@ export const MotivationalQuotesPortal: React.FC<MotivationalQuotesPortalProps> =
           `सुविचार #${quote.index} का 1080×1920 व्हाट्सएप स्टेटस JPG डाउनलोड हो गया है।`
         )
       );
+    } catch {
+      setActionMsg(
+        t(
+          'Could not generate Status JPG. Please try again.',
+          'स्टेटस JPG डाउनलोड नहीं हो सका। कृपया पुनः प्रयास करें।'
+        )
+      );
     } finally {
       setDownloadingJpgId(null);
     }
@@ -134,7 +143,7 @@ export const MotivationalQuotesPortal: React.FC<MotivationalQuotesPortalProps> =
   const handleDownloadBookPdf = async (subset: MotivationalQuote[], label: string, file: string) => {
     if (subset.length === 0 || pdfProgress) return;
     setActionMsg('');
-    setPdfProgress({ current: 1, total: Math.max(1, Math.ceil(subset.length / 8)) });
+    setPdfProgress({ current: 1, total: Math.max(1, Math.ceil(subset.length / 7)) });
     try {
       await downloadQuotesBookPdf({
         quotes: subset,
@@ -149,13 +158,51 @@ export const MotivationalQuotesPortal: React.FC<MotivationalQuotesPortalProps> =
           `${subset.length} प्रेरणादायक सुविचारों की PDF (${file}) सफलतापूर्वक डाउनलोड हो गई।`
         )
       );
+    } catch {
+      setActionMsg(
+        t(
+          'Could not generate Quotes PDF. Please try again.',
+          'सुविचार PDF डाउनलोड नहीं हो सकी। कृपया पुनः प्रयास करें।'
+        )
+      );
+    } finally {
+      setPdfProgress(null);
+    }
+  };
+
+  const handleDownloadSinglePosterPdf = async (quote: MotivationalQuote) => {
+    if (pdfProgress) return;
+    setActionMsg('');
+    setPdfProgress({ current: 1, total: 1 });
+    try {
+      await downloadSingleQuotePosterPdf({
+        quote,
+        settings,
+        logoUrl,
+        themeId,
+        langMode: posterLangMode,
+        websiteUrl: OFFICIAL_SCHOOL_WEBSITE_URL,
+      });
+      setActionMsg(
+        t(
+          `Downloaded Suvichar #${quote.index} Poster PDF with clickable website link (${OFFICIAL_SCHOOL_WEBSITE_URL}).`,
+          `सुविचार #${quote.index} का क्लिक करने योग्य वेबसाइट लिंक सहित पोस्टर PDF डाउनलोड हो गया है।`
+        )
+      );
+    } catch {
+      setActionMsg(
+        t(
+          'Could not generate Suvichar Poster PDF. Please try again.',
+          'सुविचार पोस्टर PDF डाउनलोड नहीं हो सका। कृपया पुनः प्रयास करें।'
+        )
+      );
     } finally {
       setPdfProgress(null);
     }
   };
 
   const handleCopyQuote = async (quote: MotivationalQuote) => {
-    const formatted = `${quote.quoteHi}\n"${quote.quoteEn}"\n— ${quote.authorEn}\n\n[${settings.schoolNameEn}]`;
+    const formatted = `${quote.quoteHi}\n"${quote.quoteEn}"\n— ${quote.authorEn}\n\n${settings.schoolNameEn}\n${OFFICIAL_SCHOOL_WEBSITE_URL}`;
     try {
       await navigator.clipboard.writeText(formatted);
       setCopiedId(quote.id);
@@ -184,7 +231,7 @@ export const MotivationalQuotesPortal: React.FC<MotivationalQuotesPortalProps> =
             await navigator.share({
               files: [file],
               title: `${settings.schoolNameEn} — Quote #${selectedQuote.index}`,
-              text,
+              text: `${text}\n${OFFICIAL_SCHOOL_WEBSITE_URL}`,
             });
             return;
           }
@@ -192,7 +239,7 @@ export const MotivationalQuotesPortal: React.FC<MotivationalQuotesPortalProps> =
         await navigator.share({
           title: `${settings.schoolNameEn} — Quote #${selectedQuote.index}`,
           text,
-          url: window.location.href,
+          url: OFFICIAL_SCHOOL_WEBSITE_URL,
         });
         return;
       } catch (err: unknown) {
@@ -202,8 +249,8 @@ export const MotivationalQuotesPortal: React.FC<MotivationalQuotesPortalProps> =
     await handleCopyQuote(selectedQuote);
     setActionMsg(
       t(
-        'Quote text copied! Download the 1080×1920 JPG and post directly on WhatsApp Status.',
-        'सुविचार कॉपी हो गया! 1080×1920 JPG डाउनलोड करें और सीधे व्हाट्सएप स्टेटस पर लगाएँ।'
+        'Quote text & website link copied! Download the 1080×1920 JPG and post directly on WhatsApp Status.',
+        'सुविचार व वेबसाइट लिंक कॉपी हो गया! 1080×1920 JPG डाउनलोड करें और सीधे व्हाट्सएप स्टेटस पर लगाएँ।'
       )
     );
   };
@@ -220,8 +267,6 @@ export const MotivationalQuotesPortal: React.FC<MotivationalQuotesPortalProps> =
       (idx + delta + STUDENT_MOTIVATIONAL_QUOTES.length) % STUDENT_MOTIVATIONAL_QUOTES.length;
     setSelectedQuote(STUDENT_MOTIVATIONAL_QUOTES[nextIdx]);
   };
-
-  const principalName = resolvePrincipalName(settings);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
@@ -316,7 +361,7 @@ export const MotivationalQuotesPortal: React.FC<MotivationalQuotesPortalProps> =
       {/* WHATSAPP STATUS (1080x1920) JPG STUDIO */}
       <section className="no-print bg-white border border-[#E5E0D8] rounded-2xl p-5 sm:p-8 shadow-xs">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left: Live 9:16 WhatsApp Status Preview */}
+          {/* Left: Live 9:16 WhatsApp Status Preview with Clickable Hyperlink */}
           <div className="lg:col-span-5 flex flex-col items-center space-y-3">
             <div className="w-full max-w-[330px] aspect-[9/16] rounded-2xl overflow-hidden border-2 border-[#D6CEBE] bg-[#0B1530] shadow-lg relative flex items-center justify-center">
               {previewJpgUrl ? (
@@ -330,13 +375,30 @@ export const MotivationalQuotesPortal: React.FC<MotivationalQuotesPortalProps> =
                   {t('Generating WhatsApp Status Preview...', 'व्हाट्सएप स्टेटस प्रीव्यू तैयार हो रहा है...')}
                 </div>
               )}
+              <a
+                href={OFFICIAL_SCHOOL_WEBSITE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={OFFICIAL_SCHOOL_WEBSITE_URL}
+                aria-label={`Open ${OFFICIAL_SCHOOL_WEBSITE_URL}`}
+                className="absolute left-[9%] right-[9%] bottom-[6.8%] h-[11%] rounded-xl cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FDE68A]"
+              />
               {renderingPreview && previewJpgUrl && (
-                <div className="absolute inset-0 bg-black/25 flex items-center justify-center text-xs font-semibold text-white">
+                <div className="absolute inset-0 bg-black/25 flex items-center justify-center text-xs font-semibold text-white pointer-events-none">
                   {t('Updating design...', 'डिज़ाइन अपडेट हो रहा है...')}
                 </div>
               )}
             </div>
-            <p className="text-xs text-[#57534E] font-mono-tabular">
+            <a
+              href={OFFICIAL_SCHOOL_WEBSITE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-bold font-mono-tabular text-[#1E3A8A] underline underline-offset-2 hover:text-[#9A3412]"
+            >
+              <span>{OFFICIAL_SCHOOL_WEBSITE_URL}</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+            <p className="text-[11px] text-[#57534E] font-mono-tabular">
               1080 × 1920 px · 9:16 WhatsApp Status / Story JPG
             </p>
           </div>
@@ -476,17 +538,11 @@ export const MotivationalQuotesPortal: React.FC<MotivationalQuotesPortalProps> =
               <button
                 type="button"
                 disabled={Boolean(pdfProgress)}
-                onClick={() =>
-                  handleDownloadBookPdf(
-                    [selectedQuote],
-                    `Student Quote #${selectedQuote.index}`,
-                    `UMV-Gangauli-Quote-${String(selectedQuote.index).padStart(3, '0')}.pdf`
-                  )
-                }
+                onClick={() => handleDownloadSinglePosterPdf(selectedQuote)}
                 className="inline-flex items-center gap-1.5 px-4 py-3 text-xs font-semibold text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg hover:bg-[#DCFCE7] transition-colors"
               >
                 <FileDown className="w-4 h-4" />
-                <span>{t('Download This Quote PDF', 'इस सुविचार की PDF डाउनलोड')}</span>
+                <span>{t('Download Poster PDF (Clickable Link)', 'सुविचार पोस्टर PDF डाउनलोड')}</span>
               </button>
 
               <button
@@ -717,8 +773,13 @@ export const MotivationalQuotesPortal: React.FC<MotivationalQuotesPortalProps> =
             </p>
           </div>
           <div className="text-right text-xs font-mono-tabular">
-            <p>UDISE: {settings.udiseCode}</p>
-            <p>Principal: {principalName}</p>
+            <a
+              href={OFFICIAL_SCHOOL_WEBSITE_URL}
+              className="text-[#1E3A8A] underline font-semibold"
+            >
+              {OFFICIAL_SCHOOL_WEBSITE_URL}
+            </a>
+            <p className="text-[#57534E]">Simri, Buxar (Bihar)</p>
           </div>
         </div>
 

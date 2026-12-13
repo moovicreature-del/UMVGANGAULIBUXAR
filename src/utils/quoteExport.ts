@@ -1,4 +1,15 @@
 import { MotivationalQuote, SchoolSettings } from '../types';
+import {
+  OFFICIAL_SCHOOL_WEBSITE_URL,
+  PdfPageLink,
+  buildPdfFromJpegPages,
+  dataUrlToUint8Array,
+  drawRoundedRectPath,
+  loadImageSafe,
+  triggerBlobDownload,
+  triggerDataUrlDownload,
+  wrapCanvasLines,
+} from './pdfPosterBuilder';
 
 export type StatusPosterThemeId =
   | 'royal-navy'
@@ -139,77 +150,24 @@ export const STATUS_THEMES: Record<StatusPosterThemeId, StatusThemeConfig> = {
   },
 };
 
-function wrapCanvasLines(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number
-): string[] {
-  const words = text.trim().split(/\s+/);
-  const lines: string[] = [];
-  let currentLine = '';
-
-  for (const word of words) {
-    const testLine = currentLine ? `${currentLine} ${word}` : word;
-    if (ctx.measureText(testLine).width <= maxWidth) {
-      currentLine = testLine;
-    } else {
-      if (currentLine) lines.push(currentLine);
-      currentLine = word;
-    }
-  }
-  if (currentLine) lines.push(currentLine);
-  return lines;
-}
-
-function loadImageSafe(src?: string): Promise<HTMLImageElement | null> {
-  if (!src) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    const timer = setTimeout(() => resolve(null), 2200);
-    img.onload = () => {
-      clearTimeout(timer);
-      resolve(img);
-    };
-    img.onerror = () => {
-      clearTimeout(timer);
-      resolve(null);
-    };
-    img.src = src;
-  });
-}
-
-function drawRoundedRectPath(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
 export interface RenderStatusJpgOptions {
   quote: MotivationalQuote;
   settings: SchoolSettings;
   logoUrl?: string;
   themeId: StatusPosterThemeId;
   langMode: StatusPosterLangMode;
+  websiteUrl?: string;
 }
 
+const FOOTER_BOX_X = 96;
+const FOOTER_BOX_Y = 1580;
+const FOOTER_BOX_W = 1080 - 192;
+const FOOTER_BOX_H = 210;
+
 /**
- * Generates an exact 1080x1920 (9:16 WhatsApp Status / Instagram Story) JPEG data URL.
+ * Generates an exact 1080x1920 (9:16 WhatsApp Status / Story) JPEG data URL.
+ * Strictly omits Principal Name, UDISE Code, and BSEB Code, and shows the
+ * clickable website hyperlink https://umvgangaulibuxar-psi.vercel.app.
  */
 export async function renderWhatsAppStatusJpg(
   options: RenderStatusJpgOptions
@@ -222,7 +180,14 @@ export async function renderWhatsAppStatusJpg(
     }
   }
 
-  const { quote, settings, logoUrl, themeId, langMode } = options;
+  const {
+    quote,
+    settings,
+    logoUrl,
+    themeId,
+    langMode,
+    websiteUrl = OFFICIAL_SCHOOL_WEBSITE_URL,
+  } = options;
   const theme = STATUS_THEMES[themeId];
   const W = 1080;
   const H = 1920;
@@ -440,11 +405,9 @@ export async function renderWhatsAppStatusJpg(
       : `— ${quote.authorEn}  |  ${quote.authorHi}`;
   ctx.fillText(authorLabel, W / 2, Math.min(authorY, 1480));
 
-  // 7. Bottom School Identity Bar (safe from WhatsApp status bottom UI chrome)
-  const footerBoxY = 1580;
-  const footerBoxH = 210;
+  // 7. Bottom School Location & Hyperlink Bar (NO Principal Name, NO UDISE, NO BSEB)
   ctx.fillStyle = theme.footerBg;
-  drawRoundedRectPath(ctx, 96, footerBoxY, W - 192, footerBoxH, 18);
+  drawRoundedRectPath(ctx, FOOTER_BOX_X, FOOTER_BOX_Y, FOOTER_BOX_W, FOOTER_BOX_H, 18);
   ctx.fill();
   ctx.strokeStyle = theme.borderInner;
   ctx.lineWidth = 1.5;
@@ -452,135 +415,90 @@ export async function renderWhatsAppStatusJpg(
 
   ctx.fillStyle = theme.kickerColor;
   ctx.font = '700 22px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('DAILY STUDENT MOTIVATION · EXAM & LIFE EXCELLENCE', W / 2, footerBoxY + 52);
+  ctx.fillText(
+    'DAILY STUDENT MOTIVATION · EXAM & LIFE EXCELLENCE',
+    W / 2,
+    FOOTER_BOX_Y + 52
+  );
 
   ctx.fillStyle = theme.footerText;
-  ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '600 23px "Plus Jakarta Sans", "Noto Sans Devanagari", sans-serif';
   ctx.fillText(
-    `Principal: ${settings.principalName}  ·  UDISE: ${settings.udiseCode}`,
+    'Gangauli, Anchal - Simri, District - Buxar (Bihar)',
     W / 2,
-    footerBoxY + 104
+    FOOTER_BOX_Y + 102
   );
 
+  // Underlined Website Hyperlink inside Suvichar Poster
   ctx.fillStyle = theme.authorColor;
-  ctx.font = '600 21px "IBM Plex Mono", monospace';
-  ctx.fillText(
-    `BSEB Code: ${settings.bsebCode}  ·  Simri, Buxar (Bihar)`,
-    W / 2,
-    footerBoxY + 154
-  );
+  ctx.font = '700 25px "IBM Plex Mono", monospace';
+  ctx.fillText(websiteUrl, W / 2, FOOTER_BOX_Y + 158);
+  const urlW = ctx.measureText(websiteUrl).width;
+  ctx.strokeStyle = theme.authorColor;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - urlW / 2, FOOTER_BOX_Y + 165);
+  ctx.lineTo(W / 2 + urlW / 2, FOOTER_BOX_Y + 165);
+  ctx.stroke();
 
-  return canvas.toDataURL('image/jpeg', 0.94);
+  try {
+    return canvas.toDataURL('image/jpeg', 0.94);
+  } catch {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(W / 2, logoCenterY, logoRadius, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = '#1E3A8A';
+    ctx.fillRect(W / 2 - logoRadius, logoCenterY - logoRadius, logoRadius * 2, logoRadius * 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 34px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('UMV', W / 2, logoCenterY);
+    ctx.restore();
+    return canvas.toDataURL('image/jpeg', 0.94);
+  }
 }
 
 export async function downloadWhatsAppStatusJpg(
   options: RenderStatusJpgOptions
 ): Promise<string> {
   const dataUrl = await renderWhatsAppStatusJpg(options);
-  const link = document.createElement('a');
-  link.href = dataUrl;
-  link.download = `UMV-Gangauli-Quote-${String(options.quote.index).padStart(3, '0')}-WhatsApp-Status.jpg`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  triggerDataUrlDownload(
+    dataUrl,
+    `UMV-Gangauli-Quote-${String(options.quote.index).padStart(3, '0')}-WhatsApp-Status.jpg`
+  );
   return dataUrl;
 }
 
 /**
- * Minimal pure-TypeScript multi-page PDF builder wrapping A4-proportioned JPEG pages.
- * Produces a 100% standards-compliant %PDF-1.4 binary file with crisp Unicode/Hindi canvas rendering.
+ * Exports a single Suvichar Poster as a PDF with a clickable hyperlink on the
+ * footer URL (https://umvgangaulibuxar-psi.vercel.app) and zero Principal/UDISE/BSEB info.
  */
-function buildPdfFromJpegPages(
-  pages: Array<{ jpegBytes: Uint8Array; widthPx: number; heightPx: number }>
-): Blob {
-  const encoder = new TextEncoder();
-  const chunks: Uint8Array[] = [];
-  let byteOffset = 0;
-
-  const pushStr = (s: string) => {
-    const b = encoder.encode(s);
-    chunks.push(b);
-    byteOffset += b.length;
+export async function downloadSingleQuotePosterPdf(
+  options: RenderStatusJpgOptions
+): Promise<void> {
+  const websiteUrl = options.websiteUrl || OFFICIAL_SCHOOL_WEBSITE_URL;
+  const dataUrl = await renderWhatsAppStatusJpg({ ...options, websiteUrl });
+  const linkArea: PdfPageLink = {
+    x: FOOTER_BOX_X,
+    y: FOOTER_BOX_Y,
+    w: FOOTER_BOX_W,
+    h: FOOTER_BOX_H,
+    uri: websiteUrl,
   };
-  const pushBytes = (b: Uint8Array) => {
-    chunks.push(b);
-    byteOffset += b.length;
-  };
-
-  // A4 portrait dimensions in PDF points (595.28 x 841.89)
-  const ptW = 595.28;
-  const ptH = 841.89;
-
-  const totalPages = pages.length;
-  // Object IDs:
-  // 1: Catalog
-  // 2: Pages
-  // For each page i (0..totalPages-1):
-  //   pageObjId = 3 + i * 3
-  //   contentObjId = 4 + i * 3
-  //   imageObjId = 5 + i * 3
-  const totalObjects = 2 + totalPages * 3;
-  const offsets: number[] = new Array(totalObjects + 1).fill(0);
-
-  pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
-
-  offsets[1] = byteOffset;
-  pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
-
-  const kidsRefs = pages.map((_, idx) => `${3 + idx * 3} 0 R`).join(' ');
-  offsets[2] = byteOffset;
-  pushStr(`2 0 obj\n<< /Type /Pages /Kids [ ${kidsRefs} ] /Count ${totalPages} >>\nendobj\n`);
-
-  for (let i = 0; i < totalPages; i++) {
-    const p = pages[i];
-    const pageId = 3 + i * 3;
-    const contentId = 4 + i * 3;
-    const imageId = 5 + i * 3;
-
-    offsets[pageId] = byteOffset;
-    pushStr(
-      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${ptW.toFixed(2)} ${ptH.toFixed(
-        2
-      )}] /Resources << /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`
-    );
-
-    const streamStr = `q\n${ptW.toFixed(2)} 0 0 ${ptH.toFixed(2)} 0 0 cm\n/Im0 Do\nQ\n`;
-    const streamBytes = encoder.encode(streamStr);
-    offsets[contentId] = byteOffset;
-    pushStr(`${contentId} 0 obj\n<< /Length ${streamBytes.length} >>\nstream\n`);
-    pushBytes(streamBytes);
-    pushStr('\nendstream\nendobj\n');
-
-    offsets[imageId] = byteOffset;
-    pushStr(
-      `${imageId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${p.widthPx} /Height ${p.heightPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpegBytes.length} >>\nstream\n`
-    );
-    pushBytes(p.jpegBytes);
-    pushStr('\nendstream\nendobj\n');
-  }
-
-  const xrefOffset = byteOffset;
-  pushStr(`xref\n0 ${totalObjects + 1}\n`);
-  pushStr('0000000000 65535 f \n');
-  for (let id = 1; id <= totalObjects; id++) {
-    pushStr(`${String(offsets[id]).padStart(10, '0')} 00000 n \n`);
-  }
-
-  pushStr(
-    `trailer\n<< /Size ${totalObjects + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`
+  const pdfBlob = buildPdfFromJpegPages([
+    {
+      jpegBytes: dataUrlToUint8Array(dataUrl),
+      widthPx: 1080,
+      heightPx: 1920,
+      links: [linkArea],
+    },
+  ]);
+  triggerBlobDownload(
+    pdfBlob,
+    `UMV-Gangauli-Quote-${String(options.quote.index).padStart(3, '0')}-Poster.pdf`
   );
-
-  return new Blob(chunks as BlobPart[], { type: 'application/pdf' });
-}
-
-function dataUrlToUint8Array(dataUrl: string): Uint8Array {
-  const base64 = dataUrl.split(',')[1] || '';
-  const binStr = atob(base64);
-  const bytes = new Uint8Array(binStr.length);
-  for (let i = 0; i < binStr.length; i++) {
-    bytes[i] = binStr.charCodeAt(i);
-  }
-  return bytes;
 }
 
 export interface DownloadQuotesPdfOptions {
@@ -588,18 +506,21 @@ export interface DownloadQuotesPdfOptions {
   settings: SchoolSettings;
   titleLabel?: string;
   fileName?: string;
+  websiteUrl?: string;
   onProgress?: (page: number, totalPages: number) => void;
 }
 
 /**
- * Renders clean A4-proportioned bilingual quote pages (Hindi + English) onto canvas
- * and downloads a genuine multi-page PDF with zero approval required.
+ * Renders clean A4 bilingual quote pages (Hindi + English) onto canvas
+ * and downloads a genuine multi-page PDF with clickable website hyperlinks
+ * and without Principal Name, UDISE code, or BSEB code.
  */
 export async function downloadQuotesBookPdf({
   quotes,
   settings,
   titleLabel = '200 Student Motivational Quotes Compendium',
   fileName = 'UMV-Gangauli-200-Motivational-Quotes.pdf',
+  websiteUrl = OFFICIAL_SCHOOL_WEBSITE_URL,
   onProgress,
 }: DownloadQuotesPdfOptions): Promise<void> {
   if (quotes.length === 0) return;
@@ -614,8 +535,9 @@ export async function downloadQuotesBookPdf({
 
   const W = 1120;
   const H = 1584;
-  const perPage = quotes.length === 1 ? 1 : 8;
-  const totalPages = Math.ceil(quotes.length / perPage);
+  const cardX = 54;
+  const cardW = W - 108;
+  const maxContentY = H - 88;
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -623,22 +545,59 @@ export async function downloadQuotesBookPdf({
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context unavailable');
 
-  const pdfPages: Array<{ jpegBytes: Uint8Array; widthPx: number; heightPx: number }> = [];
+  type MeasuredQuote = {
+    quote: MotivationalQuote;
+    hiLines: string[];
+    enLines: string[];
+    boxHeight: number;
+  };
+
+  const pages: MeasuredQuote[][] = [];
+  let currentPage: MeasuredQuote[] = [];
+  let currentY = 172;
+
+  for (const q of quotes) {
+    ctx.font = '700 20px "Noto Sans Devanagari", sans-serif';
+    const hiLines = wrapCanvasLines(ctx, q.quoteHi, cardW - 44);
+    ctx.font = 'italic 500 16px Georgia, serif';
+    const enLines = wrapCanvasLines(ctx, `"${q.quoteEn}"`, cardW - 44);
+    const boxHeight = Math.max(128, 54 + hiLines.length * 27 + enLines.length * 22 + 24);
+
+    if (
+      currentPage.length > 0 &&
+      (currentY + boxHeight > maxContentY || currentPage.length >= 8)
+    ) {
+      pages.push(currentPage);
+      currentPage = [];
+      currentY = 172;
+    }
+
+    currentPage.push({ quote: q, hiLines, enLines, boxHeight });
+    currentY += boxHeight + 14;
+  }
+  if (currentPage.length > 0) {
+    pages.push(currentPage);
+  }
+
+  const totalPages = pages.length;
+  const pdfPages: Array<{
+    jpegBytes: Uint8Array;
+    widthPx: number;
+    heightPx: number;
+    links: PdfPageLink[];
+  }> = [];
 
   for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
     if (onProgress) onProgress(pageIdx + 1, totalPages);
-    const slice = quotes.slice(pageIdx * perPage, (pageIdx + 1) * perPage);
+    const slice = pages[pageIdx];
 
-    // Crisp ivory paper canvas
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, W, H);
 
-    // Outer frame
     ctx.strokeStyle = '#D6CEBE';
     ctx.lineWidth = 2;
     ctx.strokeRect(32, 32, W - 64, H - 64);
 
-    // Header band
     ctx.fillStyle = '#172554';
     ctx.fillRect(32, 32, W - 64, 114);
 
@@ -661,18 +620,10 @@ export async function downloadQuotesBookPdf({
     ctx.fillText(`Page ${pageIdx + 1} / ${totalPages}`, W - 60, 102);
 
     let y = 172;
-    const cardX = 54;
-    const cardW = W - 108;
 
-    for (const q of slice) {
-      ctx.font = '700 20px "Noto Sans Devanagari", sans-serif';
-      const hiLines = wrapCanvasLines(ctx, q.quoteHi, cardW - 44);
-      ctx.font = 'italic 500 16px Georgia, serif';
-      const enLines = wrapCanvasLines(ctx, `"${q.quoteEn}"`, cardW - 44);
+    for (const item of slice) {
+      const { quote: q, hiLines, enLines, boxHeight } = item;
 
-      const boxHeight = Math.max(132, 54 + hiLines.length * 28 + enLines.length * 22 + 28);
-
-      // Card background & hairline border
       ctx.fillStyle = '#FBF9F5';
       drawRoundedRectPath(ctx, cardX, y, cardW, boxHeight, 10);
       ctx.fill();
@@ -680,18 +631,20 @@ export async function downloadQuotesBookPdf({
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      // Index & category line
       ctx.textAlign = 'left';
       ctx.fillStyle = '#9A3412';
       ctx.font = '700 13px "IBM Plex Mono", monospace';
-      ctx.fillText(`#${String(q.index).padStart(3, '0')}  ·  ${q.category.toUpperCase()}`, cardX + 20, y + 26);
+      ctx.fillText(
+        `#${String(q.index).padStart(3, '0')}  ·  ${q.category.toUpperCase()}`,
+        cardX + 20,
+        y + 26
+      );
 
       ctx.textAlign = 'right';
       ctx.fillStyle = '#1E3A8A';
       ctx.font = '600 14px "Plus Jakarta Sans", "Noto Sans Devanagari", sans-serif';
       ctx.fillText(`— ${q.authorEn} (${q.authorHi})`, cardX + cardW - 20, y + 26);
 
-      // Hindi quote
       let lineY = y + 54;
       ctx.textAlign = 'left';
       ctx.fillStyle = '#1C1917';
@@ -701,7 +654,6 @@ export async function downloadQuotesBookPdf({
         lineY += 27;
       }
 
-      // English quote
       lineY += 2;
       ctx.fillStyle = '#44403C';
       ctx.font = 'italic 500 16px Georgia, serif';
@@ -713,7 +665,7 @@ export async function downloadQuotesBookPdf({
       y += boxHeight + 14;
     }
 
-    // Footer
+    // Footer with clickable website hyperlink (NO Principal Name, NO UDISE, NO BSEB)
     ctx.strokeStyle = '#E5E0D8';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -722,36 +674,33 @@ export async function downloadQuotesBookPdf({
     ctx.stroke();
 
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#57534E';
-    ctx.font = '600 14px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(
-      `Principal: ${settings.principalName}  ·  UDISE: ${settings.udiseCode}  ·  BSEB: ${settings.bsebCode}`,
-      54,
-      H - 46
-    );
+    ctx.fillStyle = '#1E3A8A';
+    ctx.font = '700 15px "IBM Plex Mono", monospace';
+    ctx.fillText(websiteUrl, 54, H - 44);
+    const linkWidth = ctx.measureText(websiteUrl).width;
+    ctx.strokeStyle = '#1E3A8A';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(54, H - 40);
+    ctx.lineTo(54 + linkWidth, H - 40);
+    ctx.stroke();
+
     ctx.textAlign = 'right';
     ctx.fillStyle = '#9A3412';
     ctx.font = '600 14px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('Free Student Motivational Resource (No Approval Required)', W - 54, H - 46);
+    ctx.fillText('Free Student Motivational Resource (No Approval Required)', W - 54, H - 44);
 
     const jpgDataUrl = canvas.toDataURL('image/jpeg', 0.86);
     pdfPages.push({
       jpegBytes: dataUrlToUint8Array(jpgDataUrl),
       widthPx: W,
       heightPx: H,
+      links: [{ x: 54, y: H - 64, w: Math.max(linkWidth + 16, 360), h: 32, uri: websiteUrl }],
     });
 
-    // Yield briefly to browser UI thread so progress updates paint cleanly
     await new Promise((r) => setTimeout(r, 0));
   }
 
   const pdfBlob = buildPdfFromJpegPages(pdfPages);
-  const url = URL.createObjectURL(pdfBlob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  triggerBlobDownload(pdfBlob, fileName);
 }

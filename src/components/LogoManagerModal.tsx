@@ -25,7 +25,7 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
   onActivateLogo,
   onDeleteLogo,
 }) => {
-  const [label, setLabel] = useState('Official School Emblem');
+  const [label, setLabel] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -35,8 +35,17 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
   const isUsingDefault =
     activeLogoUrl === DEFAULT_SCHOOL_LOGO || !schoolLogos.some((l) => l.isActive);
 
+  const handleClose = () => {
+    setLabel('');
+    setPreviewUrl('');
+    setError('');
+    onClose();
+  };
+
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
     setError('');
     try {
@@ -54,10 +63,13 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
       return;
     }
     setSaving(true);
+    setError('');
     try {
       await onUploadLogo(label.trim() || 'School Logo', previewUrl);
       setPreviewUrl('');
-      setLabel('School Logo');
+      setLabel('');
+    } catch {
+      setError('Logo upload failed. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -77,7 +89,7 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
             </p>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close"
             className="p-1.5 rounded-lg hover:bg-[#F5F0E6]"
           >

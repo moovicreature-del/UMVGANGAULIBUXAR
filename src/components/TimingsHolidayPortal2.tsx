@@ -57,7 +57,7 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
     setDraftPeriods(shift === 'Day' ? DAY_SHIFT_PERIODS : MORNING_SHIFT_PERIODS);
     setDraftNote(
       shift === 'Day'
-        ? 'Bihar Government Education Department standard Day Shift (09:00 AM to 04:00 PM) with Mission Daksh remedial support.'
+        ? 'Bihar Government Education Department standard Day Shift (09:30 AM to 04:00 PM) with Mission Daksh remedial support.'
         : 'Bihar Government Summer / Heatwave Morning Shift (06:30 AM to 11:30 AM) as per Education Department directive.'
     );
   };
@@ -82,31 +82,34 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
   const handleSaveHoliday = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!holidayForm.title.trim() || !holidayForm.startDate) return;
-    if (editingHolidayId) {
-      await onUpdateHoliday({
-        id: editingHolidayId,
-        ...holidayForm,
-        endDate: holidayForm.endDate || holidayForm.startDate,
-        daysCount: Number(holidayForm.daysCount) || 1,
-      });
+    try {
+      if (editingHolidayId) {
+        await onUpdateHoliday({
+          id: editingHolidayId,
+          ...holidayForm,
+          endDate: holidayForm.endDate || holidayForm.startDate,
+          daysCount: Number(holidayForm.daysCount) || 1,
+        });
+      } else {
+        await onAddHoliday({
+          ...holidayForm,
+          endDate: holidayForm.endDate || holidayForm.startDate,
+          daysCount: Number(holidayForm.daysCount) || 1,
+        });
+      }
+    } finally {
       setEditingHolidayId(null);
-    } else {
-      await onAddHoliday({
-        ...holidayForm,
-        endDate: holidayForm.endDate || holidayForm.startDate,
-        daysCount: Number(holidayForm.daysCount) || 1,
+      setShowAddHoliday(false);
+      setHolidayForm({
+        title: '',
+        titleHi: '',
+        startDate: '',
+        endDate: '',
+        daysCount: 1,
+        category: 'Festival',
+        orderSource: 'Bihar Education Dept. Calendar',
       });
     }
-    setShowAddHoliday(false);
-    setHolidayForm({
-      title: '',
-      titleHi: '',
-      startDate: '',
-      endDate: '',
-      daysCount: 1,
-      category: 'Festival',
-      orderSource: 'Bihar Education Dept. Calendar',
-    });
   };
 
   const handleEditHolidayClick = (h: HolidayEntry) => {
@@ -194,8 +197,8 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
                           'प्रातःकालीन पाली समय-सारणी (06:30 AM – 11:30 AM)'
                         )
                       : t(
-                          'Day Shift Schedule (09:00 AM – 04:00 PM)',
-                          'दिवा पाली समय-सारणी (09:00 AM – 04:00 PM)'
+                          'Day Shift Schedule (09:30 AM – 04:00 PM)',
+                          'दिवा पाली समय-सारणी (09:30 AM – 04:00 PM)'
                         )}
                   </h2>
                   <p className="text-sm text-[#44403C] max-w-2xl">{settings.timingsNote}</p>
@@ -228,7 +231,7 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
             </div>
 
             {editingTimings ? (
-              <form onSubmit={handleSaveTimings} className="space-y-5">
+              <form autoComplete="off" onSubmit={handleSaveTimings} className="space-y-5">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-xs font-semibold text-[#44403C]">
                     Quick Bihar Govt Shift Preset:
@@ -242,7 +245,7 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
                         : 'bg-[#FBF9F5] text-[#1C1917] border-[#D6CEBE]'
                     }`}
                   >
-                    Day Shift (09:00 AM - 04:00 PM)
+                    Day Shift (09:30 AM to 04:00 PM)
                   </button>
                   <button
                     type="button"
@@ -437,6 +440,7 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
 
           {showAddHoliday && (
             <form
+              autoComplete="off"
               onSubmit={handleSaveHoliday}
               className="bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4"
             >

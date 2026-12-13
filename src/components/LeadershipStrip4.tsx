@@ -4,9 +4,13 @@ import { useLanguage } from '../contexts/LanguageContext';
 
 interface LeadershipStripProps {
   leaders: LeadershipProfile[];
+  isLoading?: boolean;
 }
 
-export const LeadershipStrip: React.FC<LeadershipStripProps> = ({ leaders }) => {
+export const LeadershipStrip: React.FC<LeadershipStripProps> = ({
+  leaders,
+  isLoading = false,
+}) => {
   const { isHi, t } = useLanguage();
   const sortedLeaders = [...leaders].sort((a, b) => a.seniorityRank - b.seniorityRank);
 
@@ -37,8 +41,26 @@ export const LeadershipStrip: React.FC<LeadershipStripProps> = ({ leaders }) => 
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {sortedLeaders.map((leader) => {
+        {isLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4" aria-busy="true">
+            {[1, 2, 3].map((slot) => (
+              <div
+                key={slot}
+                className="bg-white border border-[#E5E0D8] rounded-xl p-3.5 flex items-center gap-4 animate-pulse"
+              >
+                <div className="w-20 sm:w-22 aspect-[3/4] shrink-0 rounded-md bg-[#EAE4D8]" />
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <div className="h-3 w-24 rounded bg-[#EAE4D8]" />
+                  <div className="h-4 w-40 rounded bg-[#EAE4D8]" />
+                  <div className="h-3 w-32 rounded bg-[#F2EDE4]" />
+                  <div className="h-3 w-36 rounded bg-[#F2EDE4]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {sortedLeaders.map((leader) => {
             const primaryName = isHi && leader.nameHi ? leader.nameHi : leader.name;
             const secondaryName = isHi ? leader.name : leader.nameHi;
             const primaryRole =
@@ -88,7 +110,8 @@ export const LeadershipStrip: React.FC<LeadershipStripProps> = ({ leaders }) => 
               </div>
             );
           })}
-        </div>
+          </div>
+        )}
       </div>
     </section>
   );

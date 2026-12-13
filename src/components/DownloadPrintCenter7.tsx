@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Award,
   Ban,
@@ -7,7 +7,6 @@ import {
   CreditCard,
   Edit3,
   FileText,
-  Lock,
   Printer,
   RotateCcw,
   Save,
@@ -28,11 +27,7 @@ import {
   SubjectMark,
 } from '../types';
 import { CERTIFICATE_ROLE_PRESETS } from '../data/certificateDefaults2';
-import {
-  DEFAULT_PRINCIPAL_NAME,
-  DEFAULT_PRINCIPAL_NAME_HI,
-  SCHOOL_IMAGES,
-} from '../data/vidyalayaData2';
+import { SCHOOL_IMAGES } from '../data/vidyalayaData2';
 import { compressImageFile } from '../utils/imageCompress';
 import {
   extractYearFromDdMmYyyy,
@@ -41,6 +36,7 @@ import {
   isValidMobile10,
   isValidOptionalEmail,
   isValidOptionalMobile,
+  normalizeMobileDigits,
 } from '../utils/formValidation';
 import {
   SaveApprovalOptions,
@@ -54,9 +50,15 @@ import {
   CertificateLandscapeSheet,
 } from './CertificateLandscapeSheet3';
 import { EMPLOYER_DEO_ADDRESS, StaffIdentityCardPair } from './StaffIdentityCardPair4';
-import { PrincipalSignStampBlock, REMOVED_ASSET_SENTINEL } from './PrincipalSignStampBlock';
-import { IcardRibbonCutSlot, IcardSignStampBlock } from './IcardDesignElements';
+import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
+import {
+  IcardClassTeacherSignBlock,
+  IcardRibbonCutSlot,
+  IcardSignStampBlock,
+} from './IcardDesignElements';
 import { PendingApprovalPayload } from './PendingApprovalModal';
+import { DocumentExportButtons } from './DocumentExportButtons';
+import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface DownloadPrintCenterProps {
@@ -68,6 +70,7 @@ interface DownloadPrintCenterProps {
   certificates: AppreciationCertificate[];
   examSchedules: ExamSchedule[];
   isAdmin: boolean;
+  verifiedMobile?: string;
   onNavigate: (section: PortalSection) => void;
   onOpenSignaturesManager?: () => void;
   onSaveCertificate: (
@@ -118,6 +121,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
   certificates,
   examSchedules,
   isAdmin,
+  verifiedMobile = '',
   onNavigate,
   onOpenSignaturesManager,
   onSaveCertificate,
@@ -131,61 +135,126 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<PrintDocTab>('certificates');
   const [docError, setDocError] = useState('');
+  const [docSuccess, setDocSuccess] = useState('');
   const [savingDoc, setSavingDoc] = useState(false);
 
-  const classTeacherSig =
-    settings.classTeacherSignatureUrl &&
-    settings.classTeacherSignatureUrl !== REMOVED_ASSET_SENTINEL
-      ? settings.classTeacherSignatureUrl
-      : '';
+  const notifyDocSuccess = (msg: string) => {
+    setDocError('');
+    setDocSuccess(msg);
+    setTimeout(() => setDocSuccess(''), 6000);
+  };
+
+  const cleanVerifiedMobile = normalizeMobileDigits(verifiedMobile);
+
+  const selectableCertificates = isAdmin
+    ? certificates
+    : certificates.filter((c) => {
+        const st = resolveApprovalStatus(c.approvalStatus, c.downloadApproved ?? true);
+        if (st !== 'Approved') return false;
+        if (c.id.startsWith('cert-')) return true;
+        return (
+          Boolean(cleanVerifiedMobile) &&
+          (normalizeMobileDigits(c.mobile) === cleanVerifiedMobile ||
+            normalizeMobileDigits(c.alternateMobile) === cleanVerifiedMobile)
+        );
+      });
+
+  const selectableMarksheets = isAdmin
+    ? marksheets
+    : cleanVerifiedMobile
+    ? marksheets.filter((m) => {
+        const st = resolveApprovalStatus(m.approvalStatus, m.downloadApproved ?? m.isPublished);
+        return (
+          st === 'Approved' &&
+          (normalizeMobileDigits(m.mobile) === cleanVerifiedMobile ||
+            normalizeMobileDigits(m.alternateMobile) === cleanVerifiedMobile)
+        );
+      })
+    : [];
+
+  const selectableAdmissions = isAdmin
+    ? admissions
+    : cleanVerifiedMobile
+    ? admissions.filter((a) => {
+        const st = resolveApprovalStatus(
+          a.approvalStatus || a.status,
+          a.downloadApproved ?? a.status === 'Approved'
+        );
+        return (
+          st === 'Approved' &&
+          (normalizeMobileDigits(a.phone) === cleanVerifiedMobile ||
+            normalizeMobileDigits(a.alternatePhone) === cleanVerifiedMobile)
+        );
+      })
+    : [];
+
+  const selectableStaff = isAdmin
+    ? staffList
+    : cleanVerifiedMobile
+    ? staffList.filter((s) => {
+        const st = resolveApprovalStatus(s.approvalStatus, s.downloadApproved ?? true);
+        return (
+          st === 'Approved' &&
+          (normalizeMobileDigits(s.mobileForIdCard) === cleanVerifiedMobile ||
+            normalizeMobileDigits(s.alternateMobile) === cleanVerifiedMobile)
+        );
+      })
+    : [];
+
+  const selectableExamSchedules = isAdmin
+    ? examSchedules
+    : examSchedules.filter(
+        (e) => resolveApprovalStatus(e.approvalStatus, e.downloadApproved ?? true) === 'Approved'
+      );
+
+  const certRef = useRef<HTMLDivElement>(null);
+  const msRef = useRef<HTMLDivElement>(null);
+  const stuCardRef = useRef<HTMLDivElement>(null);
+  const stfCardPairRef = useRef<HTMLDivElement>(null);
+  const admFormRef = useRef<HTMLDivElement>(null);
+  const examRef = useRef<HTMLDivElement>(null);
 
   // ---------------------------------------------------------------------------
-  // 1. CERTIFICATE PRINT STATE
+  // 1. CERTIFICATE PRINT STATE (starts blank; approved record selectable for print)
   // ---------------------------------------------------------------------------
-  const [selectedCertId, setSelectedCertId] = useState<string>(
-    certificates[0]?.id || 'manual'
-  );
-  const initialCert = certificates[0];
+  const createBlankCertDraft = (
+    role: CertificateRecipientRole = 'Student',
+    count = certificates.length
+  ): Omit<AppreciationCertificate, 'id'> & { id?: string } => {
+    const preset = CERTIFICATE_ROLE_PRESETS[role];
+    return {
+      certificateNo: `UMVG/CERT/2026/${String(count + 1).padStart(3, '0')}`,
+      recipientRole: role,
+      recipientName: '',
+      recipientNameHi: '',
+      designationOrClass: preset.defaultDesignationOrClass,
+      awardTitle: preset.awardTitle,
+      awardTitleHi: preset.awardTitleHi,
+      citation: preset.citation,
+      occasion: preset.occasion,
+      issueDate: new Date().toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
+      session: '2026-27',
+      themeStyle: preset.recommendedTheme,
+      photoDataUrl: '',
+      signatoryLeftLabel: preset.signatoryLeftLabel,
+      signatoryRightLabel: preset.signatoryRightLabel,
+      downloadApproved: false,
+      approvalStatus: 'Pending',
+      mobile: '',
+      alternateMobile: '',
+      email: '',
+    };
+  };
+
+  const [selectedCertId, setSelectedCertId] = useState<string>('manual');
   const [certDraft, setCertDraft] = useState<
     Omit<AppreciationCertificate, 'id'> & { id?: string }
-  >(
-    initialCert
-      ? {
-          ...initialCert,
-          mobile: initialCert.mobile || '9876543210',
-          alternateMobile: initialCert.alternateMobile || '',
-          email: initialCert.email || '',
-        }
-      : {
-          certificateNo: 'UMVG/CERT/2026/001',
-          recipientRole: 'Student',
-          recipientName: '',
-          recipientNameHi: '',
-          designationOrClass: CERTIFICATE_ROLE_PRESETS.Student.defaultDesignationOrClass,
-          awardTitle: CERTIFICATE_ROLE_PRESETS.Student.awardTitle,
-          awardTitleHi: CERTIFICATE_ROLE_PRESETS.Student.awardTitleHi,
-          citation: CERTIFICATE_ROLE_PRESETS.Student.citation,
-          occasion: CERTIFICATE_ROLE_PRESETS.Student.occasion,
-          issueDate: new Date().toLocaleDateString('en-IN', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric',
-          }),
-          session: '2026-27',
-          themeStyle: 'royal-gold',
-          photoDataUrl: '',
-          signatoryLeftLabel: CERTIFICATE_ROLE_PRESETS.Student.signatoryLeftLabel,
-          signatoryRightLabel: CERTIFICATE_ROLE_PRESETS.Student.signatoryRightLabel,
-          downloadApproved: false,
-          approvalStatus: 'Pending',
-          mobile: '',
-          alternateMobile: '',
-          email: '',
-        }
-  );
-  const [showCertPhoto, setShowCertPhoto] = useState<boolean>(
-    Boolean(initialCert?.photoDataUrl)
-  );
+  >(() => createBlankCertDraft('Student'));
+  const [showCertPhoto, setShowCertPhoto] = useState<boolean>(false);
 
   const selectedCertRecord = certificates.find((c) => c.id === selectedCertId);
   const certStatus: ApprovalStatus = selectedCertRecord
@@ -202,18 +271,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     setSelectedCertId(id);
     setDocError('');
     if (id === 'manual') {
-      const preset = CERTIFICATE_ROLE_PRESETS[certDraft.recipientRole];
-      setCertDraft((prev) => ({
-        ...prev,
-        id: undefined,
-        recipientName: '',
-        recipientNameHi: '',
-        designationOrClass: preset.defaultDesignationOrClass,
-        photoDataUrl: '',
-        mobile: '',
-        alternateMobile: '',
-        email: '',
-      }));
+      setCertDraft(createBlankCertDraft(certDraft.recipientRole));
       setShowCertPhoto(false);
       return;
     }
@@ -221,7 +279,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     if (found) {
       setCertDraft({
         ...found,
-        mobile: found.mobile || '9876543210',
+        mobile: found.mobile || '',
         alternateMobile: found.alternateMobile || '',
         email: found.email || '',
       });
@@ -246,10 +304,32 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
   };
 
   // ---------------------------------------------------------------------------
-  // 2. MARKSHEET PRINT STATE
+  // 2. MARKSHEET PRINT STATE (starts blank; approved record selectable for print)
   // ---------------------------------------------------------------------------
-  const [selectedMsId, setSelectedMsId] = useState<string>(marksheets[0]?.id || 'manual');
-  const firstMs = marksheets[0];
+  const createBlankMsDraft = () => ({
+    rollCode: '75389',
+    rollNo: '',
+    registrationNo: '',
+    studentName: '',
+    fatherName: '',
+    motherName: '',
+    className: 'Class 10',
+    stream: 'General',
+    examName: 'Annual Examination 2026',
+    session: '2026-27',
+    mobile: '',
+    alternateMobile: '',
+    email: '',
+    subjects: [
+      { name: 'Hindi', code: '101', maxMarks: 100, passMarks: 30, theoryMarks: 0, practicalMarks: 0, totalMarks: 0, grade: 'F' },
+      { name: 'Sanskrit', code: '105', maxMarks: 100, passMarks: 30, theoryMarks: 0, practicalMarks: 0, totalMarks: 0, grade: 'F' },
+      { name: 'Mathematics', code: '110', maxMarks: 100, passMarks: 30, theoryMarks: 0, practicalMarks: 0, totalMarks: 0, grade: 'F' },
+      { name: 'Science', code: '112', maxMarks: 100, passMarks: 30, theoryMarks: 0, practicalMarks: 0, totalMarks: 0, grade: 'F' },
+      { name: 'Social Science', code: '111', maxMarks: 100, passMarks: 30, theoryMarks: 0, practicalMarks: 0, totalMarks: 0, grade: 'F' },
+    ] as SubjectMark[],
+  });
+
+  const [selectedMsId, setSelectedMsId] = useState<string>('manual');
   const [msDraft, setMsDraft] = useState<{
     rollCode: string;
     rollNo: string;
@@ -265,28 +345,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     alternateMobile: string;
     email: string;
     subjects: SubjectMark[];
-  }>({
-    rollCode: firstMs?.rollCode || '75389',
-    rollNo: firstMs?.rollNo || '260101',
-    registrationNo: firstMs?.registrationNo || '75389-00142-25',
-    studentName: firstMs?.studentName || 'Aarav Kumar Singh',
-    fatherName: firstMs?.fatherName || 'Manoj Kumar Singh',
-    motherName: firstMs?.motherName || 'Rekha Devi',
-    className: firstMs?.className || 'Class 10',
-    stream: firstMs?.stream || 'General',
-    examName: firstMs?.examName || 'Annual Examination 2026',
-    session: firstMs?.session || '2026-27',
-    mobile: firstMs?.mobile || '9876543210',
-    alternateMobile: firstMs?.alternateMobile || '',
-    email: firstMs?.email || '',
-    subjects: firstMs?.subjects || [
-      { name: 'Hindi', code: '101', maxMarks: 100, passMarks: 30, theoryMarks: 75, practicalMarks: 0, totalMarks: 75, grade: 'A' },
-      { name: 'Sanskrit', code: '105', maxMarks: 100, passMarks: 30, theoryMarks: 72, practicalMarks: 0, totalMarks: 72, grade: 'A' },
-      { name: 'Mathematics', code: '110', maxMarks: 100, passMarks: 30, theoryMarks: 82, practicalMarks: 0, totalMarks: 82, grade: 'A+' },
-      { name: 'Science', code: '112', maxMarks: 100, passMarks: 30, theoryMarks: 60, practicalMarks: 18, totalMarks: 78, grade: 'A' },
-      { name: 'Social Science', code: '111', maxMarks: 100, passMarks: 30, theoryMarks: 62, practicalMarks: 18, totalMarks: 80, grade: 'A+' },
-    ],
-  });
+  }>(createBlankMsDraft);
 
   const selectedMsRecord = marksheets.find((m) => m.id === selectedMsId);
   const msStatus: ApprovalStatus = selectedMsRecord
@@ -321,17 +380,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     setSelectedMsId(id);
     setDocError('');
     if (id === 'manual') {
-      setMsDraft((prev) => ({
-        ...prev,
-        rollNo: '',
-        registrationNo: '',
-        studentName: '',
-        fatherName: '',
-        motherName: '',
-        mobile: '',
-        alternateMobile: '',
-        email: '',
-      }));
+      setMsDraft(createBlankMsDraft());
       return;
     }
     const found = marksheets.find((m) => m.id === id);
@@ -347,7 +396,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         stream: found.stream || 'General',
         examName: found.examName,
         session: found.session,
-        mobile: found.mobile || '9876543210',
+        mobile: found.mobile || '',
         alternateMobile: found.alternateMobile || '',
         email: found.email || '',
         subjects: found.subjects,
@@ -356,26 +405,27 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
   };
 
   // ---------------------------------------------------------------------------
-  // 3. STUDENT I-CARD PRINT STATE
+  // 3. STUDENT I-CARD PRINT STATE (starts blank; approved record selectable for print)
   // ---------------------------------------------------------------------------
-  const [selectedStuId, setSelectedStuId] = useState<string>(admissions[0]?.id || 'manual');
-  const firstAdm = admissions[0];
-  const [stuCard, setStuCard] = useState({
-    admissionNo: firstAdm?.admissionNo || 'UMVG-2026-001',
-    studentName: firstAdm?.studentName || 'Aarav Kumar Singh',
-    fatherName: firstAdm?.fatherName || 'Manoj Kumar Singh',
-    className: firstAdm?.className || 'Class 10',
-    stream: firstAdm?.stream || 'General',
-    rollNo: firstAdm?.rollNo || '260101',
-    dob: firstAdm?.dob || '2010-04-12',
-    bloodGroup: firstAdm?.bloodGroup || 'B+',
-    phone: firstAdm?.phone || '9876543210',
-    alternatePhone: firstAdm?.alternatePhone || '',
-    email: firstAdm?.email || '',
-    address: firstAdm?.address || settings.address,
-    academicYear: firstAdm?.academicYear || '2026-27',
-    photoDataUrl: firstAdm?.photoDataUrl || SCHOOL_IMAGES.classroom,
+  const createBlankStuCard = (count = admissions.length) => ({
+    admissionNo: `UMVG-2026-${String(count + 101).padStart(3, '0')}`,
+    studentName: '',
+    fatherName: '',
+    className: 'Class 9',
+    stream: 'General',
+    rollNo: '',
+    dob: '',
+    bloodGroup: 'O+',
+    phone: '',
+    alternatePhone: '',
+    email: '',
+    address: '',
+    academicYear: '2026-27',
+    photoDataUrl: '',
   });
+
+  const [selectedStuId, setSelectedStuId] = useState<string>('manual');
+  const [stuCard, setStuCard] = useState(() => createBlankStuCard());
 
   const selectedStuRecord = admissions.find((a) => a.id === selectedStuId);
   const stuCardStatus: ApprovalStatus = selectedStuRecord
@@ -392,22 +442,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     setSelectedStuId(id);
     setDocError('');
     if (id === 'manual') {
-      setStuCard({
-        admissionNo: `UMVG-2026-${String(admissions.length + 101).padStart(3, '0')}`,
-        studentName: '',
-        fatherName: '',
-        className: 'Class 9',
-        stream: 'General',
-        rollNo: '',
-        dob: '',
-        bloodGroup: 'B+',
-        phone: '',
-        alternatePhone: '',
-        email: '',
-        address: settings.address,
-        academicYear: '2026-27',
-        photoDataUrl: SCHOOL_IMAGES.classroom,
-      });
+      setStuCard(createBlankStuCard());
       return;
     }
     const found = admissions.find((a) => a.id === id);
@@ -432,30 +467,28 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
   };
 
   // ---------------------------------------------------------------------------
-  // 4. STAFF I-CARD PRINT STATE
+  // 4. STAFF I-CARD PRINT STATE (starts blank; approved record selectable for print)
   // ---------------------------------------------------------------------------
-  const [selectedStfId, setSelectedStfId] = useState<string>(staffList[0]?.id || 'manual');
-  const firstStf = staffList[0];
-  const [stfCard, setStfCard] = useState({
-    staffCode: firstStf?.staffCode || 'UMVG-STF-01',
-    name: firstStf?.name || DEFAULT_PRINCIPAL_NAME,
-    nameHi: firstStf?.nameHi || DEFAULT_PRINCIPAL_NAME_HI,
-    designation: firstStf?.designation || 'Pradhanaadhyapak (Principal)',
-    subject: firstStf?.subject || 'Administration & Hindi',
-    teacherType: firstStf?.teacherType || 'Principal',
-    joiningYear: firstStf?.joiningYear || '2016',
-    dateOfJoining: formatAnyDateToDdMmYyyy(
-      firstStf?.dateOfJoining,
-      firstStf?.joiningYear || '2016'
-    ),
-    pranNumber: firstStf?.pranNumber || '110098451201',
-    bloodGroup: firstStf?.bloodGroup || 'O+',
-    mobile: firstStf?.mobileForIdCard || settings.phone,
-    alternateMobile: firstStf?.alternateMobile || '',
-    email: firstStf?.email || '',
-    correspondenceAddress: firstStf?.correspondenceAddress || settings.address,
-    photoDataUrl: firstStf?.photoDataUrl || SCHOOL_IMAGES.principal,
+  const createBlankStfCard = (count = staffList.length) => ({
+    staffCode: `UMVG-STF-${String(count + 1).padStart(2, '0')}`,
+    name: '',
+    nameHi: '',
+    designation: 'Secondary Teacher (TGT)',
+    subject: '',
+    teacherType: 'BPSC TRE' as StaffMember['teacherType'],
+    joiningYear: '2026',
+    dateOfJoining: '',
+    pranNumber: '',
+    bloodGroup: 'O+',
+    mobile: '',
+    alternateMobile: '',
+    email: '',
+    correspondenceAddress: '',
+    photoDataUrl: '',
   });
+
+  const [selectedStfId, setSelectedStfId] = useState<string>('manual');
+  const [stfCard, setStfCard] = useState(() => createBlankStfCard());
 
   const selectedStfRecord = staffList.find((s) => s.id === selectedStfId);
   const stfCardStatus: ApprovalStatus = selectedStfRecord
@@ -472,23 +505,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     setSelectedStfId(id);
     setDocError('');
     if (id === 'manual') {
-      setStfCard({
-        staffCode: `UMVG-STF-${String(staffList.length + 1).padStart(2, '0')}`,
-        name: '',
-        nameHi: '',
-        designation: 'Secondary Teacher (TGT)',
-        subject: '',
-        teacherType: 'BPSC TRE',
-        joiningYear: '2026',
-        dateOfJoining: '',
-        pranNumber: '',
-        bloodGroup: 'O+',
-        mobile: '',
-        alternateMobile: '',
-        email: '',
-        correspondenceAddress: settings.address,
-        photoDataUrl: SCHOOL_IMAGES.teacherMale,
-      });
+      setStfCard(createBlankStfCard());
       return;
     }
     const found = staffList.find((s) => s.id === id);
@@ -514,35 +531,35 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
   };
 
   // ---------------------------------------------------------------------------
-  // 5. FORMS & EXAM SCHEDULES PRINT STATE
+  // 5. FORMS & EXAM SCHEDULES PRINT STATE (starts blank)
   // ---------------------------------------------------------------------------
+  const createBlankAdmPrintDraft = (count = admissions.length) => ({
+    admissionNo: `UMVG-2026-${String(count + 101).padStart(3, '0')}`,
+    studentName: '',
+    fatherName: '',
+    motherName: '',
+    dob: '',
+    gender: 'Male' as AdmissionRecord['gender'],
+    className: 'Class 9',
+    stream: 'General',
+    category: 'OBC' as AdmissionRecord['category'],
+    apaarId: '',
+    aadharLast4: '',
+    phone: '',
+    alternatePhone: '',
+    email: '',
+    bloodGroup: 'O+',
+    previousSchool: '',
+    address: '',
+    academicYear: '2026-27',
+    photoDataUrl: '',
+  });
+
   const [formSubType, setFormSubType] = useState<'admission-form' | 'exam-schedule'>(
     'admission-form'
   );
-  const [selectedFormAdmId, setSelectedFormAdmId] = useState<string>(
-    admissions[0]?.id || 'manual'
-  );
-  const [admPrintDraft, setAdmPrintDraft] = useState({
-    admissionNo: firstAdm?.admissionNo || 'UMVG-2026-001',
-    studentName: firstAdm?.studentName || 'Aarav Kumar Singh',
-    fatherName: firstAdm?.fatherName || 'Manoj Kumar Singh',
-    motherName: firstAdm?.motherName || 'Rekha Devi',
-    dob: firstAdm?.dob || '2010-04-12',
-    gender: firstAdm?.gender || 'Male',
-    className: firstAdm?.className || 'Class 10',
-    stream: firstAdm?.stream || 'General',
-    category: firstAdm?.category || 'General',
-    apaarId: firstAdm?.apaarId || '',
-    aadharLast4: firstAdm?.aadharLast4 || '',
-    phone: firstAdm?.phone || '9876543210',
-    alternatePhone: firstAdm?.alternatePhone || '',
-    email: firstAdm?.email || '',
-    bloodGroup: firstAdm?.bloodGroup || 'B+',
-    previousSchool: firstAdm?.previousSchool || '',
-    address: firstAdm?.address || settings.address,
-    academicYear: firstAdm?.academicYear || '2026-27',
-    photoDataUrl: firstAdm?.photoDataUrl || '',
-  });
+  const [selectedFormAdmId, setSelectedFormAdmId] = useState<string>('manual');
+  const [admPrintDraft, setAdmPrintDraft] = useState(() => createBlankAdmPrintDraft());
   const [selectedExamId, setSelectedExamId] = useState<string>(examSchedules[0]?.id || '');
 
   const selectedFormAdmRecord = admissions.find((a) => a.id === selectedFormAdmId);
@@ -557,7 +574,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
   const isFormAdmApproved = formAdmStatus === 'Approved';
 
   const activeExamSchedule =
-    examSchedules.find((e) => e.id === selectedExamId) || examSchedules[0];
+    selectableExamSchedules.find((e) => e.id === selectedExamId) || selectableExamSchedules[0];
   const examStatus: ApprovalStatus = activeExamSchedule
     ? resolveApprovalStatus(
         activeExamSchedule.approvalStatus,
@@ -572,27 +589,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     setSelectedFormAdmId(id);
     setDocError('');
     if (id === 'manual') {
-      setAdmPrintDraft({
-        admissionNo: `UMVG-2026-${String(admissions.length + 101).padStart(3, '0')}`,
-        studentName: '',
-        fatherName: '',
-        motherName: '',
-        dob: '',
-        gender: 'Male',
-        className: 'Class 9',
-        stream: 'General',
-        category: 'OBC',
-        apaarId: '',
-        aadharLast4: '',
-        phone: '',
-        alternatePhone: '',
-        email: '',
-        bloodGroup: 'B+',
-        previousSchool: '',
-        address: settings.address,
-        academicYear: '2026-27',
-        photoDataUrl: '',
-      });
+      setAdmPrintDraft(createBlankAdmPrintDraft());
       return;
     }
     const found = admissions.find((a) => a.id === id);
@@ -649,35 +646,47 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     if (!validateCertFields()) return;
     setSavingDoc(true);
     try {
-      const res = (await onSaveCertificate(
+      const submittedRole = certDraft.recipientRole;
+      const submittedName = certDraft.recipientName.trim();
+      const submittedNo = certDraft.certificateNo;
+      const submittedMob = certDraft.mobile.trim();
+
+      await onSaveCertificate(
         {
           ...certDraft,
           id: selectedCertId === 'manual' ? undefined : certDraft.id,
           photoDataUrl: showCertPhoto ? certDraft.photoDataUrl : '',
         },
         { forcePending: true }
-      )) as { savedToCloud: boolean; certificate: AppreciationCertificate } | undefined;
-      if (res?.certificate) {
-        setSelectedCertId(res.certificate.id);
-        setCertDraft(res.certificate);
-      }
+      );
       onTriggerPendingPopup({
         docType: 'Appreciation Certificate (प्रशंसा प्रमाण पत्र)',
-        applicantName: certDraft.recipientName.trim(),
-        referenceNo: certDraft.certificateNo,
-        mobile: certDraft.mobile,
+        applicantName: submittedName,
+        referenceNo: submittedNo,
+        mobile: submittedMob,
       });
+      setSelectedCertId('manual');
+      setShowCertPhoto(false);
+      setCertDraft(createBlankCertDraft(submittedRole, certificates.length + 1));
+      notifyDocSuccess('Certificate submitted for Admin approval and form reset.');
+    } catch {
+      setDocError('Could not save Appreciation Certificate. Please try again.');
     } finally {
       setSavingDoc(false);
     }
   };
 
-  const validateAndPrintCert = () => {
+  const validateAndPrintCert = (format: 'jpg' | 'pdf' | 'print') => {
     if (!validateCertFields()) return;
     onRequestDownload(
-      `Appreciation Certificate — ${certDraft.recipientName}`,
+      `Appreciation Certificate (${format.toUpperCase()}) — ${certDraft.recipientName}`,
       isCertApproved,
-      () => window.print(),
+      () => {
+        const base = `certificate-${certDraft.certificateNo}-${certDraft.recipientName}`;
+        if (format === 'jpg') return downloadElementAsJpg(certRef.current, base);
+        if (format === 'pdf') return downloadElementAsPdf(certRef.current, base);
+        window.print();
+      },
       certStatus
     );
   };
@@ -707,20 +716,25 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     if (!validateMarksheetFields()) return;
     setSavingDoc(true);
     try {
-      const res = await onSaveMarksheet(
+      const submittedName = msDraft.studentName.trim();
+      const submittedRollCode = msDraft.rollCode;
+      const submittedRollNo = msDraft.rollNo.trim() || 'New';
+      const submittedMob = msDraft.mobile.trim();
+
+      await onSaveMarksheet(
         {
           id: selectedMsId === 'manual' ? undefined : selectedMsId,
           rollCode: msDraft.rollCode.trim() || '75389',
           rollNo: msDraft.rollNo.trim() || `TMP-${Math.floor(1000 + Math.random() * 9000)}`,
           registrationNo: msDraft.registrationNo.trim(),
-          studentName: msDraft.studentName.trim(),
+          studentName: submittedName,
           fatherName: msDraft.fatherName.trim() || 'Guardian',
           motherName: msDraft.motherName.trim(),
           className: msDraft.className.trim() || 'Class 10',
           stream: msDraft.stream.trim() || 'General',
           examName: msDraft.examName.trim() || 'Annual Examination 2026',
           session: msDraft.session.trim() || '2026-27',
-          mobile: msDraft.mobile.trim(),
+          mobile: submittedMob,
           alternateMobile: msDraft.alternateMobile.trim(),
           email: msDraft.email.trim(),
           subjects: msDraft.subjects,
@@ -731,26 +745,33 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         },
         { forcePending: true }
       );
-      if (res?.marksheet) {
-        setSelectedMsId(res.marksheet.id);
-      }
       onTriggerPendingPopup({
         docType: 'Official Marksheet (अंकपत्र)',
-        applicantName: msDraft.studentName.trim(),
-        referenceNo: `${msDraft.rollCode} / ${msDraft.rollNo || 'New'}`,
-        mobile: msDraft.mobile,
+        applicantName: submittedName,
+        referenceNo: `${submittedRollCode} / ${submittedRollNo}`,
+        mobile: submittedMob,
       });
+      setSelectedMsId('manual');
+      setMsDraft(createBlankMsDraft());
+      notifyDocSuccess('Marksheet submitted for Admin approval and form reset.');
+    } catch {
+      setDocError('Could not save Marksheet. Please try again.');
     } finally {
       setSavingDoc(false);
     }
   };
 
-  const validateAndPrintMarksheet = () => {
+  const validateAndPrintMarksheet = (format: 'jpg' | 'pdf' | 'print') => {
     if (!validateMarksheetFields()) return;
     onRequestDownload(
-      `Official Marksheet — ${msDraft.studentName}`,
+      `Official Marksheet (${format.toUpperCase()}) — ${msDraft.studentName}`,
       isMsApproved,
-      () => window.print(),
+      () => {
+        const base = `marksheet-${msDraft.rollNo || 'roll'}-${msDraft.studentName}`;
+        if (format === 'jpg') return downloadElementAsJpg(msRef.current, base);
+        if (format === 'pdf') return downloadElementAsPdf(msRef.current, base);
+        window.print();
+      },
       msStatus
     );
   };
@@ -780,6 +801,8 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     if (!validateStudentCardFields()) return;
     setSavingDoc(true);
     try {
+      const submittedName = stuCard.studentName.trim();
+      const submittedPhone = stuCard.phone.trim();
       const res = await onSubmitStudentCardRequest({
         admissionNo: stuCard.admissionNo,
         studentName: stuCard.studentName,
@@ -796,26 +819,33 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         academicYear: stuCard.academicYear,
         photoDataUrl: stuCard.photoDataUrl,
       });
-      if (res?.record) {
-        setSelectedStuId(res.record.id);
-      }
       onTriggerPendingPopup({
         docType: 'Student I-Card (छात्र पहचान पत्र)',
-        applicantName: stuCard.studentName.trim(),
+        applicantName: submittedName,
         referenceNo: res?.record.admissionNo || stuCard.admissionNo,
-        mobile: stuCard.phone,
+        mobile: submittedPhone,
       });
+      setSelectedStuId('manual');
+      setStuCard(createBlankStuCard(admissions.length + 1));
+      notifyDocSuccess('Student I-Card submitted for Admin approval and form reset.');
+    } catch {
+      setDocError('Could not save Student I-Card. Please try again.');
     } finally {
       setSavingDoc(false);
     }
   };
 
-  const validateAndPrintStudentCard = () => {
+  const validateAndPrintStudentCard = (format: 'jpg' | 'pdf' | 'print') => {
     if (!validateStudentCardFields()) return;
     onRequestDownload(
-      `Student I-Card — ${stuCard.studentName}`,
+      `Student I-Card (${format.toUpperCase()}) — ${stuCard.studentName}`,
       isStuCardApproved,
-      () => window.print(),
+      () => {
+        const base = `student-icard-${stuCard.admissionNo || 'card'}-${stuCard.studentName}`;
+        if (format === 'jpg') return downloadElementAsJpg(stuCardRef.current, base);
+        if (format === 'pdf') return downloadElementAsPdf(stuCardRef.current, base);
+        window.print();
+      },
       stuCardStatus
     );
   };
@@ -853,7 +883,12 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     if (!validateStaffCardFields()) return;
     setSavingDoc(true);
     try {
-      const res = await onSubmitStaffCardRequest({
+      const submittedName = stfCard.name.trim();
+      const submittedCode = stfCard.staffCode;
+      const submittedPran = stfCard.pranNumber;
+      const submittedMob = stfCard.mobile.trim();
+
+      await onSubmitStaffCardRequest({
         staffCode: stfCard.staffCode,
         name: stfCard.name,
         nameHi: stfCard.nameHi,
@@ -870,26 +905,33 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         correspondenceAddress: stfCard.correspondenceAddress,
         photoDataUrl: stfCard.photoDataUrl,
       });
-      if (res?.member) {
-        setSelectedStfId(res.member.id);
-      }
       onTriggerPendingPopup({
         docType: 'Staff I-Card (स्टाफ पहचान पत्र)',
-        applicantName: stfCard.name.trim(),
-        referenceNo: `${stfCard.staffCode} · PRAN: ${stfCard.pranNumber}`,
-        mobile: stfCard.mobile,
+        applicantName: submittedName,
+        referenceNo: `${submittedCode} · PRAN: ${submittedPran}`,
+        mobile: submittedMob,
       });
+      setSelectedStfId('manual');
+      setStfCard(createBlankStfCard(staffList.length + 1));
+      notifyDocSuccess('Staff I-Card submitted for Admin approval and form reset.');
+    } catch {
+      setDocError('Could not save Staff I-Card. Please try again.');
     } finally {
       setSavingDoc(false);
     }
   };
 
-  const validateAndPrintStaffCard = () => {
+  const validateAndPrintStaffCard = (format: 'jpg' | 'pdf' | 'print') => {
     if (!validateStaffCardFields()) return;
     onRequestDownload(
-      `Staff I-Card — ${stfCard.name}`,
+      `Staff I-Card (${format.toUpperCase()}) — ${stfCard.name}`,
       isStfCardApproved,
-      () => window.print(),
+      () => {
+        const base = `staff-icard-${stfCard.staffCode || 'card'}-${stfCard.name}`;
+        if (format === 'jpg') return downloadElementAsJpg(stfCardPairRef.current, base);
+        if (format === 'pdf') return downloadElementAsPdf(stfCardPairRef.current, base);
+        window.print();
+      },
       stfCardStatus
     );
   };
@@ -922,10 +964,13 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
       const admNo =
         admPrintDraft.admissionNo.trim() ||
         `UMVG-2026-${String(admissions.length + 101).padStart(3, '0')}`;
-      const res = await onSubmitAdmission(
+      const submittedName = admPrintDraft.studentName.trim();
+      const submittedPhone = admPrintDraft.phone.trim();
+
+      await onSubmitAdmission(
         {
           admissionNo: admNo,
-          studentName: admPrintDraft.studentName.trim(),
+          studentName: submittedName,
           fatherName: admPrintDraft.fatherName.trim(),
           motherName: admPrintDraft.motherName.trim() || 'Guardian',
           dob: admPrintDraft.dob.trim() || '2010-01-01',
@@ -935,37 +980,44 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
           category: admPrintDraft.category,
           apaarId: admPrintDraft.apaarId,
           aadharLast4: admPrintDraft.aadharLast4,
-          phone: admPrintDraft.phone.trim(),
+          phone: submittedPhone,
           alternatePhone: admPrintDraft.alternatePhone.trim(),
           email: admPrintDraft.email.trim(),
           bloodGroup: admPrintDraft.bloodGroup,
           previousSchool: admPrintDraft.previousSchool,
-          address: admPrintDraft.address,
+          address: admPrintDraft.address.trim() || settings.address,
           academicYear: admPrintDraft.academicYear,
           photoDataUrl: admPrintDraft.photoDataUrl || SCHOOL_IMAGES.classroom,
         },
         { forcePending: true }
       );
-      if (res?.record) {
-        setSelectedFormAdmId(res.record.id);
-      }
       onTriggerPendingPopup({
         docType: 'Admission Form (नामांकन प्रपत्र)',
-        applicantName: admPrintDraft.studentName.trim(),
+        applicantName: submittedName,
         referenceNo: admNo,
-        mobile: admPrintDraft.phone,
+        mobile: submittedPhone,
       });
+      setSelectedFormAdmId('manual');
+      setAdmPrintDraft(createBlankAdmPrintDraft(admissions.length + 1));
+      notifyDocSuccess('Admission form submitted for Admin approval and form reset.');
+    } catch {
+      setDocError('Could not save Admission Form. Please try again.');
     } finally {
       setSavingDoc(false);
     }
   };
 
-  const validateAndPrintAdmForm = () => {
+  const validateAndPrintAdmForm = (format: 'jpg' | 'pdf' | 'print') => {
     if (!validateAdmFormFields(false)) return;
     onRequestDownload(
-      `Admission Form — ${admPrintDraft.studentName || 'Manual Form'}`,
+      `Admission Form (${format.toUpperCase()}) — ${admPrintDraft.studentName || 'Manual Form'}`,
       isFormAdmApproved,
-      () => window.print(),
+      () => {
+        const base = `admission-form-${admPrintDraft.admissionNo || 'form'}-${admPrintDraft.studentName || 'manual'}`;
+        if (format === 'jpg') return downloadElementAsJpg(admFormRef.current, base);
+        if (format === 'pdf') return downloadElementAsPdf(admFormRef.current, base);
+        window.print();
+      },
       formAdmStatus
     );
   };
@@ -1080,6 +1132,20 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
               onClick={() => {
                 setActiveTab(tab.id);
                 setDocError('');
+                setDocSuccess('');
+                if (!isAdmin) {
+                  setSelectedCertId('manual');
+                  setCertDraft(createBlankCertDraft('Student'));
+                  setShowCertPhoto(false);
+                  setSelectedMsId('manual');
+                  setMsDraft(createBlankMsDraft());
+                  setSelectedStuId('manual');
+                  setStuCard(createBlankStuCard());
+                  setSelectedStfId('manual');
+                  setStfCard(createBlankStfCard());
+                  setSelectedFormAdmId('manual');
+                  setAdmPrintDraft(createBlankAdmPrintDraft());
+                }
               }}
               className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
                 active
@@ -1094,6 +1160,13 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         })}
       </div>
 
+      {docSuccess && (
+        <div className="no-print px-4 py-2.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs font-semibold text-[#15803D] flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{docSuccess}</span>
+        </div>
+      )}
+
       {docError && (
         <div className="no-print px-4 py-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#B91C1C]">
           {docError}
@@ -1105,7 +1178,14 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
       {/* ===================================================================== */}
       {activeTab === 'certificates' && (
         <div className="space-y-6">
-          <div className="no-print bg-white border border-[#E5E0D8] rounded-xl p-5 space-y-4">
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSubmitAndSaveCert();
+            }}
+            className="no-print bg-white border border-[#E5E0D8] rounded-xl p-5 space-y-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E0D8] pb-3">
               <div className="flex flex-wrap items-center gap-3">
                 <select
@@ -1114,7 +1194,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   className="px-3 py-2 text-xs font-medium border border-[#D6CEBE] rounded-lg bg-white"
                 >
                   <option value="manual">-- Manual Entry (स्वयं नाम और विवरण भरें) --</option>
-                  {certificates.map((c) => (
+                  {selectableCertificates.map((c) => (
                     <option key={c.id} value={c.id}>
                       [{c.recipientRole}] {c.recipientName} — {c.certificateNo}
                     </option>
@@ -1141,14 +1221,13 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   <Save className="w-3.5 h-3.5" />
                   <span>Submit &amp; Save Certificate</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={validateAndPrintCert}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Download / Print A4 Landscape</span>
-                </button>
+                <DocumentExportButtons
+                  compact
+                  locked={!isCertApproved}
+                  onDownloadJpg={() => validateAndPrintCert('jpg')}
+                  onDownloadPdf={() => validateAndPrintCert('pdf')}
+                  onPrint={() => validateAndPrintCert('print')}
+                />
               </div>
             </div>
 
@@ -1311,11 +1390,17 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     type="file"
                     accept="image/*"
                     onChange={async (e) => {
-                      const f = e.target.files?.[0];
+                      const input = e.currentTarget;
+                      const f = input.files?.[0];
+                      input.value = '';
                       if (!f) return;
-                      const url = await compressImageFile(f, 360, 360, 0.8);
-                      setCertDraft({ ...certDraft, photoDataUrl: url });
-                      setShowCertPhoto(true);
+                      try {
+                        const url = await compressImageFile(f, 360, 360, 0.8);
+                        setCertDraft({ ...certDraft, photoDataUrl: url });
+                        setShowCertPhoto(true);
+                      } catch {
+                        setDocError('Unable to read selected image.');
+                      }
                     }}
                     className="hidden"
                   />
@@ -1330,13 +1415,14 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 </label>
               </div>
             </div>
-          </div>
+          </form>
 
           <CertificateLandscapeSheet
             cert={certDraft}
             settings={settings}
             logoUrl={logoUrl}
             showPhoto={showCertPhoto}
+            sheetRef={certRef}
           />
         </div>
       )}
@@ -1346,7 +1432,14 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
       {/* ===================================================================== */}
       {activeTab === 'marksheets' && (
         <div className="space-y-6">
-          <div className="no-print bg-white border border-[#E5E0D8] rounded-xl p-5 space-y-4">
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSubmitAndSaveMarksheet();
+            }}
+            className="no-print bg-white border border-[#E5E0D8] rounded-xl p-5 space-y-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E0D8] pb-3">
               <div className="flex flex-wrap items-center gap-3">
                 <select
@@ -1355,7 +1448,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   className="px-3 py-2 text-xs font-medium border border-[#D6CEBE] rounded-lg bg-white"
                 >
                   <option value="manual">-- Manual Entry (स्वयं छात्र नाम और अंक लिखें) --</option>
-                  {marksheets.map((m) => (
+                  {selectableMarksheets.map((m) => (
                     <option key={m.id} value={m.id}>
                       Roll {m.rollNo} — {m.studentName} ({m.className})
                     </option>
@@ -1382,14 +1475,13 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   <Save className="w-3.5 h-3.5" />
                   <span>Submit &amp; Save Marksheet</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={validateAndPrintMarksheet}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Download / Print Official Marksheet</span>
-                </button>
+                <DocumentExportButtons
+                  compact
+                  locked={!isMsApproved}
+                  onDownloadJpg={() => validateAndPrintMarksheet('jpg')}
+                  onDownloadPdf={() => validateAndPrintMarksheet('pdf')}
+                  onPrint={() => validateAndPrintMarksheet('print')}
+                />
               </div>
             </div>
 
@@ -1580,10 +1672,13 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 </tbody>
               </table>
             </div>
-          </div>
+          </form>
 
           {/* Printable Marksheet Preview */}
-          <div className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6">
+          <div
+            ref={msRef}
+            className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6"
+          >
             <div className="flex flex-col sm:flex-row items-center gap-4 border-b-2 border-[#1C1917] pb-4">
               <img
                 src={logoUrl}
@@ -1708,32 +1803,24 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 items-end gap-4 pt-5 border-t border-[#E5E0D8] text-xs text-[#57534E]">
-              <div>
+            <div className="pt-4 border-t border-[#E5E0D8] space-y-4 text-xs text-[#57534E]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-tabular">
                 <p>Date of Issue: {new Date().toLocaleDateString('en-IN')}</p>
-                <p className="text-[11px] font-mono-tabular">UDISE: {settings.udiseCode}</p>
+                <p>UDISE Code: {settings.udiseCode}</p>
               </div>
-              <div className="flex flex-col items-center text-center">
-                <div className="h-12 flex items-end justify-center">
-                  {classTeacherSig && (
-                    <img
-                      src={classTeacherSig}
-                      alt="Class Teacher Signature"
-                      className="max-h-10 object-contain mix-blend-multiply"
-                    />
-                  )}
-                </div>
-                <p className="font-semibold text-[#1C1917] border-t border-dashed border-[#D6CEBE] pt-1 px-4">
-                  {settings.classTeacherName || 'Class Teacher'}
-                </p>
-                <p className="text-[11px]">Class Teacher Signature (वर्ग शिक्षक)</p>
+              <div className="flex flex-wrap items-start justify-between gap-6">
+                <ClassTeacherSignBlock
+                  settings={settings}
+                  variant="marksheet"
+                  roleLabel="Class Teacher Signature (वर्ग शिक्षक)"
+                />
+                <PrincipalSignStampBlock
+                  settings={settings}
+                  variant="marksheet"
+                  roleLabel="Issuing Authority · Pradhanaadhyapak (Principal)"
+                  subLabel={settings.schoolNameEn}
+                />
               </div>
-              <PrincipalSignStampBlock
-                settings={settings}
-                variant="marksheet"
-                roleLabel="Pradhanaadhyapak (Principal)"
-                subLabel={settings.schoolNameEn}
-              />
             </div>
           </div>
         </div>
@@ -1744,7 +1831,14 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
       {/* ===================================================================== */}
       {activeTab === 'student-id' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="no-print lg:col-span-6 bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSubmitAndSaveStudentCard();
+            }}
+            className="no-print lg:col-span-6 bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-xl font-bold text-[#1C1917]">
                 Student I-Card Submit, Download &amp; Print
@@ -1759,7 +1853,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 className="flex-1 min-w-[220px] px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-white"
               >
                 <option value="manual">-- Manual Entry (नया छात्र नाम स्वयं लिखें) --</option>
-                {admissions.map((a) => (
+                {selectableAdmissions.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.studentName} ({a.className} · {a.admissionNo})
                   </option>
@@ -1869,10 +1963,16 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     type="file"
                     accept="image/*"
                     onChange={async (e) => {
-                      const f = e.target.files?.[0];
+                      const input = e.currentTarget;
+                      const f = input.files?.[0];
+                      input.value = '';
                       if (!f) return;
-                      const url = await compressImageFile(f, 360, 360, 0.78);
-                      setStuCard({ ...stuCard, photoDataUrl: url });
+                      try {
+                        const url = await compressImageFile(f, 360, 360, 0.78);
+                        setStuCard({ ...stuCard, photoDataUrl: url });
+                      } catch {
+                        setDocError('Unable to read selected image.');
+                      }
                     }}
                     className="hidden"
                   />
@@ -1887,21 +1987,23 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     <Save className="w-3.5 h-3.5" />
                     <span>Submit &amp; Save I-Card</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={validateAndPrintStudentCard}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>Download / Print</span>
-                  </button>
+                  <DocumentExportButtons
+                    compact
+                    locked={!isStuCardApproved}
+                    onDownloadJpg={() => validateAndPrintStudentCard('jpg')}
+                    onDownloadPdf={() => validateAndPrintStudentCard('pdf')}
+                    onPrint={() => validateAndPrintStudentCard('print')}
+                  />
                 </div>
               </div>
             </div>
-          </div>
+          </form>
 
           <div className="lg:col-span-6 flex justify-center">
-            <div className="print-only-area w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-sm">
+            <div
+              ref={stuCardRef}
+              className="print-only-area w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-sm"
+            >
               <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
               <div className="bg-[#1E3A8A] text-white px-3.5 py-3 flex items-center gap-3">
                 <img
@@ -1918,8 +2020,8 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   <p className="text-[10px] font-medium text-[#E0E7FF]">{settings.schoolNameHi}</p>
                 </div>
               </div>
-              <div className="bg-[#9A3412] text-white text-center py-1 text-[11px] font-semibold tracking-wider uppercase">
-                Student Identity Card · {stuCard.academicYear}
+              <div className="bg-[#9A3412] text-white text-center py-1 text-[10.5px] font-semibold tracking-wider uppercase">
+                Student Identity Card · {stuCard.academicYear} · UDISE {settings.udiseCode}
               </div>
               <div className="p-4 flex flex-col items-center space-y-3.5">
                 <div className="w-28 h-32 rounded-lg overflow-hidden border-2 border-[#1E3A8A] bg-[#F5F0E6]">
@@ -1983,9 +2085,12 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     <dd className="text-[#1C1917] text-right">{stuCard.address}</dd>
                   </div>
                 </dl>
-                <div className="w-full flex items-end justify-between gap-2 pt-3 border-t border-[#E5E0D8] text-[9.5px] text-[#57534E]">
-                  <span className="font-mono-tabular shrink-0">UDISE: {settings.udiseCode}</span>
-                  <IcardSignStampBlock settings={settings} roleLabel="Principal Signature & Seal" />
+                <div className="w-full flex items-start justify-between gap-2 pt-2.5 border-t border-[#E5E0D8]">
+                  <IcardClassTeacherSignBlock settings={settings} />
+                  <IcardSignStampBlock
+                    settings={settings}
+                    roleLabel="Issuing Authority · Principal"
+                  />
                 </div>
               </div>
             </div>
@@ -1998,7 +2103,14 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
       {/* ===================================================================== */}
       {activeTab === 'staff-id' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-          <div className="no-print xl:col-span-5 bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSubmitAndSaveStaffCard();
+            }}
+            className="no-print xl:col-span-5 bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-xl font-bold text-[#1C1917]">
                 Staff I-Card Submit, Download &amp; Print
@@ -2013,7 +2125,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 className="flex-1 min-w-[220px] px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-white"
               >
                 <option value="manual">-- Manual Entry (नया स्टाफ नाम स्वयं लिखें) --</option>
-                {staffList.map((s) => (
+                {selectableStaff.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name} ({s.designation})
                   </option>
@@ -2176,10 +2288,16 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     type="file"
                     accept="image/*"
                     onChange={async (e) => {
-                      const f = e.target.files?.[0];
+                      const input = e.currentTarget;
+                      const f = input.files?.[0];
+                      input.value = '';
                       if (!f) return;
-                      const url = await compressImageFile(f, 360, 360, 0.78);
-                      setStfCard({ ...stfCard, photoDataUrl: url });
+                      try {
+                        const url = await compressImageFile(f, 360, 360, 0.78);
+                        setStfCard({ ...stfCard, photoDataUrl: url });
+                      } catch {
+                        setDocError('Unable to read selected image.');
+                      }
                     }}
                     className="hidden"
                   />
@@ -2194,18 +2312,18 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     <Save className="w-3.5 h-3.5" />
                     <span>Submit &amp; Save I-Card</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={validateAndPrintStaffCard}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#9A3412] rounded-lg hover:bg-[#7C2D12]"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>Download / Print</span>
-                  </button>
+                  <DocumentExportButtons
+                    compact
+                    primaryTone="terracotta"
+                    locked={!isStfCardApproved}
+                    onDownloadJpg={() => validateAndPrintStaffCard('jpg')}
+                    onDownloadPdf={() => validateAndPrintStaffCard('pdf')}
+                    onPrint={() => validateAndPrintStaffCard('print')}
+                  />
                 </div>
               </div>
             </div>
-          </div>
+          </form>
 
           <div className="xl:col-span-7">
             <StaffIdentityCardPair
@@ -2213,6 +2331,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
               settings={settings}
               logoUrl={logoUrl}
               isApproved={isStfCardApproved}
+              cardPairRef={stfCardPairRef}
             />
           </div>
         </div>
@@ -2256,7 +2375,14 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
 
           {formSubType === 'admission-form' && (
             <div className="space-y-6">
-              <div className="no-print bg-white border border-[#E5E0D8] rounded-xl p-5 space-y-4">
+              <form
+                autoComplete="off"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSubmitAndSaveAdmForm();
+                }}
+                className="no-print bg-white border border-[#E5E0D8] rounded-xl p-5 space-y-4"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E0D8] pb-3">
                   <div className="flex flex-wrap items-center gap-3">
                     <select
@@ -2267,7 +2393,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                       <option value="manual">
                         -- Manual Entry / Blank Printable Form (स्वयं नाम लिखें) --
                       </option>
-                      {admissions.map((a) => (
+                      {selectableAdmissions.map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.studentName} ({a.className} · {a.admissionNo})
                         </option>
@@ -2293,14 +2419,13 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                       <Save className="w-3.5 h-3.5" />
                       <span>Submit &amp; Save Admission Form</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={validateAndPrintAdmForm}
-                      className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
-                    >
-                      <Lock className="w-3.5 h-3.5" />
-                      <span>Download / Print Admission Form</span>
-                    </button>
+                    <DocumentExportButtons
+                      compact
+                      locked={!isFormAdmApproved}
+                      onDownloadJpg={() => validateAndPrintAdmForm('jpg')}
+                      onDownloadPdf={() => validateAndPrintAdmForm('pdf')}
+                      onPrint={() => validateAndPrintAdmForm('print')}
+                    />
                   </div>
                 </div>
 
@@ -2423,9 +2548,12 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     />
                   </div>
                 </div>
-              </div>
+              </form>
 
-              <div className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-6">
+              <div
+                ref={admFormRef}
+                className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-6"
+              >
                 <div className="flex items-center gap-4 border-b-2 border-[#1C1917] pb-4">
                   <img
                     src={logoUrl}
@@ -2511,27 +2639,17 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   </div>
                 </dl>
 
-                <div className="grid grid-cols-2 items-end gap-6 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
-                  <div>
-                    <div className="h-12 flex items-end">
-                      {classTeacherSig && (
-                        <img
-                          src={classTeacherSig}
-                          alt="Class Teacher Signature"
-                          className="max-h-10 object-contain mix-blend-multiply"
-                        />
-                      )}
-                    </div>
-                    <p className="font-semibold text-[#1C1917] pt-1 border-t border-dashed border-[#D6CEBE] inline-block pr-6">
-                      {settings.classTeacherName || 'Class Teacher / Admission Incharge'}
-                    </p>
-                    <p className="text-[10px]">Class Teacher Signature</p>
-                  </div>
+                <div className="flex flex-wrap items-start justify-between gap-6 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+                  <ClassTeacherSignBlock
+                    settings={settings}
+                    variant="form"
+                    roleLabel="Class Teacher / Admission Incharge"
+                  />
                   <PrincipalSignStampBlock
                     settings={settings}
                     variant="form"
-                    roleLabel="Pradhanaadhyapak (Principal)"
-                    subLabel="Official Stamp & Seal"
+                    roleLabel="Issuing Authority · Pradhanaadhyapak (Principal)"
+                    subLabel="Official Stamp & Signature"
                   />
                 </div>
               </div>
@@ -2547,7 +2665,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     onChange={(e) => setSelectedExamId(e.target.value)}
                     className="px-3 py-2 text-xs font-medium border border-[#D6CEBE] rounded-lg bg-white"
                   >
-                    {examSchedules.map((sch) => (
+                    {selectableExamSchedules.map((sch) => (
                       <option key={sch.id} value={sch.id}>
                         {sch.title} ({sch.className})
                       </option>
@@ -2556,9 +2674,34 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   {renderApprovalBadge(examStatus)}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() =>
+                <DocumentExportButtons
+                  compact
+                  locked={!isExamApproved}
+                  onDownloadJpg={() =>
+                    onRequestDownload(
+                      `Exam Timetable (JPG) — ${activeExamSchedule.title}`,
+                      isExamApproved,
+                      () =>
+                        downloadElementAsJpg(
+                          examRef.current,
+                          `exam-timetable-${activeExamSchedule.title}`
+                        ),
+                      examStatus
+                    )
+                  }
+                  onDownloadPdf={() =>
+                    onRequestDownload(
+                      `Exam Timetable (PDF) — ${activeExamSchedule.title}`,
+                      isExamApproved,
+                      () =>
+                        downloadElementAsPdf(
+                          examRef.current,
+                          `exam-timetable-${activeExamSchedule.title}`
+                        ),
+                      examStatus
+                    )
+                  }
+                  onPrint={() =>
                     onRequestDownload(
                       `Exam Timetable — ${activeExamSchedule.title}`,
                       isExamApproved,
@@ -2566,14 +2709,13 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                       examStatus
                     )
                   }
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>Download / Print Exam Timetable</span>
-                </button>
+                />
               </div>
 
-              <div className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6">
+              <div
+                ref={examRef}
+                className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6"
+              >
                 <div className="flex items-center gap-4 border-b-2 border-[#1C1917] pb-4">
                   <img
                     src={logoUrl}
@@ -2630,26 +2772,17 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 items-end gap-6 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
-                  <div>
-                    <div className="h-12 flex items-end">
-                      {classTeacherSig && (
-                        <img
-                          src={classTeacherSig}
-                          alt="Exam Controller / Class Teacher Signature"
-                          className="max-h-10 object-contain mix-blend-multiply"
-                        />
-                      )}
-                    </div>
-                    <p className="font-semibold text-[#1C1917] pt-1 border-t border-dashed border-[#D6CEBE] inline-block pr-6">
-                      {settings.classTeacherName || 'Exam Coordinator / Class Teacher'}
-                    </p>
-                  </div>
+                <div className="flex flex-wrap items-start justify-between gap-6 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+                  <ClassTeacherSignBlock
+                    settings={settings}
+                    variant="form"
+                    roleLabel="Exam Coordinator / Class Teacher"
+                  />
                   <PrincipalSignStampBlock
                     settings={settings}
                     variant="form"
-                    roleLabel="Pradhanaadhyapak (Principal)"
-                    subLabel="Official Stamp & Seal"
+                    roleLabel="Issuing Authority · Pradhanaadhyapak (Principal)"
+                    subLabel="Official Stamp & Signature"
                   />
                 </div>
               </div>

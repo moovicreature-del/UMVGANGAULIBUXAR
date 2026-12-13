@@ -32,7 +32,12 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setUserId('');
+      setPassword('');
+      setError('');
+      return;
+    }
     let active = true;
     setLoadingStatus(true);
     setError('');
@@ -41,6 +46,9 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
         if (!active) return;
         setConfigured(status.configured);
         setModeLabel(status.mode);
+      })
+      .catch(() => {
+        if (active) setError('Could not verify admin login status.');
       })
       .finally(() => {
         if (active) setLoadingStatus(false);
@@ -67,6 +75,8 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
       } else {
         setError(res.error || 'Authentication failed.');
       }
+    } catch {
+      setError('Authentication failed. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -173,8 +183,14 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
           <button
             type="button"
             onClick={async () => {
-              await onGoogleLogin();
-              onClose();
+              try {
+                await onGoogleLogin();
+                setUserId('');
+                setPassword('');
+                onClose();
+              } catch {
+                setError('Google sign-in could not be completed. Please try again.');
+              }
             }}
             className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-[#1C1917] bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg hover:bg-[#F2EDE4]"
           >

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ban,
   BookOpenCheck,
@@ -12,7 +12,6 @@ import {
   LogIn,
   LogOut,
   Plus,
-  Printer,
   Save,
   ShieldCheck,
   Trash2,
@@ -42,12 +41,15 @@ import {
   resolveApprovalStatus,
 } from '../hooks/useVidyalayaDataStore9';
 import { StaffIdCardData, StaffIdentityCardPair } from './StaffIdentityCardPair4';
+import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
 import {
-  PrincipalSignStampBlock,
-  REMOVED_ASSET_SENTINEL,
-} from './PrincipalSignStampBlock';
-import { IcardRibbonCutSlot, IcardSignStampBlock } from './IcardDesignElements';
+  IcardClassTeacherSignBlock,
+  IcardRibbonCutSlot,
+  IcardSignStampBlock,
+} from './IcardDesignElements';
 import { PendingApprovalPayload } from './PendingApprovalModal';
+import { DocumentExportButtons } from './DocumentExportButtons';
+import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface StaffPortalSectionProps {
@@ -201,10 +203,8 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
     [marksheets, assignedClass]
   );
 
-  // Admission Form Preview State (scoped to assignedClass)
-  const [selectedAdmId, setSelectedAdmId] = useState<string>('manual');
-  const [admDraft, setAdmDraft] = useState({
-    admissionNo: 'UMVG-2026-001',
+  const createBlankAdmDraft = (count = admissions.length) => ({
+    admissionNo: `UMVG-2026-${String(count + 101).padStart(3, '0')}`,
     studentName: '',
     fatherName: '',
     motherName: '',
@@ -218,34 +218,30 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
     phone: '',
     alternatePhone: '',
     email: '',
-    bloodGroup: 'B+',
-    address: settings.address,
+    bloodGroup: 'O+',
+    address: '',
     academicYear: '2026-27',
-    photoDataUrl: SCHOOL_IMAGES.classroom,
+    photoDataUrl: '',
   });
 
-  // Student I-Card State (scoped to assignedClass)
-  const [selectedStuCardId, setSelectedStuCardId] = useState<string>('manual');
-  const [stuCardDraft, setStuCardDraft] = useState({
-    admissionNo: 'UMVG-2026-001',
+  const createBlankStuCardDraft = (count = admissions.length) => ({
+    admissionNo: `UMVG-2026-${String(count + 101).padStart(3, '0')}`,
     studentName: '',
     fatherName: '',
     stream: 'General',
     rollNo: '',
     dob: '',
-    bloodGroup: 'B+',
+    bloodGroup: 'O+',
     phone: '',
     alternatePhone: '',
     email: '',
-    address: settings.address,
+    address: '',
     academicYear: '2026-27',
-    photoDataUrl: SCHOOL_IMAGES.classroom,
+    photoDataUrl: '',
   });
 
-  // Marksheet Entry State (scoped to assignedClass)
-  const [editingMarksheetId, setEditingMarksheetId] = useState<string | undefined>(undefined);
-  const [msMeta, setMsMeta] = useState({
-    rollCode: assignedClass === 'Class 11' || assignedClass === 'Class 12' ? '14182' : '75389',
+  const createBlankMsMeta = (cls?: string) => ({
+    rollCode: cls === 'Class 11' || cls === 'Class 12' ? '14182' : '75389',
     rollNo: '',
     registrationNo: '',
     studentName: '',
@@ -259,13 +255,25 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
     alternateMobile: '',
     email: '',
   });
+
+  // Admission Form Preview State (starts blank; class student selectable for printing)
+  const [selectedAdmId, setSelectedAdmId] = useState<string>('manual');
+  const [admDraft, setAdmDraft] = useState(() => createBlankAdmDraft());
+
+  // Student I-Card State (starts blank; class student selectable for printing)
+  const [selectedStuCardId, setSelectedStuCardId] = useState<string>('manual');
+  const [stuCardDraft, setStuCardDraft] = useState(() => createBlankStuCardDraft());
+
+  // Marksheet Entry State (scoped to assignedClass)
+  const [editingMarksheetId, setEditingMarksheetId] = useState<string | undefined>(undefined);
+  const [msMeta, setMsMeta] = useState(() => createBlankMsMeta(assignedClass));
   const [msSubjects, setMsSubjects] = useState<SubjectMark[]>(() =>
     getDefaultSubjectsForClass(assignedClass || 'Class 10')
   );
   const [msError, setMsError] = useState('');
   const [msSaving, setMsSaving] = useState(false);
 
-  // Sync defaults whenever loggedInStaff / assignedClass changes
+  // Sync blank defaults whenever loggedInStaff / assignedClass changes
   useEffect(() => {
     if (!loggedInStaff) {
       setActiveTab('my-icard');
@@ -275,62 +283,19 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
       setActiveTab('my-icard');
       return;
     }
-    const firstStu = admissions.find((a) => a.className === loggedInStaff.assignedClass);
-    if (firstStu) {
-      setSelectedAdmId(firstStu.id);
-      setAdmDraft({
-        admissionNo: firstStu.admissionNo,
-        studentName: firstStu.studentName,
-        fatherName: firstStu.fatherName,
-        motherName: firstStu.motherName,
-        dob: firstStu.dob,
-        gender: firstStu.gender,
-        rollNo: firstStu.rollNo || '',
-        stream: firstStu.stream || 'General',
-        category: firstStu.category,
-        apaarId: firstStu.apaarId || '',
-        aadharLast4: firstStu.aadharLast4 || '',
-        phone: firstStu.phone,
-        alternatePhone: firstStu.alternatePhone || '',
-        email: firstStu.email || '',
-        bloodGroup: firstStu.bloodGroup || 'B+',
-        address: firstStu.address,
-        academicYear: firstStu.academicYear,
-        photoDataUrl: firstStu.photoDataUrl || SCHOOL_IMAGES.classroom,
-      });
-      setSelectedStuCardId(firstStu.id);
-      setStuCardDraft({
-        admissionNo: firstStu.admissionNo,
-        studentName: firstStu.studentName,
-        fatherName: firstStu.fatherName,
-        stream: firstStu.stream || 'General',
-        rollNo: firstStu.rollNo || '',
-        dob: firstStu.dob,
-        bloodGroup: firstStu.bloodGroup || 'B+',
-        phone: firstStu.phone,
-        alternatePhone: firstStu.alternatePhone || '',
-        email: firstStu.email || '',
-        address: firstStu.address,
-        academicYear: firstStu.academicYear,
-        photoDataUrl: firstStu.photoDataUrl || SCHOOL_IMAGES.classroom,
-      });
-    }
+    setSelectedAdmId('manual');
+    setAdmDraft(createBlankAdmDraft());
+    setSelectedStuCardId('manual');
+    setStuCardDraft(createBlankStuCardDraft());
+    setEditingMarksheetId(undefined);
     setMsSubjects(getDefaultSubjectsForClass(loggedInStaff.assignedClass));
-    setMsMeta((prev) => ({
-      ...prev,
-      rollCode:
-        loggedInStaff.assignedClass === 'Class 11' ||
-        loggedInStaff.assignedClass === 'Class 12'
-          ? '14182'
-          : '75389',
-    }));
-  }, [loggedInStaff, admissions]);
+    setMsMeta(createBlankMsMeta(loggedInStaff.assignedClass));
+  }, [loggedInStaff?.id, loggedInStaff?.assignedClass, loggedInStaff?.isClassTeacher]);
 
-  const classTeacherSig =
-    settings.classTeacherSignatureUrl &&
-    settings.classTeacherSignatureUrl !== REMOVED_ASSET_SENTINEL
-      ? settings.classTeacherSignatureUrl
-      : '';
+  const myStaffCardPairRef = useRef<HTMLDivElement>(null);
+  const classAdmFormRef = useRef<HTMLDivElement>(null);
+  const classStuCardRef = useRef<HTMLDivElement>(null);
+  const classMarksheetRef = useRef<HTMLDivElement>(null);
 
   const computedTotals = useMemo(() => {
     const totalObtained = msSubjects.reduce((acc, s) => acc + s.totalMarks, 0);
@@ -374,6 +339,9 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
               'Tip: Switch to "First-Time Password Setup" to create your password using your Staff Code and registered 10-digit mobile number.'
             );
           }
+        } else {
+          setLoginIdentifier('');
+          setLoginPassword('');
         }
       } finally {
         setAuthLoading(false);
@@ -389,6 +357,10 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
         const res = await onClaimStaffPassword(claimStaffCode, claimMobile, claimPassword);
         if (!res.success) {
           setAuthError(res.error || 'Could not set Staff Password.');
+        } else {
+          setClaimStaffCode('');
+          setClaimMobile('');
+          setClaimPassword('');
         }
       } finally {
         setAuthLoading(false);
@@ -681,26 +653,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
     setSelectedAdmId(id);
     setFormError('');
     if (id === 'manual') {
-      setAdmDraft({
-        admissionNo: `UMVG-2026-${String(admissions.length + 101).padStart(3, '0')}`,
-        studentName: '',
-        fatherName: '',
-        motherName: '',
-        dob: '',
-        gender: 'Male',
-        rollNo: '',
-        stream: 'General',
-        category: 'OBC',
-        apaarId: '',
-        aadharLast4: '',
-        phone: '',
-        alternatePhone: '',
-        email: '',
-        bloodGroup: 'B+',
-        address: settings.address,
-        academicYear: '2026-27',
-        photoDataUrl: SCHOOL_IMAGES.classroom,
-      });
+      setAdmDraft(createBlankAdmDraft());
       return;
     }
     const found = classStudents.find((a) => a.id === id);
@@ -753,10 +706,13 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
       const admNo =
         admDraft.admissionNo.trim() ||
         `UMVG-2026-${String(admissions.length + 101).padStart(3, '0')}`;
-      const res = await onSubmitAdmission(
+      const submittedName = admDraft.studentName.trim();
+      const submittedPhone = admDraft.phone.trim();
+
+      await onSubmitAdmission(
         {
           admissionNo: admNo,
-          studentName: admDraft.studentName.trim(),
+          studentName: submittedName,
           fatherName: admDraft.fatherName.trim(),
           motherName: admDraft.motherName.trim() || 'Guardian',
           dob: admDraft.dob.trim() || '2010-01-01',
@@ -767,26 +723,30 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
           category: admDraft.category,
           apaarId: admDraft.apaarId,
           aadharLast4: admDraft.aadharLast4,
-          phone: admDraft.phone.trim(),
+          phone: submittedPhone,
           alternatePhone: admDraft.alternatePhone.trim(),
           email: admDraft.email.trim(),
           bloodGroup: admDraft.bloodGroup,
-          address: admDraft.address,
+          address: admDraft.address.trim() || settings.address,
           academicYear: admDraft.academicYear,
-          photoDataUrl: admDraft.photoDataUrl,
+          photoDataUrl: admDraft.photoDataUrl || SCHOOL_IMAGES.classroom,
         },
         { forcePending: true }
       );
-      if (res?.record) {
-        setSelectedAdmId(res.record.id);
-      }
       onTriggerPendingPopup({
         docType: `${assignedClass} Admission Form (नामांकन प्रपत्र)`,
-        applicantName: admDraft.studentName.trim(),
+        applicantName: submittedName,
         referenceNo: admNo,
-        mobile: admDraft.phone,
+        mobile: submittedPhone,
         extraNote: `Submitted by Class Teacher: ${loggedInStaff.name}`,
       });
+      setSelectedAdmId('manual');
+      setAdmDraft(createBlankAdmDraft(admissions.length + 1));
+      notifyAction(
+        `${assignedClass} admission form submitted for Admin approval and form reset.`
+      );
+    } catch {
+      setFormError('Could not submit Admission Form. Please try again.');
     } finally {
       setSavingForm(false);
     }
@@ -796,21 +756,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
     setSelectedStuCardId(id);
     setFormError('');
     if (id === 'manual') {
-      setStuCardDraft({
-        admissionNo: `UMVG-2026-${String(admissions.length + 101).padStart(3, '0')}`,
-        studentName: '',
-        fatherName: '',
-        stream: 'General',
-        rollNo: '',
-        dob: '',
-        bloodGroup: 'B+',
-        phone: '',
-        alternatePhone: '',
-        email: '',
-        address: settings.address,
-        academicYear: '2026-27',
-        photoDataUrl: SCHOOL_IMAGES.classroom,
-      });
+      setStuCardDraft(createBlankStuCardDraft());
       return;
     }
     const found = classStudents.find((a) => a.id === id);
@@ -855,6 +801,8 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
 
     setSavingForm(true);
     try {
+      const submittedName = stuCardDraft.studentName.trim();
+      const submittedPhone = stuCardDraft.phone.trim();
       const res = await onSubmitStudentCardRequest({
         admissionNo: stuCardDraft.admissionNo,
         studentName: stuCardDraft.studentName,
@@ -871,16 +819,20 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
         academicYear: stuCardDraft.academicYear,
         photoDataUrl: stuCardDraft.photoDataUrl,
       });
-      if (res?.record) {
-        setSelectedStuCardId(res.record.id);
-      }
       onTriggerPendingPopup({
         docType: `${assignedClass} Student I-Card (छात्र पहचान पत्र)`,
-        applicantName: stuCardDraft.studentName.trim(),
+        applicantName: submittedName,
         referenceNo: res?.record.admissionNo || stuCardDraft.admissionNo,
-        mobile: stuCardDraft.phone,
+        mobile: submittedPhone,
         extraNote: `Submitted by Class Teacher: ${loggedInStaff.name}`,
       });
+      setSelectedStuCardId('manual');
+      setStuCardDraft(createBlankStuCardDraft(admissions.length + 1));
+      notifyAction(
+        `${assignedClass} student I-Card submitted for Admin approval and form reset.`
+      );
+    } catch {
+      setFormError('Could not submit Student I-Card. Please try again.');
     } finally {
       setSavingForm(false);
     }
@@ -974,6 +926,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
 
     setMsSaving(true);
     try {
+      const submittedMobile = msMeta.mobile.trim();
       const res = await onSaveMarksheet(
         {
           id: editingMarksheetId,
@@ -991,24 +944,32 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
         },
         submitForAdminApproval ? { forcePending: true } : undefined
       );
-      if (res?.marksheet) {
-        setEditingMarksheetId(res.marksheet.id);
-        if (submitForAdminApproval) {
-          onTriggerPendingPopup({
-            docType: `${assignedClass} Marksheet (अंकपत्र)`,
-            applicantName: res.marksheet.studentName,
-            referenceNo: `${res.marksheet.rollCode} / ${res.marksheet.rollNo}`,
-            mobile: msMeta.mobile,
-            extraNote: `Submitted by Class Teacher: ${loggedInStaff.name}`,
-          });
-        } else {
-          notifyAction(
-            publishNow
-              ? `Published marksheet for ${res.marksheet.studentName} (${assignedClass}).`
-              : `Saved marksheet draft for ${res.marksheet.studentName} (${assignedClass}).`
-          );
-        }
+      if (submitForAdminApproval) {
+        onTriggerPendingPopup({
+          docType: `${assignedClass} Marksheet (अंकपत्र)`,
+          applicantName: res?.marksheet?.studentName || msMeta.studentName.trim(),
+          referenceNo: res?.marksheet
+            ? `${res.marksheet.rollCode} / ${res.marksheet.rollNo}`
+            : `${msMeta.rollCode} / ${msMeta.rollNo}`,
+          mobile: submittedMobile,
+          extraNote: `Submitted by Class Teacher: ${loggedInStaff.name}`,
+        });
+        notifyAction(
+          `${assignedClass} marksheet submitted for Admin approval and form reset.`
+        );
+      } else {
+        const displayName = res?.marksheet?.studentName || msMeta.studentName.trim();
+        notifyAction(
+          publishNow
+            ? `Published marksheet for ${displayName} (${assignedClass}).`
+            : `Saved marksheet draft for ${displayName} (${assignedClass}).`
+        );
       }
+      setEditingMarksheetId(undefined);
+      setMsMeta(createBlankMsMeta(assignedClass));
+      setMsSubjects(getDefaultSubjectsForClass(assignedClass));
+    } catch {
+      setMsError('Could not save marksheet. Please check inputs and try again.');
     } finally {
       setMsSaving(false);
     }
@@ -1018,13 +979,19 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
     e: React.ChangeEvent<HTMLInputElement>,
     target: 'adm' | 'card'
   ) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
-    const url = await compressImageFile(file, 360, 360, 0.78);
-    if (target === 'adm') {
-      setAdmDraft((p) => ({ ...p, photoDataUrl: url }));
-    } else {
-      setStuCardDraft((p) => ({ ...p, photoDataUrl: url }));
+    try {
+      const url = await compressImageFile(file, 360, 360, 0.78);
+      if (target === 'adm') {
+        setAdmDraft((p) => ({ ...p, photoDataUrl: url }));
+      } else {
+        setStuCardDraft((p) => ({ ...p, photoDataUrl: url }));
+      }
+    } catch {
+      setFormError('Unable to read selected image.');
     }
   };
 
@@ -1083,6 +1050,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
             onClick={() => {
               setActiveTab('my-icard');
               setFormError('');
+              setMsError('');
             }}
             className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border transition-colors ${
               activeTab === 'my-icard'
@@ -1101,6 +1069,9 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                 onClick={() => {
                   setActiveTab('class-admissions');
                   setFormError('');
+                  setMsError('');
+                  setSelectedAdmId('manual');
+                  setAdmDraft(createBlankAdmDraft());
                 }}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border transition-colors ${
                   activeTab === 'class-admissions'
@@ -1118,6 +1089,9 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                 onClick={() => {
                   setActiveTab('class-icards');
                   setFormError('');
+                  setMsError('');
+                  setSelectedStuCardId('manual');
+                  setStuCardDraft(createBlankStuCardDraft());
                 }}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border transition-colors ${
                   activeTab === 'class-icards'
@@ -1135,6 +1109,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                 onClick={() => {
                   setActiveTab('class-marksheet');
                   setFormError('');
+                  setMsError('');
                 }}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border transition-colors ${
                   activeTab === 'class-marksheet'
@@ -1191,21 +1166,28 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {renderStaffApprovalBadge(myStaffApprovalStatus)}
-              <button
-                type="button"
-                onClick={() => window.print()}
+              <DocumentExportButtons
+                primaryTone="terracotta"
                 disabled={myStaffApprovalStatus !== 'Approved'}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#9A3412] rounded-lg hover:bg-[#7C2D12] disabled:opacity-50"
-              >
-                <Printer className="w-4 h-4" />
-                <span>
-                  {myStaffApprovalStatus === 'Rejected'
+                disabledLabel={
+                  myStaffApprovalStatus === 'Rejected'
                     ? 'Rejected by Admin'
-                    : myStaffApprovalStatus === 'Pending'
-                    ? 'Pending for Admin Approval'
-                    : 'Download / Print My Staff I-Card'}
-                </span>
-              </button>
+                    : 'Pending for Admin Approval'
+                }
+                onDownloadJpg={() =>
+                  downloadElementAsJpg(
+                    myStaffCardPairRef.current,
+                    `staff-icard-${myCardData.staffCode}-${myCardData.name}`
+                  )
+                }
+                onDownloadPdf={() =>
+                  downloadElementAsPdf(
+                    myStaffCardPairRef.current,
+                    `staff-icard-${myCardData.staffCode}-${myCardData.name}`
+                  )
+                }
+                onPrint={() => window.print()}
+              />
             </div>
           </div>
 
@@ -1214,6 +1196,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
             settings={settings}
             logoUrl={logoUrl}
             isApproved={myStaffApprovalStatus === 'Approved'}
+            cardPairRef={myStaffCardPairRef}
           />
         </div>
       )}
@@ -1223,7 +1206,14 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
       {/* ===================================================================== */}
       {activeTab === 'class-admissions' && isClassTeacher && (
         <div className="space-y-6">
-          <div className="no-print bg-white border border-[#E5E0D8] rounded-xl p-5 space-y-4">
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSubmitAndSaveClassAdmission();
+            }}
+            className="no-print bg-white border border-[#E5E0D8] rounded-xl p-5 space-y-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E0D8] pb-3">
               <div>
                 <h2 className="font-display text-lg font-bold text-[#1C1917]">
@@ -1251,14 +1241,22 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                   <Save className="w-3.5 h-3.5" />
                   <span>Submit &amp; Save Admission Form</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Download / Print Form</span>
-                </button>
+                <DocumentExportButtons
+                  compact
+                  onDownloadJpg={() =>
+                    downloadElementAsJpg(
+                      classAdmFormRef.current,
+                      `admission-form-${admDraft.admissionNo}-${admDraft.studentName || assignedClass}`
+                    )
+                  }
+                  onDownloadPdf={() =>
+                    downloadElementAsPdf(
+                      classAdmFormRef.current,
+                      `admission-form-${admDraft.admissionNo}-${admDraft.studentName || assignedClass}`
+                    )
+                  }
+                  onPrint={() => window.print()}
+                />
               </div>
             </div>
 
@@ -1365,10 +1363,13 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                 />
               </div>
             </div>
-          </div>
+          </form>
 
           {/* Printable Official Admission Form */}
-          <div className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-6">
+          <div
+            ref={classAdmFormRef}
+            className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-6"
+          >
             <div className="flex items-center gap-4 border-b-2 border-[#1C1917] pb-4">
               <img
                 src={logoUrl}
@@ -1457,26 +1458,17 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 items-end gap-6 pt-5 border-t border-[#E5E0D8] text-xs text-[#57534E]">
-              <div>
-                <div className="h-12 flex items-end">
-                  {classTeacherSig && (
-                    <img
-                      src={classTeacherSig}
-                      alt="Class Teacher Signature"
-                      className="max-h-10 object-contain mix-blend-multiply"
-                    />
-                  )}
-                </div>
-                <p className="font-semibold text-[#1C1917] pt-1 border-t border-dashed border-[#D6CEBE] inline-block pr-6">
-                  {loggedInStaff.name}
-                </p>
-                <p className="text-[10px]">Class Teacher ({assignedClass}) Signature</p>
-              </div>
+            <div className="flex flex-wrap items-start justify-between gap-6 pt-5 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+              <ClassTeacherSignBlock
+                settings={settings}
+                variant="form"
+                nameOverride={loggedInStaff.name}
+                roleLabel={`Class Teacher (${assignedClass}) Signature`}
+              />
               <PrincipalSignStampBlock
                 settings={settings}
                 variant="form"
-                roleLabel="Pradhanaadhyapak (Principal)"
+                roleLabel="Issuing Authority · Pradhanaadhyapak (Principal)"
                 subLabel="Official Stamp & Signature"
               />
             </div>
@@ -1489,7 +1481,14 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
       {/* ===================================================================== */}
       {activeTab === 'class-icards' && isClassTeacher && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="no-print lg:col-span-6 bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSubmitAndSaveClassStudentCard();
+            }}
+            className="no-print lg:col-span-6 bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E0D8] pb-3">
               <div>
                 <h2 className="font-display text-xl font-bold text-[#1C1917]">
@@ -1645,22 +1644,33 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                     <Save className="w-4 h-4" />
                     <span>Submit &amp; Save I-Card</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
-                  >
-                    <Printer className="w-4 h-4" />
-                    <span>Download / Print</span>
-                  </button>
+                  <DocumentExportButtons
+                    compact
+                    onDownloadJpg={() =>
+                      downloadElementAsJpg(
+                        classStuCardRef.current,
+                        `student-icard-${stuCardDraft.admissionNo}-${stuCardDraft.studentName || assignedClass}`
+                      )
+                    }
+                    onDownloadPdf={() =>
+                      downloadElementAsPdf(
+                        classStuCardRef.current,
+                        `student-icard-${stuCardDraft.admissionNo}-${stuCardDraft.studentName || assignedClass}`
+                      )
+                    }
+                    onPrint={() => window.print()}
+                  />
                 </div>
               </div>
             </div>
-          </div>
+          </form>
 
           {/* Printable Student I-Card Preview */}
           <div className="lg:col-span-6 flex justify-center">
-            <div className="print-only-area w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-sm">
+            <div
+              ref={classStuCardRef}
+              className="print-only-area w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-sm"
+            >
               <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
               <div className="bg-[#1E3A8A] text-white px-3.5 py-3 flex items-center gap-3">
                 <img
@@ -1678,8 +1688,8 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                 </div>
               </div>
 
-              <div className="bg-[#9A3412] text-white text-center py-1 text-[11px] font-semibold tracking-wider uppercase">
-                Student Identity Card · {stuCardDraft.academicYear}
+              <div className="bg-[#9A3412] text-white text-center py-1 text-[10.5px] font-semibold tracking-wider uppercase">
+                Student Identity Card · {stuCardDraft.academicYear} · UDISE {settings.udiseCode}
               </div>
 
               <div className="p-4 flex flex-col items-center space-y-3.5">
@@ -1736,9 +1746,16 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                   </div>
                 </dl>
 
-                <div className="w-full flex items-end justify-between gap-2 pt-3 border-t border-[#E5E0D8] text-[9.5px] text-[#57534E]">
-                  <span className="font-mono-tabular shrink-0">UDISE: {settings.udiseCode}</span>
-                  <IcardSignStampBlock settings={settings} roleLabel="Principal Signature & Seal" />
+                <div className="w-full flex items-start justify-between gap-2 pt-2.5 border-t border-[#E5E0D8]">
+                  <IcardClassTeacherSignBlock
+                    settings={settings}
+                    nameOverride={loggedInStaff.name}
+                    roleLabel={`Class Teacher (${assignedClass})`}
+                  />
+                  <IcardSignStampBlock
+                    settings={settings}
+                    roleLabel="Issuing Authority · Principal"
+                  />
                 </div>
               </div>
             </div>
@@ -1751,7 +1768,14 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
       {/* ===================================================================== */}
       {activeTab === 'class-marksheet' && isClassTeacher && (
         <div className="space-y-8">
-          <div className="no-print bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-5">
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSaveClassMarksheet(false, true);
+            }}
+            className="no-print bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-5"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E0D8] pb-4">
               <div>
                 <h2 className="font-display text-xl font-bold text-[#1C1917]">
@@ -2055,17 +2079,25 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                   <Globe className="w-4 h-4" />
                   <span>Save &amp; Publish Marksheet</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>Download / Print</span>
-                </button>
+                <DocumentExportButtons
+                  compact
+                  onDownloadJpg={() =>
+                    downloadElementAsJpg(
+                      classMarksheetRef.current,
+                      `marksheet-${msMeta.rollNo || 'roll'}-${msMeta.studentName || assignedClass}`
+                    )
+                  }
+                  onDownloadPdf={() =>
+                    downloadElementAsPdf(
+                      classMarksheetRef.current,
+                      `marksheet-${msMeta.rollNo || 'roll'}-${msMeta.studentName || assignedClass}`
+                    )
+                  }
+                  onPrint={() => window.print()}
+                />
               </div>
             </div>
-          </div>
+          </form>
 
           {/* Class Marksheets Registry */}
           <div className="no-print bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
@@ -2128,12 +2160,31 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                               type="button"
                               onClick={() => {
                                 handleLoadExistingMarksheet(m);
-                                setTimeout(() => window.print(), 100);
+                                setTimeout(() => {
+                                  downloadElementAsJpg(
+                                    classMarksheetRef.current,
+                                    `marksheet-${m.rollNo}-${m.studentName}`
+                                  );
+                                }, 120);
                               }}
-                              className="inline-flex items-center gap-1 font-semibold text-[#9A3412] hover:underline"
+                              className="font-semibold text-[#B45309] hover:underline"
                             >
-                              <Printer className="w-3.5 h-3.5" />
-                              <span>Download</span>
+                              JPG
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleLoadExistingMarksheet(m);
+                                setTimeout(() => {
+                                  downloadElementAsPdf(
+                                    classMarksheetRef.current,
+                                    `marksheet-${m.rollNo}-${m.studentName}`
+                                  );
+                                }, 120);
+                              }}
+                              className="font-semibold text-[#9A3412] hover:underline"
+                            >
+                              PDF
                             </button>
                           </td>
                         </tr>
@@ -2146,7 +2197,10 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
           </div>
 
           {/* Printable Live Statement of Marks */}
-          <div className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6">
+          <div
+            ref={classMarksheetRef}
+            className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6"
+          >
             <div className="flex flex-col sm:flex-row items-center gap-4 border-b-2 border-[#1C1917] pb-4">
               <img
                 src={logoUrl}
@@ -2269,34 +2323,25 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 items-end gap-4 pt-5 border-t border-[#E5E0D8] text-xs text-[#57534E]">
-              <div>
+            <div className="pt-4 border-t border-[#E5E0D8] space-y-4 text-xs text-[#57534E]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-tabular">
                 <p>Date of Issue: {new Date().toLocaleDateString('en-IN')}</p>
-                <p className="text-[11px] font-mono-tabular">UDISE: {settings.udiseCode}</p>
+                <p>UDISE Code: {settings.udiseCode}</p>
               </div>
-
-              <div className="flex flex-col items-center text-center">
-                <div className="h-12 flex items-end justify-center">
-                  {classTeacherSig && (
-                    <img
-                      src={classTeacherSig}
-                      alt="Class Teacher Signature"
-                      className="max-h-10 object-contain mix-blend-multiply"
-                    />
-                  )}
-                </div>
-                <p className="font-semibold text-[#1C1917] border-t border-dashed border-[#D6CEBE] pt-1 px-4">
-                  {loggedInStaff.name}
-                </p>
-                <p className="text-[11px]">Class Teacher ({assignedClass}) Signature</p>
+              <div className="flex flex-wrap items-start justify-between gap-6">
+                <ClassTeacherSignBlock
+                  settings={settings}
+                  variant="marksheet"
+                  nameOverride={loggedInStaff.name}
+                  roleLabel={`Class Teacher (${assignedClass}) Signature`}
+                />
+                <PrincipalSignStampBlock
+                  settings={settings}
+                  variant="marksheet"
+                  roleLabel="Issuing Authority · Pradhanaadhyapak (Principal)"
+                  subLabel={settings.schoolNameEn}
+                />
               </div>
-
-              <PrincipalSignStampBlock
-                settings={settings}
-                variant="marksheet"
-                roleLabel="Pradhanaadhyapak (Principal)"
-                subLabel={settings.schoolNameEn}
-              />
             </div>
           </div>
         </div>

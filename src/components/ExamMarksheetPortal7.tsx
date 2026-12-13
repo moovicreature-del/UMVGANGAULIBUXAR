@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Ban,
   CheckCircle2,
@@ -6,7 +6,6 @@ import {
   Globe,
   Lock,
   Plus,
-  Printer,
   Save,
   Search,
   Trash2,
@@ -25,10 +24,13 @@ import {
   isValidMobile10,
   isValidOptionalEmail,
   isValidOptionalMobile,
+  normalizeMobileDigits,
 } from '../utils/formValidation';
 import { SaveApprovalOptions, resolveApprovalStatus } from '../hooks/useVidyalayaDataStore9';
-import { PrincipalSignStampBlock, REMOVED_ASSET_SENTINEL } from './PrincipalSignStampBlock';
+import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
 import { PendingApprovalPayload } from './PendingApprovalModal';
+import { DocumentExportButtons } from './DocumentExportButtons';
+import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface ExamAndMarksheetSectionProps {
@@ -37,6 +39,7 @@ interface ExamAndMarksheetSectionProps {
   examSchedules: ExamSchedule[];
   marksheets: MarksheetRecord[];
   isAdmin: boolean;
+  verifiedMobile?: string;
   onSaveMarksheet: (
     record: Omit<MarksheetRecord, 'id'> & { id?: string },
     options?: SaveApprovalOptions
@@ -126,6 +129,7 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
   examSchedules,
   marksheets,
   isAdmin,
+  verifiedMobile = '',
   onSaveMarksheet,
   onTogglePublishMarksheet,
   onSetMarksheetApproval,
@@ -139,37 +143,74 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<SubTab>('result-portal');
 
-  // Result Search State
-  const publishedMarksheets = marksheets.filter((m) => m.isPublished);
-  const [searchRoll, setSearchRoll] = useState(publishedMarksheets[0]?.rollNo || '260101');
+  const cleanVerifiedMobile = normalizeMobileDigits(verifiedMobile);
+
+  // Result Search State (Approved & published only; do not preload another student's data for public visitors)
+  const publishedMarksheets = marksheets.filter(
+    (m) =>
+      m.isPublished &&
+      resolveApprovalStatus(m.approvalStatus, m.downloadApproved ?? m.isPublished) === 'Approved'
+  );
+  const myVerifiedMarksheets = isAdmin
+    ? publishedMarksheets
+    : cleanVerifiedMobile
+    ? publishedMarksheets.filter(
+        (m) =>
+          normalizeMobileDigits(m.mobile) === cleanVerifiedMobile ||
+          normalizeMobileDigits(m.alternateMobile) === cleanVerifiedMobile
+      )
+    : [];
+  const [searchRoll, setSearchRoll] = useState(isAdmin ? publishedMarksheets[0]?.rollNo || '' : '');
   const [searchClass, setSearchClass] = useState('All');
   const [activeResult, setActiveResult] = useState<MarksheetRecord | null>(
-    publishedMarksheets[0] || null
+    isAdmin ? publishedMarksheets[0] || null : null
   );
 
-  // Marksheet Maker State
-  const [makerMeta, setMakerMeta] = useState({
+  const createBlankMakerMeta = () => ({
     rollCode: '75389',
-    rollNo: '260105',
-    registrationNo: '75389-00188-26',
-    studentName: 'Rohit Kumar Pandey',
-    fatherName: 'Dinesh Kumar Pandey',
-    motherName: 'Sunita Devi',
-    dob: '2010-06-15',
+    rollNo: '',
+    registrationNo: '',
+    studentName: '',
+    fatherName: '',
+    motherName: '',
+    dob: '',
     className: 'Class 10',
     stream: 'General',
     examName: 'Annual Examination 2026',
     session: '2026-27',
-    mobile: '9876543210',
+    mobile: '',
     alternateMobile: '',
     email: '',
-    isPublished: true,
+    isPublished: false,
   });
-  const [makerSubjects, setMakerSubjects] = useState<SubjectMark[]>(PRESET_SUBJECTS['Class 10']);
+
+  const createZeroSubjects = (presetKey = 'Class 10'): SubjectMark[] =>
+    (PRESET_SUBJECTS[presetKey] || PRESET_SUBJECTS['Class 10']).map((s) => ({
+      ...s,
+      theoryMarks: 0,
+      practicalMarks: 0,
+      totalMarks: 0,
+      grade: 'F',
+    }));
+
+  const createBlankScheduleEntries = (): ExamScheduleEntry[] => [
+    {
+      date: '',
+      day: '',
+      shift: '1st Sitting (09:30 AM - 12:45 PM)',
+      subject: '',
+      subjectCode: '',
+    },
+  ];
+
+  // Marksheet Maker State (always starts blank)
+  const [makerMeta, setMakerMeta] = useState(createBlankMakerMeta);
+  const [makerSubjects, setMakerSubjects] = useState<SubjectMark[]>(() => createZeroSubjects('Class 10'));
   const [savingMs, setSavingMs] = useState(false);
   const [makerError, setMakerError] = useState('');
+  const [makerSuccess, setMakerSuccess] = useState('');
 
-  // Exam Schedule Upload State
+  // Exam Schedule Upload State (always starts blank)
   const [showUploadSchedule, setShowUploadSchedule] = useState(false);
   const [scheduleForm, setScheduleForm] = useState({
     title: '',
@@ -181,22 +222,13 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
     attachmentName: '',
     attachmentDataUrl: '',
   });
-  const [scheduleEntries, setScheduleEntries] = useState<ExamScheduleEntry[]>([
-    {
-      date: '15 Feb 2027',
-      day: 'Monday',
-      shift: '1st Sitting (09:30 AM - 12:45 PM)',
-      subject: 'Hindi',
-      subjectCode: '101',
-    },
-  ]);
+  const [scheduleEntries, setScheduleEntries] = useState<ExamScheduleEntry[]>(createBlankScheduleEntries);
   const [uploadError, setUploadError] = useState('');
+  const [scheduleSuccess, setScheduleSuccess] = useState('');
 
-  const classTeacherSig =
-    settings.classTeacherSignatureUrl &&
-    settings.classTeacherSignatureUrl !== REMOVED_ASSET_SENTINEL
-      ? settings.classTeacherSignatureUrl
-      : '';
+  const resultCardRef = useRef<HTMLDivElement>(null);
+  const makerCardRef = useRef<HTMLDivElement>(null);
+  const scheduleRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const computedTotals = (() => {
     const totalObtained = makerSubjects.reduce((acc, s) => acc + s.totalMarks, 0);
@@ -272,7 +304,13 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
     const publishNow = mode === 'publish';
 
     setSavingMs(true);
+    setMakerSuccess('');
     try {
+      const submittedName = makerMeta.studentName.trim();
+      const submittedRoll = makerMeta.rollNo.trim();
+      const submittedClass = makerMeta.className;
+      const submittedMobile = makerMeta.mobile.trim();
+
       const res = await onSaveMarksheet(
         {
           ...makerMeta,
@@ -285,19 +323,31 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
       if (forcePending) {
         onTriggerPendingPopup({
           docType: 'Marksheet (अंकपत्र)',
-          applicantName: res?.marksheet.studentName || makerMeta.studentName,
-          referenceNo: `Roll ${makerMeta.rollNo} · ${makerMeta.className}`,
-          mobile: makerMeta.mobile,
+          applicantName: res?.marksheet.studentName || submittedName,
+          referenceNo: `Roll ${submittedRoll} · ${submittedClass}`,
+          mobile: submittedMobile,
           extraNote: `Result: ${computedTotals.totalObtained}/${computedTotals.totalMax} (${computedTotals.percentage}%)`,
         });
       }
+      setMakerMeta(createBlankMakerMeta());
+      setMakerSubjects(createZeroSubjects('Class 10'));
+      setMakerSuccess(
+        forcePending
+          ? 'Marksheet submitted for Admin approval. Form has been reset for privacy.'
+          : 'Marksheet saved and form reset.'
+      );
+      setTimeout(() => setMakerSuccess(''), 6000);
+    } catch {
+      setMakerError('Could not save marksheet. Please check inputs and try again.');
     } finally {
       setSavingMs(false);
     }
   };
 
   const handleAttachmentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
     setUploadError('');
     try {
@@ -315,33 +365,54 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
   const handleSaveSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!scheduleForm.title.trim()) return;
-    const res = await onAddExamSchedule(
-      {
-        ...scheduleForm,
-        entries: scheduleEntries.filter((r) => r.subject.trim() && r.date.trim()),
-      },
-      { forcePending: true }
-    );
-    setShowUploadSchedule(false);
-    onTriggerPendingPopup({
-      docType: 'Exam Schedule (परीक्षा कार्यक्रम)',
-      applicantName: res?.schedule.title || scheduleForm.title,
-      referenceNo: `${scheduleForm.examType} · ${scheduleForm.className}`,
-    });
-    setScheduleForm({
-      title: '',
-      examType: 'Annual',
-      className: 'Class 10',
-      session: '2026-27',
-      startDate: '',
-      endDate: '',
-      attachmentName: '',
-      attachmentDataUrl: '',
-    });
+    setUploadError('');
+    setScheduleSuccess('');
+    try {
+      const submittedTitle = scheduleForm.title.trim();
+      const submittedExamType = scheduleForm.examType;
+      const submittedClass = scheduleForm.className;
+
+      const res = await onAddExamSchedule(
+        {
+          ...scheduleForm,
+          entries: scheduleEntries.filter((r) => r.subject.trim() && r.date.trim()),
+        },
+        { forcePending: true }
+      );
+      setShowUploadSchedule(false);
+      onTriggerPendingPopup({
+        docType: 'Exam Schedule (परीक्षा कार्यक्रम)',
+        applicantName: res?.schedule.title || submittedTitle,
+        referenceNo: `${submittedExamType} · ${submittedClass}`,
+      });
+      setScheduleForm({
+        title: '',
+        examType: 'Annual',
+        className: 'Class 10',
+        session: '2026-27',
+        startDate: '',
+        endDate: '',
+        attachmentName: '',
+        attachmentDataUrl: '',
+      });
+      setScheduleEntries(createBlankScheduleEntries());
+      setScheduleSuccess(
+        'Exam schedule submitted for Admin approval. Form has been reset.'
+      );
+      setTimeout(() => setScheduleSuccess(''), 6000);
+    } catch {
+      setUploadError('Could not save Exam Schedule. Please try again.');
+    }
   };
 
-  const renderMarksheetCard = (ms: MarksheetRecord) => (
-    <div className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6">
+  const renderMarksheetCard = (
+    ms: MarksheetRecord,
+    cardRef?: React.Ref<HTMLDivElement>
+  ) => (
+    <div
+      ref={cardRef}
+      className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6"
+    >
       <div className="flex flex-col sm:flex-row items-center gap-4 border-b-2 border-[#1C1917] pb-4">
         <img
           src={logoUrl}
@@ -458,34 +529,25 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 items-end gap-4 pt-5 border-t border-[#E5E0D8] text-xs text-[#57534E]">
-        <div>
+      <div className="pt-4 border-t border-[#E5E0D8] space-y-4 text-xs text-[#57534E]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-tabular">
           <p>Date of Issue: {new Date().toLocaleDateString('en-IN')}</p>
-          <p className="text-[11px] font-mono-tabular">UDISE: {settings.udiseCode}</p>
+          <p>UDISE Code: {settings.udiseCode}</p>
         </div>
 
-        <div className="flex flex-col items-center text-center">
-          <div className="h-12 flex items-end justify-center">
-            {classTeacherSig && (
-              <img
-                src={classTeacherSig}
-                alt="Class Teacher Signature"
-                className="max-h-10 object-contain mix-blend-multiply"
-              />
-            )}
-          </div>
-          <p className="font-semibold text-[#1C1917] border-t border-dashed border-[#D6CEBE] pt-1 px-4">
-            {settings.classTeacherName || 'Class Teacher'}
-          </p>
-          <p className="text-[11px]">Class Teacher Signature (वर्ग शिक्षक)</p>
+        <div className="flex flex-wrap items-start justify-between gap-6">
+          <ClassTeacherSignBlock
+            settings={settings}
+            variant="marksheet"
+            roleLabel="Class Teacher Signature (वर्ग शिक्षक)"
+          />
+          <PrincipalSignStampBlock
+            settings={settings}
+            variant="marksheet"
+            roleLabel="Issuing Authority · Pradhanaadhyapak (Principal)"
+            subLabel={settings.schoolNameEn}
+          />
         </div>
-
-        <PrincipalSignStampBlock
-          settings={settings}
-          variant="marksheet"
-          roleLabel="Pradhanaadhyapak (Principal)"
-          subLabel={settings.schoolNameEn}
-        />
       </div>
     </div>
   );
@@ -519,7 +581,16 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setActiveTab(tab.id);
+                setMakerError('');
+                setUploadError('');
+                if (!isAdmin) {
+                  setMakerMeta(createBlankMakerMeta());
+                  setMakerSubjects(createZeroSubjects('Class 10'));
+                  setShowUploadSchedule(false);
+                }
+              }}
               className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                 activeTab === tab.id
                   ? 'bg-white text-[#1E3A8A] shadow-xs'
@@ -537,6 +608,7 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
         <div className="space-y-8">
           <div className="no-print bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
             <form
+              autoComplete="off"
               onSubmit={handleSearchResult}
               className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end"
             >
@@ -579,21 +651,23 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
               </div>
             </form>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
-              <span>Published Roll Numbers:</span>
-              {publishedMarksheets.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => {
-                    setSearchRoll(m.rollNo);
-                    setActiveResult(m);
-                  }}
-                  className="px-2.5 py-1 bg-[#FBF9F5] border border-[#D6CEBE] rounded hover:border-[#1E3A8A] font-mono-tabular text-[#1C1917]"
-                >
-                  {m.rollNo} ({m.className})
-                </button>
-              ))}
-            </div>
+            {myVerifiedMarksheets.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
+                <span>{isAdmin ? 'Published Roll Numbers:' : 'Your Verified Roll Numbers:'}</span>
+                {myVerifiedMarksheets.map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => {
+                      setSearchRoll(m.rollNo);
+                      setActiveResult(m);
+                    }}
+                    className="px-2.5 py-1 bg-[#FBF9F5] border border-[#D6CEBE] rounded hover:border-[#1E3A8A] font-mono-tabular text-[#1C1917]"
+                  >
+                    {m.rollNo} ({m.className})
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {activeResult ? (
@@ -604,10 +678,35 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                   activeResult.downloadApproved ?? activeResult.isPublished
                 );
                 return (
-                  <div className="no-print flex items-center justify-between gap-3">
+                  <div className="no-print flex flex-wrap items-center justify-between gap-3">
                     {renderStatusBadge(st)}
-                    <button
-                      onClick={() =>
+                    <DocumentExportButtons
+                      locked={st !== 'Approved'}
+                      onDownloadJpg={() =>
+                        onRequestDownload(
+                          `Official Marksheet (JPG) — ${activeResult.studentName} (${activeResult.rollNo})`,
+                          st === 'Approved',
+                          () =>
+                            downloadElementAsJpg(
+                              resultCardRef.current,
+                              `marksheet-${activeResult.rollNo}-${activeResult.studentName}`
+                            ),
+                          st
+                        )
+                      }
+                      onDownloadPdf={() =>
+                        onRequestDownload(
+                          `Official Marksheet (PDF) — ${activeResult.studentName} (${activeResult.rollNo})`,
+                          st === 'Approved',
+                          () =>
+                            downloadElementAsPdf(
+                              resultCardRef.current,
+                              `marksheet-${activeResult.rollNo}-${activeResult.studentName}`
+                            ),
+                          st
+                        )
+                      }
+                      onPrint={() =>
                         onRequestDownload(
                           `Official Marksheet — ${activeResult.studentName} (${activeResult.rollNo})`,
                           st === 'Approved',
@@ -615,15 +714,11 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                           st
                         )
                       }
-                      className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
-                    >
-                      <Lock className="w-3.5 h-3.5" />
-                      <span>Download / Print Official Marksheet</span>
-                    </button>
+                    />
                   </div>
                 );
               })()}
-              {renderMarksheetCard(activeResult)}
+              {renderMarksheetCard(activeResult, resultCardRef)}
             </div>
           ) : (
             <div className="bg-white border border-[#E5E0D8] rounded-xl p-10 text-center text-sm text-[#57534E]">
@@ -637,7 +732,14 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
       {/* TAB 2: MARKSHEET MAKER & PUBLISHING */}
       {activeTab === 'marksheet-maker' && (
         <div className="space-y-8">
-          <div className="no-print bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-6">
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSaveMarksheet('submit-pending');
+            }}
+            className="no-print bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-6"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E0D8] pb-4">
               <div>
                 <h2 className="font-display text-xl font-bold text-[#1C1917]">
@@ -674,7 +776,7 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                     key={preset}
                     type="button"
                     onClick={() => {
-                      setMakerSubjects(PRESET_SUBJECTS[preset]);
+                      setMakerSubjects(createZeroSubjects(preset));
                       setMakerMeta((prev) => ({
                         ...prev,
                         className: preset.startsWith('Class 12') ? 'Class 12' : 'Class 10',
@@ -950,6 +1052,13 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
               </div>
             </div>
 
+            {makerSuccess && (
+              <div className="px-4 py-2.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs font-semibold text-[#15803D] flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{makerSuccess}</span>
+              </div>
+            )}
+
             {makerError && (
               <div className="px-4 py-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#B91C1C]">
                 {makerError}
@@ -996,34 +1105,59 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                     </button>
                   </>
                 )}
-                <button
-                  type="button"
-                  onClick={() =>
+                <DocumentExportButtons
+                  compact
+                  locked={!isAdmin}
+                  onDownloadJpg={() =>
                     onRequestDownload(
-                      `Marksheet Preview — ${makerMeta.studentName}`,
+                      `Marksheet Preview (JPG) — ${makerMeta.studentName || 'Student'}`,
+                      isAdmin,
+                      () =>
+                        downloadElementAsJpg(
+                          makerCardRef.current,
+                          `marksheet-${makerMeta.rollNo || 'preview'}-${makerMeta.studentName || 'student'}`
+                        ),
+                      isAdmin ? 'Approved' : 'Pending'
+                    )
+                  }
+                  onDownloadPdf={() =>
+                    onRequestDownload(
+                      `Marksheet Preview (PDF) — ${makerMeta.studentName || 'Student'}`,
+                      isAdmin,
+                      () =>
+                        downloadElementAsPdf(
+                          makerCardRef.current,
+                          `marksheet-${makerMeta.rollNo || 'preview'}-${makerMeta.studentName || 'student'}`
+                        ),
+                      isAdmin ? 'Approved' : 'Pending'
+                    )
+                  }
+                  onPrint={() =>
+                    onRequestDownload(
+                      `Marksheet Preview — ${makerMeta.studentName || 'Student'}`,
                       isAdmin,
                       () => window.print(),
                       isAdmin ? 'Approved' : 'Pending'
                     )
                   }
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>Print Preview</span>
-                </button>
+                />
               </div>
             </div>
-          </div>
+          </form>
 
           {/* Live Printable Preview */}
-          {renderMarksheetCard({
-            id: 'preview',
-            ...makerMeta,
-            subjects: makerSubjects,
-            ...computedTotals,
-          })}
+          {renderMarksheetCard(
+            {
+              id: 'preview',
+              ...makerMeta,
+              subjects: makerSubjects,
+              ...computedTotals,
+            },
+            makerCardRef
+          )}
 
-          {/* Manage All Created Marksheets */}
+          {/* Manage All Created Marksheets (Admin Only for student data privacy) */}
+          {isAdmin && (
           <div className="no-print bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
             <h3 className="font-display text-lg font-bold text-[#1C1917]">
               Marksheet Publishing Registry ({marksheets.length})
@@ -1099,6 +1233,7 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
               </table>
             </div>
           </div>
+          )}
         </div>
       )}
 
@@ -1118,8 +1253,16 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
             </button>
           </div>
 
+          {scheduleSuccess && (
+            <div className="no-print px-4 py-2.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs font-semibold text-[#15803D] flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{scheduleSuccess}</span>
+            </div>
+          )}
+
           {showUploadSchedule && (
             <form
+              autoComplete="off"
               onSubmit={handleSaveSchedule}
               className="no-print bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-5"
             >
@@ -1311,7 +1454,14 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
 
           {/* Published Schedules List */}
           <div className="space-y-6">
-            {examSchedules.map((sch) => {
+            {(isAdmin
+              ? examSchedules
+              : examSchedules.filter(
+                  (sch) =>
+                    resolveApprovalStatus(sch.approvalStatus, sch.downloadApproved ?? true) ===
+                    'Approved'
+                )
+            ).map((sch) => {
               const st = resolveApprovalStatus(
                 sch.approvalStatus,
                 sch.downloadApproved ?? true
@@ -1320,7 +1470,10 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
               return (
                 <div
                   key={sch.id}
-                  className="bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4"
+                  ref={(el) => {
+                    scheduleRefs.current[sch.id] = el;
+                  }}
+                  className="print-only-area bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E0D8] pb-3">
                     <div className="flex items-center gap-3">
@@ -1368,8 +1521,34 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                           </button>
                         </>
                       )}
-                      <button
-                        onClick={() =>
+                      <DocumentExportButtons
+                        compact
+                        locked={!approved}
+                        onDownloadJpg={() =>
+                          onRequestDownload(
+                            `Exam Timetable (JPG) — ${sch.title}`,
+                            approved,
+                            () =>
+                              downloadElementAsJpg(
+                                scheduleRefs.current[sch.id] || null,
+                                `exam-timetable-${sch.title}`
+                              ),
+                            st
+                          )
+                        }
+                        onDownloadPdf={() =>
+                          onRequestDownload(
+                            `Exam Timetable (PDF) — ${sch.title}`,
+                            approved,
+                            () =>
+                              downloadElementAsPdf(
+                                scheduleRefs.current[sch.id] || null,
+                                `exam-timetable-${sch.title}`
+                              ),
+                            st
+                          )
+                        }
+                        onPrint={() =>
                           onRequestDownload(
                             `Exam Timetable — ${sch.title}`,
                             approved,
@@ -1377,11 +1556,7 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                             st
                           )
                         }
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1C1917] border border-[#D6CEBE] rounded-lg hover:bg-[#F5F0E6]"
-                      >
-                        <Lock className="w-3.5 h-3.5 text-[#1E3A8A]" />
-                        <span>Download / Print Timetable</span>
-                      </button>
+                      />
                     </div>
                   </div>
 
@@ -1447,7 +1622,7 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                               st
                             )
                           }
-                          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#1E3A8A] border border-[#1E3A8A] rounded-lg hover:bg-[#EFF6FF]"
+                          className="no-print inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#1E3A8A] border border-[#1E3A8A] rounded-lg hover:bg-[#EFF6FF]"
                         >
                           <Lock className="w-3.5 h-3.5" />
                           <span>Download Attached Datesheet ({sch.attachmentName})</span>
@@ -1455,6 +1630,20 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                       )}
                     </div>
                   )}
+
+                  <div className="flex flex-wrap items-start justify-between gap-6 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+                    <ClassTeacherSignBlock
+                      settings={settings}
+                      variant="form"
+                      roleLabel="Exam Coordinator / Class Teacher"
+                    />
+                    <PrincipalSignStampBlock
+                      settings={settings}
+                      variant="form"
+                      roleLabel="Issuing Authority · Pradhanaadhyapak (Principal)"
+                      subLabel="Official Stamp & Signature"
+                    />
+                  </div>
                 </div>
               );
             })}
