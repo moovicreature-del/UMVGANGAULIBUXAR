@@ -85,8 +85,58 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
   const activeStaff = staffList.filter((s) => s.isActive);
   const [slideIndex, setSlideIndex] = useState(0);
   const [isAutoSlide, setIsAutoSlide] = useState(true);
+  const [holidayMonthFilter, setHolidayMonthFilter] = useState<string>('ALL');
 
   const principalDisplayName = resolvePrincipalName(settings);
+
+  const monthNamesHi: Record<string, string> = {
+    '01': 'जनवरी',
+    '02': 'फरवरी',
+    '03': 'मार्च',
+    '04': 'अप्रैल',
+    '05': 'मई',
+    '06': 'जून',
+    '08': 'अगस्त',
+    '09': 'सितंबर',
+    '10': 'अक्टूबर',
+    '11': 'नवंबर',
+    '12': 'दिसंबर',
+  };
+
+  const monthNamesEn: Record<string, string> = {
+    '01': 'Jan',
+    '02': 'Feb',
+    '03': 'Mar',
+    '04': 'Apr',
+    '05': 'May',
+    '06': 'Jun',
+    '08': 'Aug',
+    '09': 'Sep',
+    '10': 'Oct',
+    '11': 'Nov',
+    '12': 'Dec',
+  };
+
+  const formatHolidayRangeLabel = (h: HolidayEntry) => {
+    const startParts = h.startDate.split('-');
+    const endParts = (h.endDate || h.startDate).split('-');
+    if (startParts.length !== 3) return h.startDate;
+    const monthCode = startParts[1];
+    const monthLabel = isHi
+      ? monthNamesHi[monthCode] || monthCode
+      : monthNamesEn[monthCode] || monthCode;
+    const startDay = startParts[2];
+    const endDay = endParts[2];
+    if (!h.endDate || h.endDate === h.startDate) {
+      return `${startDay} ${monthLabel}`;
+    }
+    return `${startDay}–${endDay} ${monthLabel}`;
+  };
+
+  const visibleHomeHolidays =
+    holidayMonthFilter === 'ALL'
+      ? holidays
+      : holidays.filter((h) => h.startDate.slice(5, 7) === holidayMonthFilter);
 
   useEffect(() => {
     if (!isAutoSlide || activeStaff.length <= 1) return;
@@ -824,10 +874,18 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
           </div>
 
           <div className="bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-[#E5E0D8] pb-3">
-              <h3 className="font-display text-xl font-bold text-[#1C1917]">
-                {t('Bihar School Holiday Highlights', 'बिहार विद्यालय अवकाश झलकियाँ')}
-              </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E0D8] pb-3">
+              <div>
+                <h3 className="font-display text-xl font-bold text-[#1C1917]">
+                  {t('Bihar School Holiday Highlights (2026)', 'बिहार विद्यालय अवकाश झलकियाँ (2026)')}
+                </h3>
+                <p className="text-[11px] font-semibold text-[#9A3412] mt-0.5">
+                  {t(
+                    'Bihar Govt. School Calendar 2026 · Total 75 Days Holiday',
+                    'बिहार सरकार स्कूल अवकाश कैलेंडर 2026 · कुल 75 दिन का अवकाश'
+                  )}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => onNavigate('timings-holiday')}
@@ -836,22 +894,71 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                 {t('Full Holiday Calendar', 'संपूर्ण अवकाश तालिका')}
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {holidays.slice(0, 4).map((h) => (
+
+            <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2 text-[11px] text-[#92400E] flex flex-wrap items-center gap-x-4 gap-y-1 font-medium">
+              <span>
+                {t(
+                  'Summer Vacation: 01–20 June (20 Days)',
+                  'ग्रीष्मकालीन अवकाश: 01–20 जून (20 दिन)'
+                )}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {t(
+                  'Winter Vacation: 25–31 Dec (7 Days)',
+                  'शीतकालीन अवकाश: 25–31 दिसम्बर (7 दिन)'
+                )}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {[
+                { code: 'ALL', label: t('All Months', 'सभी माह') },
+                ...Object.keys(monthNamesHi).map((code) => ({
+                  code,
+                  label: isHi ? monthNamesHi[code] : monthNamesEn[code],
+                })),
+              ].map((m) => (
+                <button
+                  key={m.code}
+                  type="button"
+                  onClick={() => setHolidayMonthFilter(m.code)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors border ${
+                    holidayMonthFilter === m.code
+                      ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                      : 'bg-[#FBF9F5] text-[#44403C] border-[#E5E0D8] hover:border-[#1E3A8A]'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="max-h-[340px] overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {visibleHomeHolidays.map((h) => (
                 <div key={h.id} className="p-3 rounded-lg bg-[#FBF9F5] border border-[#E5E0D8]">
-                  <p className="text-xs text-[#78716C] font-mono-tabular">
-                    {h.startDate} · {h.daysCount}{' '}
-                    {h.daysCount > 1 ? t('Days', 'दिन') : t('Day', 'दिन')}
-                  </p>
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#9A3412] font-mono-tabular font-semibold">
+                    <span>{formatHolidayRangeLabel(h)}</span>
+                    <span className="text-[#1E3A8A]">
+                      {h.daysCount} {h.daysCount > 1 ? t('Days', 'दिन') : t('Day', 'दिन')}
+                    </span>
+                  </div>
                   <p className="text-sm font-semibold text-[#1C1917] mt-0.5">
                     {isHi && h.titleHi ? h.titleHi : h.title}
                   </p>
                   {(isHi ? h.title : h.titleHi) && (
-                    <p className="text-xs text-[#57534E]">{isHi ? h.title : h.titleHi}</p>
+                    <p className="text-[11px] text-[#57534E]">{isHi ? h.title : h.titleHi}</p>
                   )}
                 </div>
               ))}
             </div>
+
+            <p className="text-[11px] text-[#57534E] border-t border-[#E5E0D8] pt-2.5 leading-relaxed">
+              {t(
+                'Note: Muslim festival dates may vary based on moon sighting. Republic Day, Independence Day & Gandhi Jayanti celebrations will be held in school.',
+                'नोट: मुस्लिम त्योहारों की तिथियाँ चाँद दिखने के अनुसार बदल सकती हैं। गणतंत्र दिवस, स्वतंत्रता दिवस और गांधी जयंती पर विद्यालय में समारोह आयोजित होंगे।'
+              )}
+            </p>
           </div>
         </div>
       </section>
