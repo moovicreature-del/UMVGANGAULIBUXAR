@@ -101,7 +101,7 @@ service cloud.firestore {
         data.designation is string && data.designation.size() >= 2 && data.designation.size() <= 100 &&
         data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
         (!('qualification' in data) || (data.qualification is string && data.qualification.size() <= 120)) &&
-        data.teacherType in ['Principal', 'BPSC TRE', 'Niyojit', 'Guest', 'Non-Teaching'] &&
+        data.teacherType is string && data.teacherType.size() >= 2 && data.teacherType.size() <= 60 &&
         (!('joiningYear' in data) || (data.joiningYear is string && data.joiningYear.size() <= 20)) &&
         (!('dateOfJoining' in data) || (data.dateOfJoining is string && data.dateOfJoining.size() <= 15 && (data.dateOfJoining == '' || data.dateOfJoining.matches('^(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[0-2])/[0-9]{4}$')))) &&
         (!('pranNumber' in data) || (data.pranNumber is string && data.pranNumber.size() <= 30)) &&

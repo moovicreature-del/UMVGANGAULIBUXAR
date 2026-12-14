@@ -1,0 +1,202 @@
+import React, { useMemo } from 'react';
+import { ApprovalStatus, SchoolSettings } from '../types';
+import { SCHOOL_IMAGES } from '../data/vidyalayaData2';
+import {
+  buildStudentIcardQrPayload,
+  StudentIcardQrInput,
+} from '../utils/documentQrPayloads';
+import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
+import {
+  IcardClassTeacherSignBlock,
+  IcardRibbonCutSlot,
+  IcardSignStampBlock,
+} from './IcardDesignElements';
+
+export type StudentIdentityCardData = StudentIcardQrInput & {
+  photoDataUrl?: string;
+  approvalStatus?: ApprovalStatus | string;
+  downloadApproved?: boolean;
+  status?: ApprovalStatus | string;
+};
+
+interface StudentIdentityCardProps {
+  student: StudentIdentityCardData;
+  settings: SchoolSettings;
+  logoUrl: string;
+  cardRef?: React.Ref<HTMLDivElement>;
+  approvalStatus?: ApprovalStatus | string;
+  classTeacherNameOverride?: string;
+  classTeacherRoleLabel?: string;
+  showQrInspector?: boolean;
+  className?: string;
+}
+
+export const StudentIdentityCard: React.FC<StudentIdentityCardProps> = ({
+  student,
+  settings,
+  logoUrl,
+  cardRef,
+  approvalStatus,
+  classTeacherNameOverride,
+  classTeacherRoleLabel,
+  showQrInspector = false,
+  className = '',
+}) => {
+  const effectiveStatus =
+    approvalStatus ||
+    student.approvalStatus ||
+    student.status ||
+    (student.downloadApproved ? 'Approved' : 'Pending');
+
+  const qrPayload = useMemo(
+    () =>
+      buildStudentIcardQrPayload(
+        student,
+        settings,
+        effectiveStatus,
+        classTeacherNameOverride
+      ),
+    [student, settings, effectiveStatus, classTeacherNameOverride]
+  );
+
+  const cardNode = (
+    <div
+      ref={cardRef}
+      className={`print-only-area w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-sm flex flex-col justify-between ${className}`}
+    >
+      <div>
+        <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
+        <div className="bg-[#1E3A8A] text-white px-3.5 py-3 flex items-center gap-3">
+          <img
+            src={logoUrl}
+            alt={`${settings.schoolNameEn} Logo`}
+            referrerPolicy="no-referrer"
+            className="w-12 h-12 rounded-full object-contain bg-white p-0.5 shrink-0"
+          />
+          <div className="min-w-0 flex-1 text-left space-y-0.5">
+            <p className="text-[9px] uppercase tracking-widest text-[#FDE68A]">
+              Govt. of Bihar · Education Department
+            </p>
+            <h3 className="text-[11px] font-bold leading-tight">{settings.schoolNameEn}</h3>
+            <p className="text-[10px] font-medium text-[#E0E7FF]">{settings.schoolNameHi}</p>
+          </div>
+        </div>
+
+        <div className="bg-[#9A3412] text-white text-center py-1 text-[10.5px] font-semibold tracking-wider uppercase">
+          Student Identity Card · {student.academicYear || '2026-27'} · UDISE {settings.udiseCode}
+        </div>
+
+        <div className="p-4 flex flex-col items-center space-y-3">
+          <div className="w-24 h-28 rounded-lg overflow-hidden border-2 border-[#1E3A8A] bg-[#F5F0E6]">
+            <img
+              src={student.photoDataUrl || SCHOOL_IMAGES.classroom}
+              alt={student.studentName || 'Student Photo'}
+              className="w-full h-full object-cover"
+            />
+          </div>
+
+          <div className="text-center">
+            <h4 className="font-display text-base font-bold text-[#1C1917] leading-snug">
+              {student.studentName || '____________________'}
+            </h4>
+            <p className="text-xs font-semibold text-[#1E3A8A]">
+              {student.className} ({student.stream || 'General'}) · Roll No:{' '}
+              <span className="font-mono-tabular">{student.rollNo || '—'}</span>
+            </p>
+          </div>
+
+          <dl className="w-full text-[11px] space-y-1 border-t border-[#E5E0D8] pt-2.5">
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#78716C]">Admission No:</dt>
+              <dd className="font-semibold font-mono-tabular text-[#1C1917]">
+                {student.admissionNo || '—'}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#78716C]">Father&apos;s Name:</dt>
+              <dd className="font-medium text-[#1C1917] text-right">
+                {student.fatherName || '—'}
+              </dd>
+            </div>
+            {student.motherName && (
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#78716C]">Mother&apos;s Name:</dt>
+                <dd className="font-medium text-[#1C1917] text-right">
+                  {student.motherName}
+                </dd>
+              </div>
+            )}
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#78716C]">Date of Birth:</dt>
+              <dd className="font-mono-tabular text-[#1C1917]">{student.dob || '—'}</dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#78716C]">Blood Group:</dt>
+              <dd className="font-semibold text-[#9A3412]">
+                {student.bloodGroup?.trim() || '—'}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#78716C]">Contact:</dt>
+              <dd className="font-mono-tabular text-[#1C1917] text-right">
+                <span>{student.phone || '—'}</span>
+                {student.alternatePhone && (
+                  <span className="block text-[9.5px] text-[#57534E]">
+                    Alt: {student.alternatePhone}
+                  </span>
+                )}
+              </dd>
+            </div>
+            {student.email && (
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#78716C] shrink-0">Email:</dt>
+                <dd className="font-mono-tabular text-[#1C1917] text-right break-all">
+                  {student.email}
+                </dd>
+              </div>
+            )}
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#78716C] shrink-0">Address:</dt>
+              <dd className="text-[#1C1917] text-right">
+                {student.address || settings.address}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+
+      {/* Bottom Footer: Left Class Teacher Sign + Center Verification QR + Right Principal Stamp & Sign */}
+      <div className="px-2.5 pb-2.5 pt-2 border-t border-[#E5E0D8] bg-[#FBF9F5] flex items-end justify-between gap-1.5">
+        <IcardClassTeacherSignBlock
+          settings={settings}
+          nameOverride={classTeacherNameOverride}
+          roleLabel={classTeacherRoleLabel}
+        />
+        <DocumentQrBlock
+          payload={qrPayload}
+          sizePx={46}
+          alt={`QR Verification Code for ${student.studentName || student.admissionNo}`}
+          borderColor="#1E3A8A"
+          accentColor="#1E3A8A"
+        />
+        <IcardSignStampBlock settings={settings} roleLabel="Issuing Authority · Principal" />
+      </div>
+    </div>
+  );
+
+  if (!showQrInspector) {
+    return cardNode;
+  }
+
+  return (
+    <div className="w-full flex flex-col items-center space-y-3">
+      {cardNode}
+      <div className="w-full max-w-[440px]">
+        <DocumentQrInspector
+          payload={qrPayload}
+          title="Student I-Card QR Verification Ready (Scan to View All Details)"
+        />
+      </div>
+    </div>
+  );
+};

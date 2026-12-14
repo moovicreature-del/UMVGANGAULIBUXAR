@@ -27,13 +27,14 @@ import { formatAnyDateToDdMmYyyy, normalizeMobileDigits } from '../utils/formVal
 import { CertificateLandscapeSheet } from './CertificateLandscapeSheet3';
 import { StaffIdCardData, StaffIdentityCardPair } from './StaffIdentityCardPair4';
 import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
-import {
-  IcardClassTeacherSignBlock,
-  IcardRibbonCutSlot,
-  IcardSignStampBlock,
-} from './IcardDesignElements';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
+import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
+import { StudentIdentityCard } from './StudentIdentityCard';
+import {
+  buildAdmissionFormQrPayload,
+  buildMarksheetQrPayload,
+} from '../utils/documentQrPayloads';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface HomeMobileDownloadTabProps {
@@ -342,7 +343,7 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
     const needsSwitch = selectedDocKey !== item.key;
     if (needsSwitch) {
       setSelectedDocKey(item.key);
-      await new Promise((resolve) => setTimeout(resolve, 180));
+      await new Promise((resolve) => setTimeout(resolve, 260));
     }
     const base = getFileBaseName(item);
     if (format === 'jpg') {
@@ -407,7 +408,7 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
     joiningYear: s.joiningYear || '2024',
     dateOfJoining: formatAnyDateToDdMmYyyy(s.dateOfJoining, s.joiningYear || '2024'),
     pranNumber: s.pranNumber || '',
-    bloodGroup: s.bloodGroup || 'O+',
+    bloodGroup: s.bloodGroup || '',
     mobile: s.mobileForIdCard || settings.phone,
     alternateMobile: s.alternateMobile || '',
     email: s.email || '',
@@ -763,7 +764,7 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
                             <dt className="text-xs text-[#78716C]">Category / Blood Group</dt>
                             <dd className="text-[#1C1917]">
                               {activePreviewItem.record.category} /{' '}
-                              {activePreviewItem.record.bloodGroup || 'O+'}
+                              {activePreviewItem.record.bloodGroup || '—'}
                             </dd>
                           </div>
                           <div className="sm:col-span-2 border-b border-dashed border-[#E5E0D8] pb-1.5">
@@ -772,11 +773,21 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
                           </div>
                         </dl>
 
-                        <div className="flex flex-wrap items-start justify-between gap-6 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+                        <div className="flex flex-wrap items-start justify-between gap-4 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
                           <ClassTeacherSignBlock
                             settings={settings}
                             variant="form"
                             roleLabel="Class Teacher / Admission Incharge"
+                          />
+                          <DocumentQrBlock
+                            payload={buildAdmissionFormQrPayload(activePreviewItem.record, settings, {
+                              approvalStatus: activePreviewItem.approvalStatus,
+                            })}
+                            sizePx={68}
+                            label="Scan · Verify"
+                            alt={`QR Verification Code for Admission Form ${activePreviewItem.record.admissionNo}`}
+                            borderColor="#1C1917"
+                            accentColor="#1E3A8A"
                           />
                           <PrincipalSignStampBlock
                             settings={settings}
@@ -788,106 +799,28 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
                       </div>
                     )}
 
+                    {activePreviewItem.category === 'form' && (
+                      <div className="max-w-3xl mx-auto">
+                        <DocumentQrInspector
+                          payload={buildAdmissionFormQrPayload(activePreviewItem.record, settings, {
+                            approvalStatus: activePreviewItem.approvalStatus,
+                          })}
+                          title="Admission Form Verification QR Embedded (All Details)"
+                        />
+                      </div>
+                    )}
+
                     {/* 2. Student I-Card Preview */}
                     {activePreviewItem.category === 'student-id' && (
                       <div className="flex justify-center">
-                        <div
-                          ref={previewRef}
-                          className="print-only-area w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-sm"
-                        >
-                          <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
-                          <div className="bg-[#1E3A8A] text-white px-3.5 py-3 flex items-center gap-3">
-                            <img
-                              src={logoUrl}
-                              alt={`${settings.schoolNameEn} Logo`}
-                              referrerPolicy="no-referrer"
-                              className="w-12 h-12 rounded-full object-contain bg-white p-0.5 shrink-0"
-                            />
-                            <div className="min-w-0 flex-1 text-left space-y-0.5">
-                              <p className="text-[9px] uppercase tracking-widest text-[#FDE68A]">
-                                Govt. of Bihar · Education Department
-                              </p>
-                              <h3 className="text-[11px] font-bold leading-tight">
-                                {settings.schoolNameEn}
-                              </h3>
-                              <p className="text-[10px] font-medium text-[#E0E7FF]">
-                                {settings.schoolNameHi}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="bg-[#9A3412] text-white text-center py-1 text-[10.5px] font-semibold tracking-wider uppercase">
-                            Student Identity Card · {activePreviewItem.record.academicYear} · UDISE{' '}
-                            {settings.udiseCode}
-                          </div>
-                          <div className="p-4 flex flex-col items-center space-y-3.5">
-                            <div className="w-28 h-32 rounded-lg overflow-hidden border-2 border-[#1E3A8A] bg-[#F5F0E6]">
-                              <img
-                                src={
-                                  activePreviewItem.record.photoDataUrl || SCHOOL_IMAGES.classroom
-                                }
-                                alt={activePreviewItem.record.studentName}
-                                className="w-full h-full object-cover"
-                              />
-                            </div>
-                            <div className="text-center">
-                              <h4 className="font-display text-lg font-bold text-[#1C1917]">
-                                {activePreviewItem.record.studentName}
-                              </h4>
-                              <p className="text-xs font-semibold text-[#1E3A8A]">
-                                {activePreviewItem.record.className} (
-                                {activePreviewItem.record.stream || 'General'}) · Roll No:{' '}
-                                <span className="font-mono-tabular">
-                                  {activePreviewItem.record.rollNo || 'TBD'}
-                                </span>
-                              </p>
-                            </div>
-                            <dl className="w-full text-xs space-y-1.5 border-t border-[#E5E0D8] pt-3">
-                              <div className="flex justify-between gap-2">
-                                <dt className="text-[#78716C]">Admission No:</dt>
-                                <dd className="font-semibold font-mono-tabular text-[#1C1917]">
-                                  {activePreviewItem.record.admissionNo}
-                                </dd>
-                              </div>
-                              <div className="flex justify-between gap-2">
-                                <dt className="text-[#78716C]">Father&apos;s Name:</dt>
-                                <dd className="font-medium text-[#1C1917] text-right">
-                                  {activePreviewItem.record.fatherName}
-                                </dd>
-                              </div>
-                              <div className="flex justify-between gap-2">
-                                <dt className="text-[#78716C]">Date of Birth:</dt>
-                                <dd className="font-mono-tabular text-[#1C1917]">
-                                  {activePreviewItem.record.dob}
-                                </dd>
-                              </div>
-                              <div className="flex justify-between gap-2">
-                                <dt className="text-[#78716C]">Blood Group:</dt>
-                                <dd className="font-semibold text-[#9A3412]">
-                                  {activePreviewItem.record.bloodGroup || 'O+'}
-                                </dd>
-                              </div>
-                              <div className="flex justify-between gap-2">
-                                <dt className="text-[#78716C]">Contact:</dt>
-                                <dd className="font-mono-tabular text-[#1C1917] text-right">
-                                  {activePreviewItem.record.phone}
-                                </dd>
-                              </div>
-                              <div className="flex justify-between gap-2">
-                                <dt className="text-[#78716C] shrink-0">Address:</dt>
-                                <dd className="text-[#1C1917] text-right">
-                                  {activePreviewItem.record.address}
-                                </dd>
-                              </div>
-                            </dl>
-                            <div className="w-full flex items-start justify-between gap-2 pt-2.5 border-t border-[#E5E0D8]">
-                              <IcardClassTeacherSignBlock settings={settings} />
-                              <IcardSignStampBlock
-                                settings={settings}
-                                roleLabel="Issuing Authority · Principal"
-                              />
-                            </div>
-                          </div>
-                        </div>
+                        <StudentIdentityCard
+                          student={activePreviewItem.record}
+                          settings={settings}
+                          logoUrl={logoUrl}
+                          cardRef={previewRef}
+                          approvalStatus={activePreviewItem.approvalStatus}
+                          showQrInspector
+                        />
                       </div>
                     )}
 
@@ -942,9 +875,16 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
                               {activePreviewItem.record.session})
                             </p>
                           </div>
-                          <div className="hidden sm:block w-20 shrink-0 text-right font-mono-tabular text-[11px] text-[#57534E]">
-                            <p>UDISE</p>
-                            <p className="font-semibold text-[#1C1917]">{settings.udiseCode}</p>
+                          <div className="shrink-0 flex flex-col items-center gap-1 font-mono-tabular text-[10px] text-[#57534E]">
+                            <DocumentQrBlock
+                              payload={buildMarksheetQrPayload(activePreviewItem.record, settings)}
+                              sizePx={68}
+                              label="Scan · Verify"
+                              alt={`QR Verification Code for Marksheet ${activePreviewItem.record.rollNo}`}
+                              borderColor="#1C1917"
+                              accentColor="#1E3A8A"
+                            />
+                            <p className="font-semibold text-[#1C1917]">UDISE: {settings.udiseCode}</p>
                           </div>
                         </div>
 
@@ -1078,6 +1018,13 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
                           </div>
                         </div>
                       </div>
+                    )}
+
+                    {activePreviewItem.category === 'marksheet' && (
+                      <DocumentQrInspector
+                        payload={buildMarksheetQrPayload(activePreviewItem.record, settings)}
+                        title="Marksheet Verification QR Embedded (All Subjects, Marks & Student Details)"
+                      />
                     )}
                   </div>
                 )}

@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useId, useMemo } from 'react';
 import { Award } from 'lucide-react';
 import {
   AppreciationCertificate,
@@ -6,6 +6,8 @@ import {
   CertificateThemeStyle,
   SchoolSettings,
 } from '../types';
+import { buildCertificateQrPayload } from '../utils/documentQrPayloads';
+import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
 import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
 
 export const CERT_ROLE_OPTIONS: Array<{
@@ -321,9 +323,11 @@ export const CertificateLandscapeSheet: React.FC<CertificateLandscapeSheetProps>
   const theme = CERT_THEME_CONFIG[cert.themeStyle] || CERT_THEME_CONFIG['royal-gold'];
   const roleHindiLabel =
     CERT_ROLE_OPTIONS.find((r) => r.role === cert.recipientRole)?.labelHi || cert.recipientRole;
+  const qrPayload = useMemo(() => buildCertificateQrPayload(cert, settings), [cert, settings]);
 
   return (
-    <div className="overflow-x-auto pb-2">
+    <div className="space-y-3">
+      <div className="overflow-x-auto pb-2">
       <div
         ref={sheetRef}
         className="print-only-area print-landscape-area relative w-full min-w-[880px] max-w-[1060px] mx-auto aspect-[297/210] rounded-xl shadow-lg overflow-hidden flex flex-col"
@@ -536,6 +540,18 @@ export const CertificateLandscapeSheet: React.FC<CertificateLandscapeSheetProps>
                 )}
               </div>
             </div>
+
+            {/* Right Verification QR Code (Balances Recipient Photo on Left) */}
+            <div className="shrink-0 flex flex-col items-center gap-1 bg-white/85 border rounded-md p-1.5 shadow-xs" style={{ borderColor: `${theme.goldHex}AA` }}>
+              <DocumentQrBlock
+                payload={qrPayload}
+                sizePx={74}
+                label="Scan · Verify"
+                alt={`QR Verification Code for Certificate ${cert.certificateNo}`}
+                borderColor={theme.goldHex}
+                accentColor={theme.primaryHex}
+              />
+            </div>
           </div>
 
           {/* 4. SYMMETRIC SIGNATURE, OFFICIAL STAMP & 3D EMBOSSED GOVERNMENT SEAL */}
@@ -570,7 +586,12 @@ export const CertificateLandscapeSheet: React.FC<CertificateLandscapeSheetProps>
             />
           </div>
         </div>
+        </div>
       </div>
+      <DocumentQrInspector
+        payload={qrPayload}
+        title="Certificate Verification QR Embedded (Scan for All Recipient & Award Details)"
+      />
     </div>
   );
 };

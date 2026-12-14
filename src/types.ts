@@ -39,7 +39,16 @@ export interface SchoolSettings {
 
 export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
 
-export type TeacherType = 'Principal' | 'BPSC TRE' | 'Niyojit' | 'Guest' | 'Non-Teaching';
+export type TeacherType =
+  | 'Principal'
+  | 'BPSC TRE'
+  | 'BPSC TRE 1'
+  | 'BPSC TRE 2'
+  | 'BPSC TRE 3'
+  | 'Niyojit'
+  | 'Guest'
+  | 'Non-Teaching'
+  | (string & {});
 
 export interface StaffMember {
   id: string;

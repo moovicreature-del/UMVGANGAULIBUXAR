@@ -38,14 +38,13 @@ import {
 } from '../hooks/useVidyalayaDataStore9';
 import { EMPLOYER_DEO_ADDRESS, StaffIdentityCardPair } from './StaffIdentityCardPair4';
 import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
-import {
-  IcardClassTeacherSignBlock,
-  IcardRibbonCutSlot,
-  IcardSignStampBlock,
-} from './IcardDesignElements';
 import { PendingApprovalPayload } from './PendingApprovalModal';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
+import { BloodGroupField, CadreTypeField } from './BloodGroupAndCadreFields';
+import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
+import { StudentIdentityCard } from './StudentIdentityCard';
+import { buildAdmissionFormQrPayload } from '../utils/documentQrPayloads';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface AdmissionAndIdSectionProps {
@@ -68,6 +67,8 @@ interface AdmissionAndIdSectionProps {
   onSubmitStaffCardRequest: (
     card: StaffCardRequestInput
   ) => Promise<{ savedToCloud: boolean; member: StaffMember } | undefined>;
+  onUpdateAdmission?: (updated: AdmissionRecord) => Promise<void>;
+  onUpdateStaff?: (updated: StaffMember) => Promise<void>;
   onApproveAdmission: (id: string, rollNo: string) => Promise<void>;
   onSetAdmissionApproval: (id: string, nextStatus: ApprovalStatus) => Promise<unknown>;
   onDeleteAdmission: (id: string) => Promise<unknown>;
@@ -119,6 +120,8 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
   onSubmitAdmission,
   onSubmitStudentCardRequest,
   onSubmitStaffCardRequest,
+  onUpdateAdmission,
+  onUpdateStaff,
   onSetAdmissionApproval,
   onDeleteAdmission,
   onSetStaffApproval,
@@ -151,7 +154,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     alternatePhone: '',
     email: '',
     address: '',
-    bloodGroup: 'O+',
+    bloodGroup: '',
     previousSchool: '',
     academicYear: '2026-27',
     photoDataUrl: '',
@@ -165,7 +168,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     stream: 'General',
     rollNo: '',
     dob: '',
-    bloodGroup: 'O+',
+    bloodGroup: '',
     phone: '',
     alternatePhone: '',
     email: '',
@@ -184,7 +187,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     joiningYear: '2026',
     dateOfJoining: '',
     pranNumber: '',
-    bloodGroup: 'O+',
+    bloodGroup: '',
     mobile: '',
     alternateMobile: '',
     email: '',
@@ -314,7 +317,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         stream: found.stream || 'General',
         rollNo: found.rollNo || 'TBD',
         dob: found.dob,
-        bloodGroup: found.bloodGroup || 'O+',
+        bloodGroup: found.bloodGroup || '',
         phone: found.phone,
         alternatePhone: found.alternatePhone || '',
         email: found.email || '',
@@ -340,11 +343,11 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         nameHi: found.nameHi || '',
         designation: found.designation,
         subject: found.subject,
-        teacherType: found.teacherType,
+        teacherType: found.teacherType || 'BPSC TRE',
         joiningYear: found.joiningYear || '2024',
         dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2024'),
         pranNumber: found.pranNumber || '',
-        bloodGroup: found.bloodGroup || 'O+',
+        bloodGroup: found.bloodGroup || '',
         mobile: found.mobileForIdCard || settings.phone,
         alternateMobile: found.alternateMobile || '',
         email: found.email || '',
@@ -438,6 +441,29 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     setSavingStuCard(true);
     setStuCardSuccess('');
     try {
+      if (isAdmin && activeAdmissionRecord && onUpdateAdmission) {
+        await onUpdateAdmission({
+          ...activeAdmissionRecord,
+          admissionNo: studentCard.admissionNo.trim() || activeAdmissionRecord.admissionNo,
+          studentName: studentCard.studentName.trim(),
+          fatherName: studentCard.fatherName.trim() || activeAdmissionRecord.fatherName,
+          className: studentCard.className.trim() || activeAdmissionRecord.className,
+          stream: studentCard.stream.trim() || 'General',
+          rollNo: studentCard.rollNo.trim(),
+          dob: studentCard.dob.trim() || activeAdmissionRecord.dob,
+          bloodGroup: studentCard.bloodGroup.trim(),
+          phone: studentCard.phone.trim(),
+          alternatePhone: studentCard.alternatePhone.trim(),
+          email: studentCard.email.trim(),
+          address: studentCard.address.trim() || activeAdmissionRecord.address,
+          academicYear: studentCard.academicYear.trim() || activeAdmissionRecord.academicYear,
+          photoDataUrl: studentCard.photoDataUrl || activeAdmissionRecord.photoDataUrl,
+        });
+        setStuCardSuccess(`Updated Student I-Card for ${studentCard.studentName.trim()}.`);
+        setTimeout(() => setStuCardSuccess(''), 6000);
+        return;
+      }
+
       const submittedName = studentCard.studentName.trim();
       const submittedNo = studentCard.admissionNo;
       const submittedPhone = studentCard.phone.trim();
@@ -450,7 +476,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         stream: studentCard.stream,
         rollNo: studentCard.rollNo,
         dob: studentCard.dob,
-        bloodGroup: studentCard.bloodGroup,
+        bloodGroup: studentCard.bloodGroup.trim(),
         phone: studentCard.phone,
         alternatePhone: studentCard.alternatePhone,
         email: studentCard.email,
@@ -529,6 +555,37 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     setSavingStaffCard(true);
     setStaffCardSuccess('');
     try {
+      const cleanCadre = (staffCard.teacherType || 'BPSC TRE').trim() || 'BPSC TRE';
+      const cleanBlood = (staffCard.bloodGroup || '').trim();
+
+      if (isAdmin && activeStaffRecord && onUpdateStaff) {
+        await onUpdateStaff({
+          ...activeStaffRecord,
+          staffCode: staffCard.staffCode.trim() || activeStaffRecord.staffCode,
+          name: staffCard.name.trim(),
+          nameHi: staffCard.nameHi.trim(),
+          designation: staffCard.designation.trim() || activeStaffRecord.designation,
+          subject: staffCard.subject.trim() || 'General',
+          teacherType: cleanCadre,
+          dateOfJoining: staffCard.dateOfJoining.trim(),
+          joiningYear: extractYearFromDdMmYyyy(
+            staffCard.dateOfJoining,
+            staffCard.joiningYear || activeStaffRecord.joiningYear || '2026'
+          ),
+          pranNumber: staffCard.pranNumber.trim(),
+          mobileForIdCard: staffCard.mobile.trim(),
+          alternateMobile: staffCard.alternateMobile.trim(),
+          bloodGroup: cleanBlood,
+          email: staffCard.email.trim(),
+          correspondenceAddress:
+            staffCard.correspondenceAddress.trim() || activeStaffRecord.correspondenceAddress,
+          photoDataUrl: staffCard.photoDataUrl || activeStaffRecord.photoDataUrl,
+        });
+        setStaffCardSuccess(`Updated Staff I-Card for ${staffCard.name.trim()} (${cleanCadre}).`);
+        setTimeout(() => setStaffCardSuccess(''), 6000);
+        return;
+      }
+
       const submittedName = staffCard.name.trim();
       const submittedRef = `${staffCard.staffCode} · PRAN ${staffCard.pranNumber}`;
       const submittedMobile = staffCard.mobile.trim();
@@ -538,13 +595,13 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         nameHi: staffCard.nameHi,
         designation: staffCard.designation,
         subject: staffCard.subject,
-        teacherType: staffCard.teacherType,
+        teacherType: cleanCadre,
         dateOfJoining: staffCard.dateOfJoining,
         joiningYear: staffCard.joiningYear,
         pranNumber: staffCard.pranNumber,
         mobile: staffCard.mobile,
         alternateMobile: staffCard.alternateMobile,
-        bloodGroup: staffCard.bloodGroup,
+        bloodGroup: cleanBlood,
         email: staffCard.email,
         correspondenceAddress: staffCard.correspondenceAddress,
         photoDataUrl: staffCard.photoDataUrl,
@@ -734,11 +791,22 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 </dl>
               </div>
 
-              <div className="flex flex-wrap items-start justify-between gap-6 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+              <div className="flex flex-wrap items-start justify-between gap-4 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
                 <ClassTeacherSignBlock
                   settings={settings}
                   variant="form"
                   roleLabel="Class Teacher / Admission Incharge"
+                />
+                <DocumentQrBlock
+                  payload={buildAdmissionFormQrPayload(activeReceiptRecord, settings, {
+                    docTitle: 'VERIFIED BIHAR GOVT SCHOOL ADMISSION ACKNOWLEDGEMENT',
+                    approvalStatus: receiptApprovalStatus,
+                  })}
+                  sizePx={68}
+                  label="Scan · Verify"
+                  alt={`QR Verification Code for Admission ${activeReceiptRecord.admissionNo}`}
+                  borderColor="#1C1917"
+                  accentColor="#1E3A8A"
                 />
                 <PrincipalSignStampBlock
                   settings={settings}
@@ -747,6 +815,14 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                   subLabel="Official Stamp & Signature"
                 />
               </div>
+
+              <DocumentQrInspector
+                payload={buildAdmissionFormQrPayload(activeReceiptRecord, settings, {
+                  docTitle: 'VERIFIED BIHAR GOVT SCHOOL ADMISSION ACKNOWLEDGEMENT',
+                  approvalStatus: receiptApprovalStatus,
+                })}
+                title="Admission Slip Verification QR Embedded (All Student & Application Details)"
+              />
 
               <div className="no-print flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#E5E0D8]">
                 <button
@@ -1047,17 +1123,10 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                   <label className="block text-xs font-semibold text-[#44403C] mb-1">
                     Blood Group
                   </label>
-                  <select
+                  <BloodGroupField
                     value={admForm.bloodGroup}
-                    onChange={(e) => setAdmForm({ ...admForm, bloodGroup: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg bg-white"
-                  >
-                    {['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map((bg) => (
-                      <option key={bg} value={bg}>
-                        {bg}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(next) => setAdmForm({ ...admForm, bloodGroup: next })}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#44403C] mb-1">
@@ -1209,7 +1278,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
                   <span className="text-[#78716C]">Category / Blood Group: </span>
                   <span className="text-[#1C1917]">
-                    {admForm.category} / {admForm.bloodGroup}
+                    {admForm.category} / {admForm.bloodGroup?.trim() || '—'}
                   </span>
                 </div>
                 <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
@@ -1236,11 +1305,22 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-start justify-between gap-6 pt-5 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+              <div className="flex flex-wrap items-start justify-between gap-4 pt-5 border-t border-[#E5E0D8] text-xs text-[#57534E]">
                 <ClassTeacherSignBlock
                   settings={settings}
                   variant="form"
                   roleLabel="Class Teacher / Admission Incharge"
+                />
+                <DocumentQrBlock
+                  payload={buildAdmissionFormQrPayload(admForm, settings, {
+                    docTitle: 'VERIFIED BIHAR GOVT SCHOOL ADMISSION FORM',
+                    approvalStatus: isAdmin ? 'Approved' : 'Pending',
+                  })}
+                  sizePx={68}
+                  label="Scan · Verify"
+                  alt={`QR Verification Code for Admission Form ${admForm.admissionNo}`}
+                  borderColor="#1C1917"
+                  accentColor="#1E3A8A"
                 />
                 <PrincipalSignStampBlock
                   settings={settings}
@@ -1249,6 +1329,14 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                   subLabel="Official Stamp & Signature"
                 />
               </div>
+
+              <DocumentQrInspector
+                payload={buildAdmissionFormQrPayload(admForm, settings, {
+                  docTitle: 'VERIFIED BIHAR GOVT SCHOOL ADMISSION FORM',
+                  approvalStatus: isAdmin ? 'Approved' : 'Pending',
+                })}
+                title="Admission Form Verification QR Embedded (All Filled Form Details)"
+              />
 
               <div className="no-print flex justify-end pt-2">
                 <DocumentExportButtons
@@ -1531,11 +1619,9 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 <label className="block text-xs font-semibold text-[#44403C] mb-1">
                   Blood Group
                 </label>
-                <input
-                  type="text"
+                <BloodGroupField
                   value={studentCard.bloodGroup}
-                  onChange={(e) => setStudentCard({ ...studentCard, bloodGroup: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                  onChange={(next) => setStudentCard({ ...studentCard, bloodGroup: next })}
                 />
               </div>
               <div>
@@ -1616,7 +1702,13 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                     className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                   >
                     <Save className="w-4 h-4" />
-                    <span>{savingStuCard ? 'Saving...' : 'Submit & Save Student I-Card'}</span>
+                    <span>
+                      {savingStuCard
+                        ? 'Saving...'
+                        : isAdmin && activeAdmissionRecord
+                        ? 'Update Student I-Card'
+                        : 'Submit & Save Student I-Card'}
+                    </span>
                   </button>
                   <DocumentExportButtons
                     compact
@@ -1632,105 +1724,14 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
 
           {/* Printable Student ID Card Preview */}
           <div className="lg:col-span-6 flex justify-center">
-            <div
-              ref={studentCardRef}
-              className="print-only-area w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-sm"
-            >
-              <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
-              <div className="bg-[#1E3A8A] text-white px-3.5 py-3 flex items-center gap-3">
-                <img
-                  src={logoUrl}
-                  alt={`${settings.schoolNameEn} Logo`}
-                  referrerPolicy="no-referrer"
-                  className="w-12 h-12 rounded-full object-contain bg-white p-0.5 shrink-0"
-                />
-                <div className="min-w-0 flex-1 text-left space-y-0.5">
-                  <p className="text-[9px] uppercase tracking-widest text-[#FDE68A]">
-                    Govt. of Bihar · Education Department
-                  </p>
-                  <h3 className="text-[11px] font-bold leading-tight">{settings.schoolNameEn}</h3>
-                  <p className="text-[10px] font-medium text-[#E0E7FF]">{settings.schoolNameHi}</p>
-                </div>
-              </div>
-
-              <div className="bg-[#9A3412] text-white text-center py-1 text-[10.5px] font-semibold tracking-wider uppercase">
-                Student Identity Card · {studentCard.academicYear} · UDISE {settings.udiseCode}
-              </div>
-
-              <div className="p-4 flex flex-col items-center space-y-3.5">
-                <div className="w-28 h-32 rounded-lg overflow-hidden border-2 border-[#1E3A8A] bg-[#F5F0E6]">
-                  <img
-                    src={studentCard.photoDataUrl}
-                    alt={studentCard.studentName}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-
-                <div className="text-center">
-                  <h4 className="font-display text-lg font-bold text-[#1C1917]">
-                    {studentCard.studentName || '____________________'}
-                  </h4>
-                  <p className="text-xs font-semibold text-[#1E3A8A]">
-                    {studentCard.className} ({studentCard.stream}) · Roll No:{' '}
-                    <span className="font-mono-tabular">{studentCard.rollNo || '—'}</span>
-                  </p>
-                </div>
-
-                <dl className="w-full text-xs space-y-1.5 border-t border-[#E5E0D8] pt-3">
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Admission No:</dt>
-                    <dd className="font-semibold font-mono-tabular text-[#1C1917]">
-                      {studentCard.admissionNo}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Father&apos;s Name:</dt>
-                    <dd className="font-medium text-[#1C1917] text-right">
-                      {studentCard.fatherName}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Date of Birth:</dt>
-                    <dd className="font-mono-tabular text-[#1C1917]">{studentCard.dob || '—'}</dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Blood Group:</dt>
-                    <dd className="font-semibold text-[#9A3412]">{studentCard.bloodGroup}</dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Contact:</dt>
-                    <dd className="font-mono-tabular text-[#1C1917] text-right">
-                      <span>{studentCard.phone || '—'}</span>
-                      {studentCard.alternatePhone && (
-                        <span className="block text-[10px] text-[#57534E]">
-                          Alt: {studentCard.alternatePhone}
-                        </span>
-                      )}
-                    </dd>
-                  </div>
-                  {studentCard.email && (
-                    <div className="flex justify-between gap-2">
-                      <dt className="text-[#78716C] shrink-0">Email:</dt>
-                      <dd className="font-mono-tabular text-[#1C1917] text-right break-all">
-                        {studentCard.email}
-                      </dd>
-                    </div>
-                  )}
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C] shrink-0">Address:</dt>
-                    <dd className="text-[#1C1917] text-right">{studentCard.address}</dd>
-                  </div>
-                </dl>
-
-                <div className="w-full flex items-start justify-between gap-2 pt-2.5 border-t border-[#E5E0D8]">
-                  <IcardClassTeacherSignBlock settings={settings} />
-                  <IcardSignStampBlock
-                    settings={settings}
-                    roleLabel="Issuing Authority · Principal"
-                  />
-                </div>
-              </div>
-            </div>
+            <StudentIdentityCard
+              student={studentCard}
+              settings={settings}
+              logoUrl={logoUrl}
+              cardRef={studentCardRef}
+              approvalStatus={studentCardApprovalStatus}
+              showQrInspector
+            />
           </div>
         </div>
       )}
@@ -1900,29 +1901,20 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#44403C] mb-1">
-                  Cadre Type
+                  Cadre Type (Manual / Select)
                 </label>
-                <input
-                  type="text"
+                <CadreTypeField
                   value={staffCard.teacherType}
-                  onChange={(e) =>
-                    setStaffCard({
-                      ...staffCard,
-                      teacherType: e.target.value as StaffMember['teacherType'],
-                    })
-                  }
-                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                  onChange={(next) => setStaffCard({ ...staffCard, teacherType: next })}
                 />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#44403C] mb-1">
                   Blood Group
                 </label>
-                <input
-                  type="text"
+                <BloodGroupField
                   value={staffCard.bloodGroup}
-                  onChange={(e) => setStaffCard({ ...staffCard, bloodGroup: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                  onChange={(next) => setStaffCard({ ...staffCard, bloodGroup: next })}
                 />
               </div>
               <div>
@@ -2015,7 +2007,13 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                     className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                   >
                     <Save className="w-4 h-4" />
-                    <span>{savingStaffCard ? 'Saving...' : 'Submit & Save Staff I-Card'}</span>
+                    <span>
+                      {savingStaffCard
+                        ? 'Saving...'
+                        : isAdmin && activeStaffRecord
+                        ? 'Update Staff I-Card'
+                        : 'Submit & Save Staff I-Card'}
+                    </span>
                   </button>
                   <DocumentExportButtons
                     compact

@@ -51,14 +51,17 @@ import {
 } from './CertificateLandscapeSheet3';
 import { EMPLOYER_DEO_ADDRESS, StaffIdentityCardPair } from './StaffIdentityCardPair4';
 import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
-import {
-  IcardClassTeacherSignBlock,
-  IcardRibbonCutSlot,
-  IcardSignStampBlock,
-} from './IcardDesignElements';
 import { PendingApprovalPayload } from './PendingApprovalModal';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
+import { BloodGroupField, CadreTypeField } from './BloodGroupAndCadreFields';
+import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
+import { StudentIdentityCard } from './StudentIdentityCard';
+import {
+  buildAdmissionFormQrPayload,
+  buildExamScheduleQrPayload,
+  buildMarksheetQrPayload,
+} from '../utils/documentQrPayloads';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface DownloadPrintCenterProps {
@@ -91,6 +94,8 @@ interface DownloadPrintCenterProps {
   onSubmitStaffCardRequest: (
     card: StaffCardRequestInput
   ) => Promise<{ savedToCloud: boolean; member: StaffMember } | undefined>;
+  onUpdateAdmission?: (updated: AdmissionRecord) => Promise<void>;
+  onUpdateStaff?: (updated: StaffMember) => Promise<void>;
   onTriggerPendingPopup: (payload: PendingApprovalPayload) => void;
   onRequestDownload: (
     documentTitle: string,
@@ -129,6 +134,8 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
   onSubmitAdmission,
   onSubmitStudentCardRequest,
   onSubmitStaffCardRequest,
+  onUpdateAdmission,
+  onUpdateStaff,
   onTriggerPendingPopup,
   onRequestDownload,
 }) => {
@@ -415,7 +422,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     stream: 'General',
     rollNo: '',
     dob: '',
-    bloodGroup: 'O+',
+    bloodGroup: '',
     phone: '',
     alternatePhone: '',
     email: '',
@@ -455,7 +462,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         stream: found.stream || 'General',
         rollNo: found.rollNo || 'TBD',
         dob: found.dob,
-        bloodGroup: found.bloodGroup || 'B+',
+        bloodGroup: found.bloodGroup || '',
         phone: found.phone,
         alternatePhone: found.alternatePhone || '',
         email: found.email || '',
@@ -479,7 +486,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     joiningYear: '2026',
     dateOfJoining: '',
     pranNumber: '',
-    bloodGroup: 'O+',
+    bloodGroup: '',
     mobile: '',
     alternateMobile: '',
     email: '',
@@ -516,11 +523,11 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         nameHi: found.nameHi || '',
         designation: found.designation,
         subject: found.subject,
-        teacherType: found.teacherType,
+        teacherType: found.teacherType || 'BPSC TRE',
         joiningYear: found.joiningYear || '2024',
         dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2024'),
         pranNumber: found.pranNumber || '',
-        bloodGroup: found.bloodGroup || 'O+',
+        bloodGroup: found.bloodGroup || '',
         mobile: found.mobileForIdCard || settings.phone,
         alternateMobile: found.alternateMobile || '',
         email: found.email || '',
@@ -548,7 +555,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     phone: '',
     alternatePhone: '',
     email: '',
-    bloodGroup: 'O+',
+    bloodGroup: '',
     previousSchool: '',
     address: '',
     academicYear: '2026-27',
@@ -609,7 +616,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         phone: found.phone,
         alternatePhone: found.alternatePhone || '',
         email: found.email || '',
-        bloodGroup: found.bloodGroup || 'B+',
+        bloodGroup: found.bloodGroup || '',
         previousSchool: found.previousSchool || '',
         address: found.address,
         academicYear: found.academicYear,
@@ -801,6 +808,28 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     if (!validateStudentCardFields()) return;
     setSavingDoc(true);
     try {
+      if (isAdmin && selectedStuRecord && onUpdateAdmission) {
+        await onUpdateAdmission({
+          ...selectedStuRecord,
+          admissionNo: stuCard.admissionNo.trim() || selectedStuRecord.admissionNo,
+          studentName: stuCard.studentName.trim(),
+          fatherName: stuCard.fatherName.trim() || selectedStuRecord.fatherName,
+          dob: stuCard.dob.trim() || selectedStuRecord.dob,
+          className: stuCard.className.trim() || selectedStuRecord.className,
+          stream: stuCard.stream.trim() || 'General',
+          rollNo: stuCard.rollNo.trim(),
+          phone: stuCard.phone.trim(),
+          alternatePhone: stuCard.alternatePhone.trim(),
+          email: stuCard.email.trim(),
+          bloodGroup: stuCard.bloodGroup.trim(),
+          address: stuCard.address.trim() || selectedStuRecord.address,
+          academicYear: stuCard.academicYear.trim() || selectedStuRecord.academicYear,
+          photoDataUrl: stuCard.photoDataUrl || selectedStuRecord.photoDataUrl,
+        });
+        notifyDocSuccess(`Updated Student I-Card for ${stuCard.studentName.trim()}.`);
+        return;
+      }
+
       const submittedName = stuCard.studentName.trim();
       const submittedPhone = stuCard.phone.trim();
       const res = await onSubmitStudentCardRequest({
@@ -814,7 +843,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         phone: stuCard.phone,
         alternatePhone: stuCard.alternatePhone,
         email: stuCard.email,
-        bloodGroup: stuCard.bloodGroup,
+        bloodGroup: stuCard.bloodGroup.trim(),
         address: stuCard.address,
         academicYear: stuCard.academicYear,
         photoDataUrl: stuCard.photoDataUrl,
@@ -883,6 +912,36 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     if (!validateStaffCardFields()) return;
     setSavingDoc(true);
     try {
+      const cleanCadre = (stfCard.teacherType || 'BPSC TRE').trim() || 'BPSC TRE';
+      const cleanBlood = (stfCard.bloodGroup || '').trim();
+
+      if (isAdmin && selectedStfRecord && onUpdateStaff) {
+        await onUpdateStaff({
+          ...selectedStfRecord,
+          staffCode: stfCard.staffCode.trim() || selectedStfRecord.staffCode,
+          name: stfCard.name.trim(),
+          nameHi: stfCard.nameHi.trim(),
+          designation: stfCard.designation.trim() || selectedStfRecord.designation,
+          subject: stfCard.subject.trim() || 'General',
+          teacherType: cleanCadre,
+          dateOfJoining: stfCard.dateOfJoining.trim(),
+          joiningYear: extractYearFromDdMmYyyy(
+            stfCard.dateOfJoining,
+            stfCard.joiningYear || selectedStfRecord.joiningYear || '2026'
+          ),
+          pranNumber: stfCard.pranNumber.trim(),
+          mobileForIdCard: stfCard.mobile.trim(),
+          alternateMobile: stfCard.alternateMobile.trim(),
+          bloodGroup: cleanBlood,
+          email: stfCard.email.trim(),
+          correspondenceAddress:
+            stfCard.correspondenceAddress.trim() || selectedStfRecord.correspondenceAddress,
+          photoDataUrl: stfCard.photoDataUrl || selectedStfRecord.photoDataUrl,
+        });
+        notifyDocSuccess(`Updated Staff I-Card for ${stfCard.name.trim()} (${cleanCadre}).`);
+        return;
+      }
+
       const submittedName = stfCard.name.trim();
       const submittedCode = stfCard.staffCode;
       const submittedPran = stfCard.pranNumber;
@@ -894,13 +953,13 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         nameHi: stfCard.nameHi,
         designation: stfCard.designation,
         subject: stfCard.subject || 'General',
-        teacherType: stfCard.teacherType,
+        teacherType: cleanCadre,
         dateOfJoining: stfCard.dateOfJoining,
         joiningYear: stfCard.joiningYear,
         pranNumber: stfCard.pranNumber,
         mobile: stfCard.mobile,
         alternateMobile: stfCard.alternateMobile,
-        bloodGroup: stfCard.bloodGroup,
+        bloodGroup: cleanBlood,
         email: stfCard.email,
         correspondenceAddress: stfCard.correspondenceAddress,
         photoDataUrl: stfCard.photoDataUrl,
@@ -1698,9 +1757,23 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   Statement of Marks · {msDraft.examName} ({msDraft.session})
                 </p>
               </div>
-              <div className="hidden sm:block w-20 shrink-0 text-right font-mono-tabular text-[11px] text-[#57534E]">
-                <p>UDISE</p>
-                <p className="font-semibold text-[#1C1917]">{settings.udiseCode}</p>
+              <div className="shrink-0 flex flex-col items-center gap-1 font-mono-tabular text-[10px] text-[#57534E]">
+                <DocumentQrBlock
+                  payload={buildMarksheetQrPayload(
+                    {
+                      ...msDraft,
+                      ...msTotals,
+                      isPublished: true,
+                    },
+                    settings
+                  )}
+                  sizePx={68}
+                  label="Scan · Verify"
+                  alt={`QR Verification Code for Marksheet ${msDraft.rollNo}`}
+                  borderColor="#1C1917"
+                  accentColor="#1E3A8A"
+                />
+                <p className="font-semibold text-[#1C1917]">UDISE: {settings.udiseCode}</p>
               </div>
             </div>
 
@@ -1823,6 +1896,17 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
               </div>
             </div>
           </div>
+          <DocumentQrInspector
+            payload={buildMarksheetQrPayload(
+              {
+                ...msDraft,
+                ...msTotals,
+                isPublished: true,
+              },
+              settings
+            )}
+            title="Marksheet Verification QR Embedded (All Subjects, Marks & Student Details)"
+          />
         </div>
       )}
 
@@ -1919,6 +2003,14 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 />
               </div>
               <div>
+                <label className="block font-semibold text-[#44403C] mb-1">Blood Group</label>
+                <BloodGroupField
+                  value={stuCard.bloodGroup}
+                  onChange={(next) => setStuCard({ ...stuCard, bloodGroup: next })}
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg bg-white"
+                />
+              </div>
+              <div>
                 <label className="block font-semibold text-[#44403C] mb-1">
                   Mobile Number *
                 </label>
@@ -1985,7 +2077,9 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>Submit &amp; Save I-Card</span>
+                    <span>
+                      {isAdmin && selectedStuRecord ? 'Update Student I-Card' : 'Submit & Save I-Card'}
+                    </span>
                   </button>
                   <DocumentExportButtons
                     compact
@@ -2000,100 +2094,14 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
           </form>
 
           <div className="lg:col-span-6 flex justify-center">
-            <div
-              ref={stuCardRef}
-              className="print-only-area w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-sm"
-            >
-              <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
-              <div className="bg-[#1E3A8A] text-white px-3.5 py-3 flex items-center gap-3">
-                <img
-                  src={logoUrl}
-                  alt={`${settings.schoolNameEn} Logo`}
-                  referrerPolicy="no-referrer"
-                  className="w-12 h-12 rounded-full object-contain bg-white p-0.5 shrink-0"
-                />
-                <div className="min-w-0 flex-1 text-left space-y-0.5">
-                  <p className="text-[9px] uppercase tracking-widest text-[#FDE68A]">
-                    Govt. of Bihar · Education Department
-                  </p>
-                  <h3 className="text-[11px] font-bold leading-tight">{settings.schoolNameEn}</h3>
-                  <p className="text-[10px] font-medium text-[#E0E7FF]">{settings.schoolNameHi}</p>
-                </div>
-              </div>
-              <div className="bg-[#9A3412] text-white text-center py-1 text-[10.5px] font-semibold tracking-wider uppercase">
-                Student Identity Card · {stuCard.academicYear} · UDISE {settings.udiseCode}
-              </div>
-              <div className="p-4 flex flex-col items-center space-y-3.5">
-                <div className="w-28 h-32 rounded-lg overflow-hidden border-2 border-[#1E3A8A] bg-[#F5F0E6]">
-                  <img
-                    src={stuCard.photoDataUrl}
-                    alt={stuCard.studentName}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="text-center">
-                  <h4 className="font-display text-lg font-bold text-[#1C1917]">
-                    {stuCard.studentName || '____________________'}
-                  </h4>
-                  <p className="text-xs font-semibold text-[#1E3A8A]">
-                    {stuCard.className} ({stuCard.stream}) · Roll No:{' '}
-                    <span className="font-mono-tabular">{stuCard.rollNo || '—'}</span>
-                  </p>
-                </div>
-                <dl className="w-full text-xs space-y-1.5 border-t border-[#E5E0D8] pt-3">
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Admission No:</dt>
-                    <dd className="font-semibold font-mono-tabular text-[#1C1917]">
-                      {stuCard.admissionNo}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Father&apos;s Name:</dt>
-                    <dd className="font-medium text-[#1C1917] text-right">
-                      {stuCard.fatherName || '—'}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Date of Birth:</dt>
-                    <dd className="font-mono-tabular text-[#1C1917]">{stuCard.dob || '—'}</dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Blood Group:</dt>
-                    <dd className="font-semibold text-[#9A3412]">{stuCard.bloodGroup}</dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Contact:</dt>
-                    <dd className="font-mono-tabular text-[#1C1917] text-right">
-                      <span>{stuCard.phone || '—'}</span>
-                      {stuCard.alternatePhone && (
-                        <span className="block text-[10px] text-[#57534E]">
-                          Alt: {stuCard.alternatePhone}
-                        </span>
-                      )}
-                    </dd>
-                  </div>
-                  {stuCard.email && (
-                    <div className="flex justify-between gap-2">
-                      <dt className="text-[#78716C] shrink-0">Email:</dt>
-                      <dd className="font-mono-tabular text-[#1C1917] text-right break-all">
-                        {stuCard.email}
-                      </dd>
-                    </div>
-                  )}
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C] shrink-0">Address:</dt>
-                    <dd className="text-[#1C1917] text-right">{stuCard.address}</dd>
-                  </div>
-                </dl>
-                <div className="w-full flex items-start justify-between gap-2 pt-2.5 border-t border-[#E5E0D8]">
-                  <IcardClassTeacherSignBlock settings={settings} />
-                  <IcardSignStampBlock
-                    settings={settings}
-                    roleLabel="Issuing Authority · Principal"
-                  />
-                </div>
-              </div>
-            </div>
+            <StudentIdentityCard
+              student={stuCard}
+              settings={settings}
+              logoUrl={logoUrl}
+              cardRef={stuCardRef}
+              approvalStatus={stuCardStatus}
+              showQrInspector
+            />
           </div>
         </div>
       )}
@@ -2227,6 +2235,25 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
               </div>
               <div>
                 <label className="block font-semibold text-[#44403C] mb-1">
+                  Cadre Type (Manual / Select)
+                </label>
+                <CadreTypeField
+                  value={stfCard.teacherType}
+                  onChange={(next) => setStfCard({ ...stfCard, teacherType: next })}
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg bg-white"
+                  selectClassName="px-2 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-[#FBF9F5] shrink-0"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">Blood Group</label>
+                <BloodGroupField
+                  value={stfCard.bloodGroup}
+                  onChange={(next) => setStfCard({ ...stfCard, bloodGroup: next })}
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg bg-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">
                   Mobile Number *
                 </label>
                 <input
@@ -2310,7 +2337,9 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>Submit &amp; Save I-Card</span>
+                    <span>
+                      {isAdmin && selectedStfRecord ? 'Update Staff I-Card' : 'Submit & Save I-Card'}
+                    </span>
                   </button>
                   <DocumentExportButtons
                     compact
@@ -2536,6 +2565,16 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                       className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
                     />
                   </div>
+                  <div>
+                    <label className="block font-semibold text-[#44403C] mb-1">Blood Group</label>
+                    <BloodGroupField
+                      value={admPrintDraft.bloodGroup}
+                      onChange={(next) =>
+                        setAdmPrintDraft({ ...admPrintDraft, bloodGroup: next })
+                      }
+                      className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg bg-white"
+                    />
+                  </div>
                   <div className="sm:col-span-2 lg:col-span-4">
                     <label className="block font-semibold text-[#44403C] mb-1">Address</label>
                     <input
@@ -2630,7 +2669,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   <div className="border-b border-dashed border-[#E5E0D8] pb-1.5">
                     <dt className="text-xs text-[#78716C]">Category / Blood Group</dt>
                     <dd className="text-[#1C1917]">
-                      {admPrintDraft.category} / {admPrintDraft.bloodGroup}
+                      {admPrintDraft.category} / {admPrintDraft.bloodGroup?.trim() || '—'}
                     </dd>
                   </div>
                   <div className="sm:col-span-2 border-b border-dashed border-[#E5E0D8] pb-1.5">
@@ -2639,11 +2678,21 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   </div>
                 </dl>
 
-                <div className="flex flex-wrap items-start justify-between gap-6 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+                <div className="flex flex-wrap items-start justify-between gap-4 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
                   <ClassTeacherSignBlock
                     settings={settings}
                     variant="form"
                     roleLabel="Class Teacher / Admission Incharge"
+                  />
+                  <DocumentQrBlock
+                    payload={buildAdmissionFormQrPayload(admPrintDraft, settings, {
+                      approvalStatus: formAdmStatus,
+                    })}
+                    sizePx={68}
+                    label="Scan · Verify"
+                    alt={`QR Verification Code for Admission Form ${admPrintDraft.admissionNo}`}
+                    borderColor="#1C1917"
+                    accentColor="#1E3A8A"
                   />
                   <PrincipalSignStampBlock
                     settings={settings}
@@ -2652,6 +2701,14 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     subLabel="Official Stamp & Signature"
                   />
                 </div>
+              </div>
+              <div className="max-w-3xl mx-auto">
+                <DocumentQrInspector
+                  payload={buildAdmissionFormQrPayload(admPrintDraft, settings, {
+                    approvalStatus: formAdmStatus,
+                  })}
+                  title="Admission Form Verification QR Embedded (All Student & Form Details)"
+                />
               </div>
             </div>
           )}
@@ -2772,11 +2829,19 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-start justify-between gap-6 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+                <div className="flex flex-wrap items-start justify-between gap-4 pt-4 border-t border-[#E5E0D8] text-xs text-[#57534E]">
                   <ClassTeacherSignBlock
                     settings={settings}
                     variant="form"
                     roleLabel="Exam Coordinator / Class Teacher"
+                  />
+                  <DocumentQrBlock
+                    payload={buildExamScheduleQrPayload(activeExamSchedule, settings)}
+                    sizePx={68}
+                    label="Scan · Verify"
+                    alt={`QR Verification Code for Exam Schedule ${activeExamSchedule.title}`}
+                    borderColor="#1C1917"
+                    accentColor="#1E3A8A"
                   />
                   <PrincipalSignStampBlock
                     settings={settings}
@@ -2786,6 +2851,10 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   />
                 </div>
               </div>
+              <DocumentQrInspector
+                payload={buildExamScheduleQrPayload(activeExamSchedule, settings)}
+                title="Exam Schedule Verification QR Embedded (Full Timetable Details)"
+              />
             </div>
           )}
         </div>

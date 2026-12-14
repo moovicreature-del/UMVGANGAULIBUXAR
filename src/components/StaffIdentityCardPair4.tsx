@@ -33,6 +33,7 @@ interface StaffIdentityCardPairProps {
   logoUrl: string;
   isApproved: boolean;
   cardPairRef?: React.Ref<HTMLDivElement>;
+  forceTwoColumn?: boolean;
 }
 
 export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
@@ -41,6 +42,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
   logoUrl,
   isApproved,
   cardPairRef,
+  forceTwoColumn = false,
 }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [showQrInspector, setShowQrInspector] = useState(false);
@@ -64,11 +66,12 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
       `PRAN No.: ${pranClean}`,
       `Date of Joining: ${dojClean}`,
       `Designation: ${card.designation || 'Staff'}`,
-      `Cadre: ${card.teacherType || 'Teaching'} | Subject: ${card.subject || 'General'}`,
-      `Blood Group: ${card.bloodGroup || 'O+'}`,
+      `Cadre: ${card.teacherType?.trim() || 'Teaching'} | Subject: ${card.subject || 'General'}`,
+      `Blood Group: ${card.bloodGroup?.trim() || 'Not Specified'}`,
       `Mobile: ${card.mobile || settings.phone}`,
       ...(altMobileClean ? [`Alternate Mobile: ${altMobileClean}`] : []),
-      `School: ${settings.schoolNameEn} (UDISE: ${settings.udiseCode})`,
+      `School: ${settings.schoolNameEn} (${settings.schoolNameHi})`,
+      `UDISE: ${settings.udiseCode} | BSEB Code: ${settings.bsebCode}`,
       `Issuing Authority: ${principalName} (Principal)`,
       '--- BACK DETAILS ---',
       `Correspondence Address: ${correspondenceClean}`,
@@ -92,7 +95,9 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
     altMobileClean,
     settings.phone,
     settings.schoolNameEn,
+    settings.schoolNameHi,
     settings.udiseCode,
+    settings.bsebCode,
     principalName,
     correspondenceClean,
     emailClean,
@@ -126,7 +131,13 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
     <div className="w-full space-y-4">
       {/* Printable Front + Back Pair Container */}
       <div ref={cardPairRef} className="print-only-area bg-white p-2 rounded-xl">
-        <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-5 items-stretch justify-items-center">
+        <div
+          className={`grid ${
+            forceTwoColumn
+              ? 'grid-cols-2'
+              : 'grid-cols-1 md:grid-cols-2 print:grid-cols-2'
+          } gap-5 items-stretch justify-items-center`}
+        >
           {/* =============================================================== */}
           {/* FRONT SIDE OF STAFF I-CARD                                      */}
           {/* =============================================================== */}
@@ -195,7 +206,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                   </div>
                   <div className="flex justify-between gap-2">
                     <dt className="text-[#78716C]">Cadre:</dt>
-                    <dd className="font-medium text-[#1C1917]">{card.teacherType}</dd>
+                    <dd className="font-medium text-[#1C1917]">{card.teacherType?.trim() || '—'}</dd>
                   </div>
                   <div className="flex justify-between gap-2">
                     <dt className="text-[#78716C]">Subject:</dt>
@@ -205,7 +216,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                   </div>
                   <div className="flex justify-between gap-2">
                     <dt className="text-[#78716C]">Blood Group:</dt>
-                    <dd className="font-semibold text-[#9A3412]">{card.bloodGroup}</dd>
+                    <dd className="font-semibold text-[#9A3412]">{card.bloodGroup?.trim() || '—'}</dd>
                   </div>
                   <div className="flex justify-between gap-2">
                     <dt className="text-[#78716C]">Mobile No.:</dt>

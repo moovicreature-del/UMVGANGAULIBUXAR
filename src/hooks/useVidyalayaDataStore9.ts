@@ -671,6 +671,8 @@ export function useSchoolData() {
                 nameHi: needsPrincipalFix ? DEFAULT_PRINCIPAL_NAME_HI : raw.nameHi,
                 dateOfJoining: resolvedDoj,
                 joiningYear: extractYearFromDdMmYyyy(resolvedDoj, raw.joiningYear || '2024'),
+                teacherType: (raw.teacherType || 'BPSC TRE').trim(),
+                bloodGroup: (raw.bloodGroup || '').trim(),
                 pranNumber: raw.pranNumber || '',
                 mobileForIdCard: cleanedMobile,
                 alternateMobile: stripRemovedHelpline(raw.alternateMobile),
@@ -1278,9 +1280,14 @@ export function useSchoolData() {
         : 'Pending';
       const approvedBool = nextStatus === 'Approved';
 
+      const cleanTeacherType = ((member.teacherType || 'BPSC TRE').trim() || 'BPSC TRE').slice(0, 60);
+      const cleanBloodGroup = (member.bloodGroup || '').trim().slice(0, 10);
+
       const newMember: StaffMember = {
         ...member,
         id,
+        teacherType: cleanTeacherType,
+        bloodGroup: cleanBloodGroup,
         dateOfJoining: cleanDoj,
         joiningYear: derivedYear,
         pranNumber: cleanPran,
@@ -1322,7 +1329,7 @@ export function useSchoolData() {
           designation: member.designation.slice(0, 100),
           subject: member.subject.slice(0, 100),
           qualification: (member.qualification || '').slice(0, 120),
-          teacherType: member.teacherType,
+          teacherType: cleanTeacherType,
           joiningYear: derivedYear.slice(0, 20),
           dateOfJoining: cleanDoj.slice(0, 15),
           pranNumber: cleanPran.slice(0, 30),
@@ -1335,7 +1342,7 @@ export function useSchoolData() {
           order: staffList.length + 1,
           mobileForIdCard: cleanMobile.slice(0, 30),
           alternateMobile: cleanAlt.slice(0, 20),
-          bloodGroup: (member.bloodGroup || '').slice(0, 10),
+          bloodGroup: cleanBloodGroup,
           correspondenceAddress: (member.correspondenceAddress || '').slice(0, 250),
           email: cleanEmail.slice(0, 120),
           createdAt: serverTimestamp(),
@@ -1368,13 +1375,13 @@ export function useSchoolData() {
           nameHi: (card.nameHi || '').trim(),
           designation: card.designation.trim() || 'Assistant Teacher',
           subject: card.subject.trim() || 'General',
-          teacherType: card.teacherType,
+          teacherType: ((card.teacherType || 'BPSC TRE').trim() || 'BPSC TRE').slice(0, 60),
           dateOfJoining: cleanDoj,
           joiningYear: derivedYear,
           pranNumber: card.pranNumber.trim(),
           mobileForIdCard: card.mobile.trim(),
           alternateMobile: (card.alternateMobile || '').trim(),
-          bloodGroup: card.bloodGroup || 'O+',
+          bloodGroup: (card.bloodGroup || '').trim().slice(0, 10),
           correspondenceAddress: (card.correspondenceAddress || '').trim(),
           email: (card.email || '').trim(),
           photoDataUrl: card.photoDataUrl || '',
@@ -1393,8 +1400,12 @@ export function useSchoolData() {
       const assignedCls = (updated.assignedClass || '').trim();
       const isCt = Boolean(assignedCls);
       const nextStatus = resolveApprovalStatus(updated.approvalStatus, updated.downloadApproved ?? true);
+      const cleanTeacherType = ((updated.teacherType || 'BPSC TRE').trim() || 'BPSC TRE').slice(0, 60);
+      const cleanBloodGroup = (updated.bloodGroup || '').trim().slice(0, 10);
       const normalizedUpdated: StaffMember = {
         ...updated,
+        teacherType: cleanTeacherType,
+        bloodGroup: cleanBloodGroup,
         dateOfJoining: cleanDoj,
         joiningYear: derivedYear,
         pranNumber: (updated.pranNumber || '').trim(),
@@ -1421,7 +1432,7 @@ export function useSchoolData() {
               designation: normalizedUpdated.designation.slice(0, 100),
               subject: normalizedUpdated.subject.slice(0, 100),
               qualification: (normalizedUpdated.qualification || '').slice(0, 120),
-              teacherType: normalizedUpdated.teacherType,
+              teacherType: cleanTeacherType,
               joiningYear: derivedYear.slice(0, 20),
               dateOfJoining: cleanDoj.slice(0, 15),
               pranNumber: (normalizedUpdated.pranNumber || '').slice(0, 30),
@@ -1433,7 +1444,7 @@ export function useSchoolData() {
               assignedClass: assignedCls.slice(0, 30),
               mobileForIdCard: (normalizedUpdated.mobileForIdCard || '').slice(0, 30),
               alternateMobile: (normalizedUpdated.alternateMobile || '').slice(0, 20),
-              bloodGroup: (normalizedUpdated.bloodGroup || '').slice(0, 10),
+              bloodGroup: cleanBloodGroup,
               correspondenceAddress: (normalizedUpdated.correspondenceAddress || '').slice(0, 250),
               email: (normalizedUpdated.email || '').slice(0, 120),
               updatedAt: serverTimestamp(),
@@ -1681,7 +1692,7 @@ export function useSchoolData() {
           alternatePhone: (card.alternatePhone || '').trim(),
           email: (card.email || '').trim(),
           address: card.address.trim() || 'Village Gangauli, Block Simri, District Buxar, Bihar',
-          bloodGroup: card.bloodGroup || 'O+',
+          bloodGroup: (card.bloodGroup || '').trim().slice(0, 10),
           academicYear: card.academicYear || '2026-27',
           photoDataUrl: card.photoDataUrl || SCHOOL_IMAGES.classroom,
         },

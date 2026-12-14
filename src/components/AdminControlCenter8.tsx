@@ -5,6 +5,7 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  CreditCard,
   Edit3,
   FileText,
   GraduationCap,
@@ -43,6 +44,8 @@ import {
   SyllabusEntry,
   TeacherType,
 } from '../types';
+import { BloodGroupField, CadreTypeField } from './BloodGroupAndCadreFields';
+import { BulkIcardDownloadPanel } from './BulkIcardDownloadPanel';
 import { compressImageFile, compressSignatureFile } from '../utils/imageCompress';
 import {
   extractYearFromDdMmYyyy,
@@ -70,6 +73,7 @@ import {
 
 export type AdminCmsTab =
   | 'approvals-mobiles'
+  | 'bulk-icards'
   | 'signatures'
   | 'staff'
   | 'leadership'
@@ -105,6 +109,7 @@ interface AdminControlCenterProps {
   initialTab?: AdminCmsTab;
   adminSessionId: string | null;
   settings: SchoolSettings;
+  logoUrl: string;
   staffList: StaffMember[];
   leadershipList: LeadershipProfile[];
   admissions: AdmissionRecord[];
@@ -176,6 +181,7 @@ const TAB_ITEMS: Array<{
   icon: React.FC<{ className?: string }>;
 }> = [
   { id: 'approvals-mobiles', label: 'Approve / Reject / Delete & Mobiles', icon: ShieldCheck },
+  { id: 'bulk-icards', label: 'Bulk I-Card Download · थोक आई-कार्ड', icon: CreditCard },
   { id: 'signatures', label: 'Signatures & Official Stamp', icon: Edit3 },
   { id: 'staff', label: 'Staff, Class Teacher & Login', icon: Users },
   { id: 'leadership', label: 'Leadership Profiles', icon: GraduationCap },
@@ -217,6 +223,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
   initialTab,
   adminSessionId,
   settings,
+  logoUrl,
   staffList,
   leadershipList,
   admissions,
@@ -264,6 +271,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
   onDeleteCertificate,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminCmsTab>(initialTab || 'approvals-mobiles');
+  const [bulkInitialTarget, setBulkInitialTarget] = useState<'staff' | 'students'>('staff');
   const [approvalCategoryFilter, setApprovalCategoryFilter] =
     useState<ApprovalCategoryFilter>('all');
   const [approvalStatusFilter, setApprovalStatusFilter] =
@@ -299,7 +307,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
     pranNumber: '',
     mobileForIdCard: '',
     alternateMobile: '',
-    bloodGroup: 'O+',
+    bloodGroup: '',
     email: '',
     correspondenceAddress: '',
     photoDataUrl: '',
@@ -339,7 +347,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
     phone: '',
     alternatePhone: '',
     email: '',
-    bloodGroup: 'B+',
+    bloodGroup: '',
     address: '',
     academicYear: '2026-27',
     photoDataUrl: '',
@@ -1541,7 +1549,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     pranNumber: '',
                     mobileForIdCard: '',
                     alternateMobile: '',
-                    bloodGroup: 'O+',
+                    bloodGroup: '',
                     email: '',
                     correspondenceAddress: '',
                     photoDataUrl: '',
@@ -1583,7 +1591,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                           pranNumber: '',
                           mobileForIdCard: '',
                           alternateMobile: '',
-                          bloodGroup: 'O+',
+                          bloodGroup: '',
                           email: '',
                           correspondenceAddress: '',
                           photoDataUrl: '',
@@ -1637,19 +1645,12 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     onChange={(e) => setStaffForm({ ...staffForm, subject: e.target.value })}
                     className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg"
                   />
-                  <select
+                  <CadreTypeField
                     value={staffForm.teacherType}
-                    onChange={(e) =>
-                      setStaffForm({ ...staffForm, teacherType: e.target.value as TeacherType })
-                    }
+                    onChange={(next) => setStaffForm({ ...staffForm, teacherType: next })}
                     className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-white"
-                  >
-                    <option value="Principal">Principal</option>
-                    <option value="BPSC TRE">BPSC TRE</option>
-                    <option value="Niyojit">Niyojit</option>
-                    <option value="Guest">Guest</option>
-                    <option value="Non-Teaching">Non-Teaching / Clerk</option>
-                  </select>
+                    selectClassName="px-2 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-[#FBF9F5] shrink-0"
+                  />
                   <input
                     type="text"
                     required
@@ -1705,6 +1706,11 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     value={staffForm.qualification}
                     onChange={(e) => setStaffForm({ ...staffForm, qualification: e.target.value })}
                     className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg"
+                  />
+                  <BloodGroupField
+                    value={staffForm.bloodGroup}
+                    onChange={(next) => setStaffForm({ ...staffForm, bloodGroup: next })}
+                    className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-white"
                   />
                   <select
                     value={staffForm.assignedClass}
@@ -1840,7 +1846,23 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                 </div>
               )}
 
-              <div className="bg-white border border-[#E5E0D8] rounded-xl p-5 overflow-x-auto">
+              <div className="bg-white border border-[#E5E0D8] rounded-xl p-5 space-y-3 overflow-x-auto">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-display text-base font-bold text-[#1C1917]">
+                    Staff Roster ({staffList.length})
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBulkInitialTarget('staff');
+                      setActiveTab('bulk-icards');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#9A3412] rounded-lg hover:bg-[#7C2D12]"
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    <span>Bulk Download Staff I-Cards (JPG / PDF)</span>
+                  </button>
+                </div>
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-[#E5E0D8] uppercase text-[#78716C]">
@@ -1870,7 +1892,10 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                               )}
                               <div>
                                 <p className="font-semibold text-[#1C1917]">{st.name}</p>
-                                <p className="text-[11px] text-[#57534E]">{st.designation}</p>
+                                <p className="text-[11px] text-[#57534E]">
+                                  {st.designation} · {st.teacherType}
+                                  {st.bloodGroup ? ` · ${st.bloodGroup}` : ''}
+                                </p>
                               </div>
                             </div>
                           </td>
@@ -1958,7 +1983,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                                   designation: st.designation,
                                   subject: st.subject,
                                   qualification: st.qualification || '',
-                                  teacherType: st.teacherType,
+                                  teacherType: st.teacherType || 'BPSC TRE',
                                   joiningYear: st.joiningYear || '2024',
                                   dateOfJoining: formatAnyDateToDdMmYyyy(
                                     st.dateOfJoining,
@@ -1967,7 +1992,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                                   pranNumber: st.pranNumber || '',
                                   mobileForIdCard: st.mobileForIdCard || '',
                                   alternateMobile: st.alternateMobile || '',
-                                  bloodGroup: st.bloodGroup || 'O+',
+                                  bloodGroup: st.bloodGroup || '',
                                   email: st.email || '',
                                   correspondenceAddress: st.correspondenceAddress || '',
                                   photoDataUrl: st.photoDataUrl || '',
@@ -2302,7 +2327,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     phone: '',
                     alternatePhone: '',
                     email: '',
-                    bloodGroup: 'B+',
+                    bloodGroup: '',
                     address: '',
                     academicYear: '2026-27',
                     photoDataUrl: '',
@@ -2335,7 +2360,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                           phone: '',
                           alternatePhone: '',
                           email: '',
-                          bloodGroup: 'B+',
+                          bloodGroup: '',
                           address: '',
                           academicYear: '2026-27',
                           photoDataUrl: '',
@@ -2421,12 +2446,17 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                       </option>
                     ))}
                   </select>
+                  <BloodGroupField
+                    value={stuForm.bloodGroup}
+                    onChange={(next) => setStuForm({ ...stuForm, bloodGroup: next })}
+                    className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-white"
+                  />
                   <input
                     type="text"
                     placeholder="Address"
                     value={stuForm.address}
                     onChange={(e) => setStuForm({ ...stuForm, address: e.target.value })}
-                    className="sm:col-span-2 px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg"
+                    className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg"
                   />
                   <div className="flex items-center gap-2">
                     <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg cursor-pointer hover:bg-[#F2EDE4]">
@@ -2457,7 +2487,23 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                 </div>
               </form>
 
-              <div className="bg-white border border-[#E5E0D8] rounded-xl p-5 overflow-x-auto">
+              <div className="bg-white border border-[#E5E0D8] rounded-xl p-5 space-y-3 overflow-x-auto">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-display text-base font-bold text-[#1C1917]">
+                    Student Directory ({admissions.length})
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBulkInitialTarget('students');
+                      setActiveTab('bulk-icards');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    <span>Bulk Download Student I-Cards (JPG / PDF)</span>
+                  </button>
+                </div>
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-[#E5E0D8] uppercase text-[#78716C]">
@@ -2542,7 +2588,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                                   phone: adm.phone,
                                   alternatePhone: adm.alternatePhone || '',
                                   email: adm.email || '',
-                                  bloodGroup: adm.bloodGroup || 'B+',
+                                  bloodGroup: adm.bloodGroup || '',
                                   address: adm.address,
                                   academicYear: adm.academicYear,
                                   photoDataUrl: adm.photoDataUrl || '',
@@ -3400,6 +3446,17 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                 </div>
               </div>
             </div>
+          )}
+
+          {/* TAB: BULK I-CARD DOWNLOAD (STAFF & STUDENTS) */}
+          {activeTab === 'bulk-icards' && (
+            <BulkIcardDownloadPanel
+              settings={settings}
+              logoUrl={logoUrl}
+              staffList={staffList}
+              admissions={admissions}
+              initialTarget={bulkInitialTarget}
+            />
           )}
         </div>
       </div>

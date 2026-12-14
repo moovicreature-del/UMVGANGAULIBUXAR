@@ -42,14 +42,16 @@ import {
 } from '../hooks/useVidyalayaDataStore9';
 import { StaffIdCardData, StaffIdentityCardPair } from './StaffIdentityCardPair4';
 import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
-import {
-  IcardClassTeacherSignBlock,
-  IcardRibbonCutSlot,
-  IcardSignStampBlock,
-} from './IcardDesignElements';
 import { PendingApprovalPayload } from './PendingApprovalModal';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
+import { BloodGroupField } from './BloodGroupAndCadreFields';
+import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
+import { StudentIdentityCard } from './StudentIdentityCard';
+import {
+  buildAdmissionFormQrPayload,
+  buildMarksheetQrPayload,
+} from '../utils/documentQrPayloads';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface StaffPortalSectionProps {
@@ -218,7 +220,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
     phone: '',
     alternatePhone: '',
     email: '',
-    bloodGroup: 'O+',
+    bloodGroup: '',
     address: '',
     academicYear: '2026-27',
     photoDataUrl: '',
@@ -231,7 +233,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
     stream: 'General',
     rollNo: '',
     dob: '',
-    bloodGroup: 'O+',
+    bloodGroup: '',
     phone: '',
     alternatePhone: '',
     email: '',
@@ -641,7 +643,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
       loggedInStaff.joiningYear || '2024'
     ),
     pranNumber: loggedInStaff.pranNumber || '—',
-    bloodGroup: loggedInStaff.bloodGroup || 'O+',
+    bloodGroup: loggedInStaff.bloodGroup || '',
     mobile: loggedInStaff.mobileForIdCard || settings.phone,
     alternateMobile: loggedInStaff.alternateMobile || '',
     email: loggedInStaff.email || '',
@@ -673,7 +675,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
         phone: found.phone,
         alternatePhone: found.alternatePhone || '',
         email: found.email || '',
-        bloodGroup: found.bloodGroup || 'B+',
+        bloodGroup: found.bloodGroup || '',
         address: found.address,
         academicYear: found.academicYear,
         photoDataUrl: found.photoDataUrl || SCHOOL_IMAGES.classroom,
@@ -768,7 +770,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
         stream: found.stream || 'General',
         rollNo: found.rollNo || 'TBD',
         dob: found.dob,
-        bloodGroup: found.bloodGroup || 'B+',
+        bloodGroup: found.bloodGroup || '',
         phone: found.phone,
         alternatePhone: found.alternatePhone || '',
         email: found.email || '',
@@ -1362,6 +1364,14 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                   className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg"
                 />
               </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">Blood Group</label>
+                <BloodGroupField
+                  value={admDraft.bloodGroup}
+                  onChange={(next) => setAdmDraft({ ...admDraft, bloodGroup: next })}
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg bg-white"
+                />
+              </div>
             </div>
           </form>
 
@@ -1448,7 +1458,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                 <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
                   <span className="text-[#78716C]">Category / Blood Group: </span>
                   <span className="text-[#1C1917]">
-                    {admDraft.category} / {admDraft.bloodGroup}
+                    {admDraft.category} / {admDraft.bloodGroup?.trim() || '—'}
                   </span>
                 </div>
                 <div className="sm:col-span-2 border-b border-dashed border-[#D6CEBE] pb-1.5">
@@ -1458,12 +1468,28 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-start justify-between gap-6 pt-5 border-t border-[#E5E0D8] text-xs text-[#57534E]">
+            <div className="flex flex-wrap items-start justify-between gap-4 pt-5 border-t border-[#E5E0D8] text-xs text-[#57534E]">
               <ClassTeacherSignBlock
                 settings={settings}
                 variant="form"
                 nameOverride={loggedInStaff.name}
                 roleLabel={`Class Teacher (${assignedClass}) Signature`}
+              />
+              <DocumentQrBlock
+                payload={buildAdmissionFormQrPayload(
+                  { ...admDraft, className: assignedClass },
+                  settings,
+                  {
+                    docTitle: 'VERIFIED BIHAR GOVT SCHOOL ADMISSION FORM',
+                    approvalStatus: 'Approved',
+                    classTeacherNameOverride: loggedInStaff.name,
+                  }
+                )}
+                sizePx={68}
+                label="Scan · Verify"
+                alt={`QR Verification Code for Admission Form ${admDraft.admissionNo}`}
+                borderColor="#1C1917"
+                accentColor="#1E3A8A"
               />
               <PrincipalSignStampBlock
                 settings={settings}
@@ -1472,6 +1498,20 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                 subLabel="Official Stamp & Signature"
               />
             </div>
+          </div>
+          <div className="max-w-3xl mx-auto">
+            <DocumentQrInspector
+              payload={buildAdmissionFormQrPayload(
+                { ...admDraft, className: assignedClass },
+                settings,
+                {
+                  docTitle: 'VERIFIED BIHAR GOVT SCHOOL ADMISSION FORM',
+                  approvalStatus: 'Approved',
+                  classTeacherNameOverride: loggedInStaff.name,
+                }
+              )}
+              title="Class Teacher Admission Form Verification QR Embedded"
+            />
           </div>
         </div>
       )}
@@ -1587,6 +1627,15 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Blood Group
+                </label>
+                <BloodGroupField
+                  value={stuCardDraft.bloodGroup}
+                  onChange={(next) => setStuCardDraft({ ...stuCardDraft, bloodGroup: next })}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
                   Mobile Number *
                 </label>
                 <input
@@ -1667,98 +1716,16 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
 
           {/* Printable Student I-Card Preview */}
           <div className="lg:col-span-6 flex justify-center">
-            <div
-              ref={classStuCardRef}
-              className="print-only-area w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-sm"
-            >
-              <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
-              <div className="bg-[#1E3A8A] text-white px-3.5 py-3 flex items-center gap-3">
-                <img
-                  src={logoUrl}
-                  alt={`${settings.schoolNameEn} Logo`}
-                  referrerPolicy="no-referrer"
-                  className="w-12 h-12 rounded-full object-contain bg-white p-0.5 shrink-0"
-                />
-                <div className="min-w-0 flex-1 text-left space-y-0.5">
-                  <p className="text-[9px] uppercase tracking-widest text-[#FDE68A]">
-                    Govt. of Bihar · Education Department
-                  </p>
-                  <h3 className="text-[11px] font-bold leading-tight">{settings.schoolNameEn}</h3>
-                  <p className="text-[10px] font-medium text-[#E0E7FF]">{settings.schoolNameHi}</p>
-                </div>
-              </div>
-
-              <div className="bg-[#9A3412] text-white text-center py-1 text-[10.5px] font-semibold tracking-wider uppercase">
-                Student Identity Card · {stuCardDraft.academicYear} · UDISE {settings.udiseCode}
-              </div>
-
-              <div className="p-4 flex flex-col items-center space-y-3.5">
-                <div className="w-28 h-32 rounded-lg overflow-hidden border-2 border-[#1E3A8A] bg-[#F5F0E6]">
-                  <img
-                    src={stuCardDraft.photoDataUrl}
-                    alt={stuCardDraft.studentName || 'Student'}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-
-                <div className="text-center">
-                  <h4 className="font-display text-lg font-bold text-[#1C1917]">
-                    {stuCardDraft.studentName || '____________________'}
-                  </h4>
-                  <p className="text-xs font-semibold text-[#1E3A8A]">
-                    {assignedClass} ({stuCardDraft.stream}) · Roll No:{' '}
-                    <span className="font-mono-tabular">{stuCardDraft.rollNo || '—'}</span>
-                  </p>
-                </div>
-
-                <dl className="w-full text-xs space-y-1.5 border-t border-[#E5E0D8] pt-3">
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Admission No:</dt>
-                    <dd className="font-semibold font-mono-tabular text-[#1C1917]">
-                      {stuCardDraft.admissionNo}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Father&apos;s Name:</dt>
-                    <dd className="font-medium text-[#1C1917] text-right">
-                      {stuCardDraft.fatherName || '—'}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Date of Birth:</dt>
-                    <dd className="font-mono-tabular text-[#1C1917]">
-                      {stuCardDraft.dob || '—'}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Blood Group:</dt>
-                    <dd className="font-semibold text-[#9A3412]">{stuCardDraft.bloodGroup}</dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">Contact:</dt>
-                    <dd className="font-mono-tabular text-[#1C1917]">
-                      {stuCardDraft.phone || '—'}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C] shrink-0">Address:</dt>
-                    <dd className="text-[#1C1917] text-right">{stuCardDraft.address}</dd>
-                  </div>
-                </dl>
-
-                <div className="w-full flex items-start justify-between gap-2 pt-2.5 border-t border-[#E5E0D8]">
-                  <IcardClassTeacherSignBlock
-                    settings={settings}
-                    nameOverride={loggedInStaff.name}
-                    roleLabel={`Class Teacher (${assignedClass})`}
-                  />
-                  <IcardSignStampBlock
-                    settings={settings}
-                    roleLabel="Issuing Authority · Principal"
-                  />
-                </div>
-              </div>
-            </div>
+            <StudentIdentityCard
+              student={{ ...stuCardDraft, className: assignedClass }}
+              settings={settings}
+              logoUrl={logoUrl}
+              cardRef={classStuCardRef}
+              approvalStatus="Approved"
+              classTeacherNameOverride={loggedInStaff.name}
+              classTeacherRoleLabel={`Class Teacher (${assignedClass})`}
+              showQrInspector
+            />
           </div>
         </div>
       )}
@@ -2220,9 +2187,26 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                   Statement of Marks · {msMeta.examName} ({msMeta.session})
                 </p>
               </div>
-              <div className="hidden sm:block w-20 shrink-0 text-right font-mono-tabular text-[11px] text-[#57534E]">
-                <p>UDISE</p>
-                <p className="font-semibold text-[#1C1917]">{settings.udiseCode}</p>
+              <div className="shrink-0 flex flex-col items-center gap-1 font-mono-tabular text-[10px] text-[#57534E]">
+                <DocumentQrBlock
+                  payload={buildMarksheetQrPayload(
+                    {
+                      ...msMeta,
+                      className: assignedClass,
+                      subjects: msSubjects,
+                      ...computedTotals,
+                      isPublished: true,
+                    },
+                    settings,
+                    loggedInStaff.name
+                  )}
+                  sizePx={68}
+                  label="Scan · Verify"
+                  alt={`QR Verification Code for Marksheet ${msMeta.rollNo}`}
+                  borderColor="#1C1917"
+                  accentColor="#1E3A8A"
+                />
+                <p className="font-semibold text-[#1C1917]">UDISE: {settings.udiseCode}</p>
               </div>
             </div>
 
@@ -2344,6 +2328,20 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
               </div>
             </div>
           </div>
+          <DocumentQrInspector
+            payload={buildMarksheetQrPayload(
+              {
+                ...msMeta,
+                className: assignedClass,
+                subjects: msSubjects,
+                ...computedTotals,
+                isPublished: true,
+              },
+              settings,
+              loggedInStaff.name
+            )}
+            title="Class Marksheet Verification QR Embedded (All Subjects, Marks & Student Details)"
+          />
         </div>
       )}
     </div>

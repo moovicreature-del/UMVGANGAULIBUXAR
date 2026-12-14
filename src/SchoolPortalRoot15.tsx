@@ -3,6 +3,7 @@ import {
   Award,
   Camera,
   CheckCircle2,
+  CreditCard,
   Edit3,
   ImagePlus,
   Printer,
@@ -248,6 +249,14 @@ function SchoolPortalContent() {
               </button>
               <button
                 type="button"
+                onClick={() => openControlCenterAt('bulk-icards')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] transition-colors"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                <span>{t('Bulk I-Cards Download', 'थोक आई-कार्ड डाउनलोड')}</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => openControlCenterAt('staff')}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0F766E] rounded-lg hover:bg-[#115E59] transition-colors"
               >
@@ -433,6 +442,8 @@ function SchoolPortalContent() {
             onSubmitAdmission={submitAdmission}
             onSubmitStudentCardRequest={submitStudentCardRequest}
             onSubmitStaffCardRequest={submitStaffCardRequest}
+            onUpdateAdmission={updateAdmission}
+            onUpdateStaff={updateStaffMember}
             onApproveAdmission={approveAdmission}
             onSetAdmissionApproval={setAdmissionApprovalStatus}
             onDeleteAdmission={deleteAdmission}
@@ -485,6 +496,8 @@ function SchoolPortalContent() {
             onSubmitAdmission={submitAdmission}
             onSubmitStudentCardRequest={submitStudentCardRequest}
             onSubmitStaffCardRequest={submitStaffCardRequest}
+            onUpdateAdmission={updateAdmission}
+            onUpdateStaff={updateStaffMember}
             onTriggerPendingPopup={setPendingPopup}
             onRequestDownload={requestGuardedDownload}
           />
@@ -567,6 +580,7 @@ function SchoolPortalContent() {
         initialTab={controlCenterTab}
         adminSessionId={adminSessionId}
         settings={settings}
+        logoUrl={activeLogoUrl}
         staffList={staffList}
         leadershipList={leadershipList}
         admissions={admissions}

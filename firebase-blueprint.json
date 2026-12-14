@@ -62,7 +62,7 @@
         "designation": { "type": "string", "maxLength": 100 },
         "subject": { "type": "string", "maxLength": 100 },
         "qualification": { "type": "string", "maxLength": 120 },
-        "teacherType": { "type": "string", "enum": ["Principal", "BPSC TRE", "Niyojit", "Guest", "Non-Teaching"] },
+        "teacherType": { "type": "string", "minLength": 2, "maxLength": 60 },
         "joiningYear": { "type": "string", "maxLength": 20 },
         "dateOfJoining": { "type": "string", "maxLength": 15 },
         "pranNumber": { "type": "string", "maxLength": 30 },

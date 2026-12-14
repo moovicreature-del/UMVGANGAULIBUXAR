@@ -31,6 +31,8 @@ import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignS
 import { PendingApprovalPayload } from './PendingApprovalModal';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
+import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
+import { buildMarksheetQrPayload } from '../utils/documentQrPayloads';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface ExamAndMarksheetSectionProps {
@@ -408,35 +410,45 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
   const renderMarksheetCard = (
     ms: MarksheetRecord,
     cardRef?: React.Ref<HTMLDivElement>
-  ) => (
-    <div
-      ref={cardRef}
-      className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6"
-    >
-      <div className="flex flex-col sm:flex-row items-center gap-4 border-b-2 border-[#1C1917] pb-4">
-        <img
-          src={logoUrl}
-          alt={`${settings.schoolNameEn} Logo`}
-          referrerPolicy="no-referrer"
-          className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
-        />
-        <div className="flex-1 text-center space-y-1">
-          <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
-            Department of Education · Government of Bihar · BSEB Code {ms.rollCode}
-          </p>
-          <h3 className="font-display text-xl sm:text-2xl font-bold text-[#1C1917]">
-            {settings.schoolNameEn}
-          </h3>
-          <p className="text-base font-semibold text-[#1E3A8A]">{settings.schoolNameHi}</p>
-          <p className="text-sm font-bold uppercase tracking-wider text-[#1C1917] pt-1">
-            Statement of Marks · {ms.examName} ({ms.session})
-          </p>
-        </div>
-        <div className="hidden sm:block w-20 shrink-0 text-right font-mono-tabular text-[11px] text-[#57534E]">
-          <p>UDISE</p>
-          <p className="font-semibold text-[#1C1917]">{settings.udiseCode}</p>
-        </div>
-      </div>
+  ) => {
+    const qrPayload = buildMarksheetQrPayload(ms, settings);
+    return (
+      <div className="space-y-3">
+        <div
+          ref={cardRef}
+          className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6"
+        >
+          <div className="flex flex-col sm:flex-row items-center gap-4 border-b-2 border-[#1C1917] pb-4">
+            <img
+              src={logoUrl}
+              alt={`${settings.schoolNameEn} Logo`}
+              referrerPolicy="no-referrer"
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
+            />
+            <div className="flex-1 text-center space-y-1">
+              <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
+                Department of Education · Government of Bihar · BSEB Code {ms.rollCode}
+              </p>
+              <h3 className="font-display text-xl sm:text-2xl font-bold text-[#1C1917]">
+                {settings.schoolNameEn}
+              </h3>
+              <p className="text-base font-semibold text-[#1E3A8A]">{settings.schoolNameHi}</p>
+              <p className="text-sm font-bold uppercase tracking-wider text-[#1C1917] pt-1">
+                Statement of Marks · {ms.examName} ({ms.session})
+              </p>
+            </div>
+            <div className="shrink-0 flex flex-col items-center gap-1 font-mono-tabular text-[10px] text-[#57534E]">
+              <DocumentQrBlock
+                payload={qrPayload}
+                sizePx={68}
+                label="Scan · Verify"
+                alt={`QR Verification Code for Marksheet ${ms.rollNo}`}
+                borderColor="#1C1917"
+                accentColor="#1E3A8A"
+              />
+              <p className="font-semibold text-[#1C1917]">UDISE: {settings.udiseCode}</p>
+            </div>
+          </div>
 
       <dl className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-3 text-sm border-b border-[#E5E0D8] pb-4">
         <div>
@@ -550,7 +562,13 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
         </div>
       </div>
     </div>
-  );
+        <DocumentQrInspector
+          payload={qrPayload}
+          title="Marksheet Verification QR Embedded (All Subjects, Marks & Student Details)"
+        />
+      </div>
+    );
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
