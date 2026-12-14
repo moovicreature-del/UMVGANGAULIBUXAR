@@ -85,7 +85,8 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
   const activeStaff = staffList.filter((s) => s.isActive);
   const [slideIndex, setSlideIndex] = useState(0);
   const [isAutoSlide, setIsAutoSlide] = useState(true);
-  const [holidayMonthFilter, setHolidayMonthFilter] = useState<string>('ALL');
+  const currentMonthCode = String(new Date().getMonth() + 1).padStart(2, '0');
+  const [holidayMonthFilter, setHolidayMonthFilter] = useState<string>(currentMonthCode);
 
   const principalDisplayName = resolvePrincipalName(settings);
 
@@ -96,6 +97,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
     '04': 'अप्रैल',
     '05': 'मई',
     '06': 'जून',
+    '07': 'जुलाई',
     '08': 'अगस्त',
     '09': 'सितंबर',
     '10': 'अक्टूबर',
@@ -110,6 +112,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
     '04': 'Apr',
     '05': 'May',
     '06': 'Jun',
+    '07': 'Jul',
     '08': 'Aug',
     '09': 'Sep',
     '10': 'Oct',
@@ -935,22 +938,30 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
             </div>
 
             <div className="max-h-[340px] overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {visibleHomeHolidays.map((h) => (
-                <div key={h.id} className="p-3 rounded-lg bg-[#FBF9F5] border border-[#E5E0D8]">
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#9A3412] font-mono-tabular font-semibold">
-                    <span>{formatHolidayRangeLabel(h)}</span>
-                    <span className="text-[#1E3A8A]">
-                      {h.daysCount} {h.daysCount > 1 ? t('Days', 'दिन') : t('Day', 'दिन')}
-                    </span>
-                  </div>
-                  <p className="text-sm font-semibold text-[#1C1917] mt-0.5">
-                    {isHi && h.titleHi ? h.titleHi : h.title}
+              {visibleHomeHolidays.length === 0 ? (
+                <div className="col-span-full py-8 px-4 text-center rounded-lg bg-[#FBF9F5] border border-dashed border-[#E5E0D8]">
+                  <p className="text-sm font-semibold text-[#44403C]">
+                    {t('No holidays listed for this month.', 'इस माह में कोई अवकाश दर्ज नहीं है।')}
                   </p>
-                  {(isHi ? h.title : h.titleHi) && (
-                    <p className="text-[11px] text-[#57534E]">{isHi ? h.title : h.titleHi}</p>
-                  )}
                 </div>
-              ))}
+              ) : (
+                visibleHomeHolidays.map((h) => (
+                  <div key={h.id} className="p-3 rounded-lg bg-[#FBF9F5] border border-[#E5E0D8]">
+                    <div className="flex items-center justify-between gap-2 text-xs text-[#9A3412] font-mono-tabular font-semibold">
+                      <span>{formatHolidayRangeLabel(h)}</span>
+                      <span className="text-[#1E3A8A]">
+                        {h.daysCount} {h.daysCount > 1 ? t('Days', 'दिन') : t('Day', 'दिन')}
+                      </span>
+                    </div>
+                    <p className="text-sm font-semibold text-[#1C1917] mt-0.5">
+                      {isHi && h.titleHi ? h.titleHi : h.title}
+                    </p>
+                    {(isHi ? h.title : h.titleHi) && (
+                      <p className="text-[11px] text-[#57534E]">{isHi ? h.title : h.titleHi}</p>
+                    )}
+                  </div>
+                ))
+              )}
             </div>
 
             <p className="text-[11px] text-[#57534E] border-t border-[#E5E0D8] pt-2.5 leading-relaxed">
