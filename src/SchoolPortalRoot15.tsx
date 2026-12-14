@@ -1,6 +1,7 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   Award,
+  Camera,
   CheckCircle2,
   Edit3,
   ImagePlus,
@@ -56,6 +57,13 @@ function SchoolPortalContent() {
   const [pendingPopup, setPendingPopup] = useState<PendingApprovalPayload | null>(null);
   const [showDownloadWebsite, setShowDownloadWebsite] = useState(false);
   const [showShareWebsite, setShowShareWebsite] = useState(false);
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
 
   const {
     user,
@@ -177,6 +185,22 @@ function SchoolPortalContent() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917]">
+      {gmpQuotaExceeded && (
+        <div className="no-print bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
       <SchoolHeader
         activeSection={activeSection}
         onNavigate={setActiveSection}
@@ -253,6 +277,14 @@ function SchoolPortalContent() {
               >
                 <Award className="w-3.5 h-3.5" />
                 <span>{t('Issue Certificate', 'प्रमाण-पत्र जारी करें')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openControlCenterAt('occasions')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#7C3AED] rounded-lg hover:bg-[#6D28D9] transition-colors"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>{t('Gallery (Upload / Delete)', 'फोटो गैलरी (अपलोड व डिलीट)')}</span>
               </button>
               <button
                 type="button"
@@ -363,8 +395,11 @@ function SchoolPortalContent() {
             notices={notices}
             holidays={holidays}
             loggedInStaff={loggedInStaff}
+            isAdmin={isAdmin}
             onNavigate={setActiveSection}
             onVerifyMobile={verifyMobileForDownload}
+            onOpenGalleryManager={() => openControlCenterAt('occasions')}
+            onDeleteOccasion={deleteOccasionPhoto}
           />
         )}
 

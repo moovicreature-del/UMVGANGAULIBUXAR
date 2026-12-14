@@ -180,7 +180,7 @@ const TAB_ITEMS: Array<{
   { id: 'staff', label: 'Staff, Class Teacher & Login', icon: Users },
   { id: 'leadership', label: 'Leadership Profiles', icon: GraduationCap },
   { id: 'students', label: 'Students & IDs', icon: FileText },
-  { id: 'occasions', label: 'Occasions', icon: ImageIcon },
+  { id: 'occasions', label: 'Photo Gallery · फोटो गैलरी', icon: ImageIcon },
   { id: 'notices', label: 'News & Notices', icon: Newspaper },
   { id: 'calendar-settings', label: 'Calendar & School Info', icon: Calendar },
   { id: 'certs-exams', label: 'Certificates, Marks & Exams', icon: Award },
@@ -2576,23 +2576,37 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
             </div>
           )}
 
-          {/* TAB 6: OCCASIONS */}
+          {/* TAB 6: PHOTO GALLERY & OCCASIONS */}
           {activeTab === 'occasions' && (
             <div className="space-y-6">
               <form
                 autoComplete="off"
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  if (!occForm.title.trim() || !occForm.photoDataUrl) return;
+                  if (!occForm.photoDataUrl) {
+                    flagError(
+                      'Please upload/select a photo first. / कृपया पहले गैलरी के लिए एक फोटो अपलोड करें।'
+                    );
+                    return;
+                  }
+                  const normalizedPayload = {
+                    ...occForm,
+                    title: occForm.title.trim() || 'School Gallery Photo',
+                    titleHi:
+                      occForm.titleHi.trim() ||
+                      (!occForm.title.trim() ? 'विद्यालय गैलरी फोटो' : ''),
+                  };
                   if (occEditId) {
                     await onUpdateOccasion({
                       id: occEditId,
-                      ...occForm,
+                      ...normalizedPayload,
                     });
-                    notify('Occasion slide updated.');
+                    notify('Gallery photo updated. / गैलरी फोटो अपडेट हो गई।');
                   } else {
-                    await onAddOccasion(occForm);
-                    notify('Occasion photo & name published.');
+                    await onAddOccasion(normalizedPayload);
+                    notify(
+                      'Gallery photo uploaded to Home page! / नई गैलरी फोटो होम पेज पर जुड़ गई है।'
+                    );
                   }
                   setOccEditId(undefined);
                   setOccForm({
@@ -2606,10 +2620,17 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                 }}
                 className="bg-white border border-[#E5E0D8] rounded-xl p-5 space-y-4"
               >
-                <div className="flex items-center justify-between border-b border-[#E5E0D8] pb-2">
-                  <h3 className="font-display text-lg font-bold text-[#1C1917]">
-                    {occEditId ? 'Edit Occasion Name & Image' : 'Add Occasion Slide'}
-                  </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E0D8] pb-3">
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wider text-[#9A3412] font-bold">
+                      School Photo Gallery · विद्यालय फोटो गैलरी
+                    </p>
+                    <h3 className="font-display text-lg font-bold text-[#1C1917]">
+                      {occEditId
+                        ? 'Edit Gallery Photo & Title (फोटो व नाम संपादित करें)'
+                        : 'Upload New Gallery Photo (नई गैलरी फोटो अपलोड करें)'}
+                    </h3>
+                  </div>
                   {occEditId && (
                     <button
                       type="button"
@@ -2624,9 +2645,9 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                           photoDataUrl: '',
                         });
                       }}
-                      className="text-xs text-[#9A3412] underline"
+                      className="text-xs font-semibold text-[#9A3412] underline"
                     >
-                      Clear Edit
+                      Cancel Edit / संपादन रद्द करें
                     </button>
                   )}
                 </div>
@@ -2634,15 +2655,14 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <input
                     type="text"
-                    required
-                    placeholder="Occasion Name (English) *"
+                    placeholder="Photo Title (English, optional)"
                     value={occForm.title}
                     onChange={(e) => setOccForm({ ...occForm, title: e.target.value })}
                     className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg"
                   />
                   <input
                     type="text"
-                    placeholder="Occasion Name (Hindi)"
+                    placeholder="फोटो शीर्षक (Hindi, वैकल्पिक)"
                     value={occForm.titleHi}
                     onChange={(e) => setOccForm({ ...occForm, titleHi: e.target.value })}
                     className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg"
@@ -2668,22 +2688,29 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   />
                   <input
                     type="text"
-                    placeholder="Caption / Description"
+                    placeholder="Caption / विवरण (optional)"
                     value={occForm.caption}
                     onChange={(e) => setOccForm({ ...occForm, caption: e.target.value })}
                     className="sm:col-span-2 px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg"
                   />
-                  <div className="sm:col-span-2 flex items-center gap-3">
-                    <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg cursor-pointer hover:bg-[#F2EDE4]">
+                  <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#EFF6FF] text-[#1E3A8A] border border-[#BFDBFE] rounded-lg cursor-pointer hover:bg-[#DBEAFE]">
                       <Upload className="w-3.5 h-3.5" />
-                      <span>Upload Occasion Image *</span>
+                      <span>
+                        {occForm.photoDataUrl
+                          ? 'Change Photo · फोटो बदलें *'
+                          : 'Choose Photo to Upload · फोटो चुनें *'}
+                      </span>
                       <input
                         type="file"
                         accept="image/*"
                         onChange={(e) =>
                           handleImageSelect(
                             e,
-                            (url) => setOccForm((p) => ({ ...p, photoDataUrl: url })),
+                            (url) => {
+                              setErrorBanner('');
+                              setOccForm((p) => ({ ...p, photoDataUrl: url }));
+                            },
                             960,
                             540
                           )
@@ -2692,71 +2719,105 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                       />
                     </label>
                     {occForm.photoDataUrl && (
-                      <img
-                        src={occForm.photoDataUrl}
-                        alt="Preview"
-                        className="w-16 h-10 rounded object-cover border"
-                      />
+                      <div className="inline-flex items-center gap-2">
+                        <img
+                          src={occForm.photoDataUrl}
+                          alt="Preview"
+                          className="w-16 h-10 rounded object-cover border border-[#D6CEBE]"
+                        />
+                        <span className="text-[11px] font-semibold text-[#15803D]">
+                          Photo Ready
+                        </span>
+                      </div>
                     )}
                     <button
                       type="submit"
                       className="ml-auto inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
                     >
                       <Save className="w-3.5 h-3.5" />
-                      <span>{occEditId ? 'Update Occasion' : 'Add Occasion'}</span>
+                      <span>
+                        {occEditId
+                          ? 'Update Photo · अपडेट करें'
+                          : 'Upload Photo · गैलरी में जोड़ें'}
+                      </span>
                     </button>
                   </div>
                 </div>
               </form>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {occasions.map((occ) => (
-                  <div
-                    key={occ.id}
-                    className="bg-white border border-[#E5E0D8] rounded-xl overflow-hidden flex flex-col"
-                  >
-                    <img
-                      src={occ.photoDataUrl}
-                      alt={occ.title}
-                      className="w-full h-40 object-cover bg-[#F5F0E6]"
-                    />
-                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                      <div>
-                        <p className="text-[11px] font-mono-tabular text-[#9A3412] font-semibold">
-                          {occ.category} · {occ.eventDate}
-                        </p>
-                        <h4 className="font-bold text-sm text-[#1C1917]">{occ.title}</h4>
-                        {occ.titleHi && <p className="text-xs text-[#1E3A8A]">{occ.titleHi}</p>}
-                      </div>
-                      <div className="flex items-center justify-between pt-2 border-t border-[#E5E0D8] text-xs">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOccEditId(occ.id);
-                            setOccForm({
-                              title: occ.title,
-                              titleHi: occ.titleHi || '',
-                              category: occ.category,
-                              eventDate: occ.eventDate,
-                              caption: occ.caption || '',
-                              photoDataUrl: occ.photoDataUrl,
-                            });
-                          }}
-                          className="font-semibold text-[#1E3A8A] hover:underline"
-                        >
-                          Edit Image &amp; Name
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteOccasion(occ.id)}
-                          className="font-semibold text-[#B91C1C] hover:underline"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </div>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-display text-base font-bold text-[#1C1917]">
+                    Uploaded Gallery Photos ({occasions.length}) · अपलोड की गई गैलरी फोटो
+                  </h4>
+                  <span className="text-xs text-[#57534E]">
+                    Admin can edit or delete any photo below.
+                  </span>
+                </div>
+
+                {occasions.length === 0 ? (
+                  <div className="bg-white border border-dashed border-[#D6CEBE] rounded-xl p-8 text-center text-xs text-[#78716C]">
+                    No gallery photos uploaded right now. Use the upload form above to add photos.
                   </div>
-                ))}
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {occasions.map((occ) => (
+                      <div
+                        key={occ.id}
+                        className="bg-white border border-[#E5E0D8] rounded-xl overflow-hidden flex flex-col"
+                      >
+                        <img
+                          src={occ.photoDataUrl}
+                          alt={occ.title}
+                          className="w-full h-40 object-cover bg-[#F5F0E6]"
+                        />
+                        <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                          <div>
+                            <p className="text-[11px] font-mono-tabular text-[#9A3412] font-semibold">
+                              {occ.category} · {occ.eventDate}
+                            </p>
+                            <h4 className="font-bold text-sm text-[#1C1917]">{occ.title}</h4>
+                            {occ.titleHi && <p className="text-xs text-[#1E3A8A]">{occ.titleHi}</p>}
+                          </div>
+                          <div className="flex items-center justify-between pt-2 border-t border-[#E5E0D8] text-xs">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOccEditId(occ.id);
+                                setOccForm({
+                                  title: occ.title,
+                                  titleHi: occ.titleHi || '',
+                                  category: occ.category,
+                                  eventDate: occ.eventDate,
+                                  caption: occ.caption || '',
+                                  photoDataUrl: occ.photoDataUrl,
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 font-semibold text-[#1E3A8A] hover:underline"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Edit · बदलें</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await onDeleteOccasion(occ.id);
+                                if (occEditId === occ.id) {
+                                  setOccEditId(undefined);
+                                }
+                                notify('Gallery photo deleted. / गैलरी फोटो हटा दी गई।');
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#FECACA] bg-[#FEF2F2] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete · डिलीट</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}

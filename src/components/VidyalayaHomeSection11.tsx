@@ -32,6 +32,7 @@ import { SCHOOL_IMAGES } from '../data/vidyalayaData2';
 import { OccasionSlider } from './OccasionSlider4';
 import { LeadershipStrip } from './LeadershipStrip4';
 import { HomeMobileDownloadTab } from './HomeMobileDownloadTab';
+import { SchoolRoadMapSection } from './SchoolRoadMapSection';
 import { resolvePrincipalName } from './PrincipalSignStampBlock';
 import { formatAnyDateToDdMmYyyy } from '../utils/formValidation';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -54,8 +55,11 @@ interface HomeSectionProps {
   holidays: HolidayEntry[];
   loggedInStaff: StaffMember | null;
   leadershipReady?: boolean;
+  isAdmin?: boolean;
   onNavigate: (section: PortalSection) => void;
   onVerifyMobile?: (mobile: string) => Promise<unknown>;
+  onOpenGalleryManager?: () => void;
+  onDeleteOccasion?: (id: string) => Promise<unknown>;
 }
 
 export const HomeSection: React.FC<HomeSectionProps> = ({
@@ -71,8 +75,11 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
   holidays,
   loggedInStaff,
   leadershipReady = true,
+  isAdmin = false,
   onNavigate,
   onVerifyMobile,
+  onOpenGalleryManager,
+  onDeleteOccasion,
 }) => {
   const { isHi, t } = useLanguage();
   const activeStaff = staffList.filter((s) => s.isActive);
@@ -371,8 +378,13 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
         </div>
       </section>
 
-      {/* Home Page Occasion Photo Gallery (Read-Only Display) */}
-      <OccasionSlider occasions={occasions} />
+      {/* Home Page Occasion Photo Gallery */}
+      <OccasionSlider
+        occasions={occasions}
+        isAdmin={isAdmin}
+        onOpenGalleryManager={onOpenGalleryManager}
+        onDeleteOccasion={onDeleteOccasion}
+      />
 
       {/* Home Page Staff Slider (Read-Only Showcase + Staff Login CTA) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 space-y-8">
@@ -843,6 +855,9 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Interactive School Road Map & Live Google Map Section */}
+      <SchoolRoadMapSection settings={settings} />
     </main>
   );
 };

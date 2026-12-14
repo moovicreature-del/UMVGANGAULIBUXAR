@@ -265,6 +265,8 @@ const ADMISSIONS_CACHE_KEY = 'umvg_admissions_cache_v1';
 const STAFF_CACHE_KEY = 'umvg_staff_cache_v1';
 const MARKSHEETS_CACHE_KEY = 'umvg_marksheets_cache_v1';
 const CERTIFICATES_CACHE_KEY = 'umvg_certificates_cache_v1';
+const OCCASIONS_CACHE_KEY = 'umvg_occasions_cache_v1';
+const OCCASIONS_DELETED_KEY = 'umvg_occasions_deleted_v1';
 
 function readCachedArray<T>(key: string): T[] | null {
   if (typeof window === 'undefined') return null;
@@ -374,6 +376,48 @@ function saveCachedLogos(logos: SchoolLogoEntry[]): void {
   }
 }
 
+function readCachedOccasions(): OccasionPhoto[] | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(OCCASIONS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as OccasionPhoto[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedOccasions(list: OccasionPhoto[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(OCCASIONS_CACHE_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function readDeletedOccasionIds(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(OCCASIONS_DELETED_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function writeDeletedOccasionIds(ids: Set<string>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(OCCASIONS_DELETED_KEY, JSON.stringify(Array.from(ids)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function useSchoolData() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -472,7 +516,12 @@ export function useSchoolData() {
   const [notices, setNotices] = useState<SchoolNotice[]>(DEFAULT_NOTICES);
   const [holidays, setHolidays] = useState<HolidayEntry[]>(DEFAULT_HOLIDAYS);
   const [syllabusList, setSyllabusList] = useState<SyllabusEntry[]>(DEFAULT_SYLLABUS);
-  const [occasions, setOccasions] = useState<OccasionPhoto[]>(DEFAULT_OCCASIONS);
+  const [occasions, setOccasions] = useState<OccasionPhoto[]>(() => {
+    const cached = readCachedOccasions();
+    if (cached !== null) return cached;
+    const deletedIds = readDeletedOccasionIds();
+    return DEFAULT_OCCASIONS.filter((o) => !deletedIds.has(o.id));
+  });
   const [cachedLeadership] = useState<LeadershipProfile[] | null>(() => readCachedLeadership());
   const [leadershipList, setLeadershipList] = useState<LeadershipProfile[]>(
     () => cachedLeadership ?? DEFAULT_LEADERSHIP
@@ -528,6 +577,10 @@ export function useSchoolData() {
   useEffect(() => {
     writeCachedArray(CERTIFICATES_CACHE_KEY, certificates);
   }, [certificates]);
+
+  useEffect(() => {
+    saveCachedOccasions(occasions);
+  }, [occasions]);
 
   // Firebase Auth listener
   useEffect(() => {
@@ -709,13 +762,27 @@ export function useSchoolData() {
       onSnapshot(
         query(collection(db, 'occasions'), limit(40)),
         (snap) => {
+          const deletedIds = readDeletedOccasionIds();
           if (!snap.empty) {
-            const items: OccasionPhoto[] = snap.docs.map((d) => ({
-              ...(d.data() as Omit<OccasionPhoto, 'id'>),
-              id: d.id,
-            }));
-            items.sort((a, b) => b.eventDate.localeCompare(a.eventDate));
+            const merged = new Map<string, OccasionPhoto>();
+            DEFAULT_OCCASIONS.forEach((d) => {
+              if (!deletedIds.has(d.id)) merged.set(d.id, d);
+            });
+            snap.docs.forEach((d) => {
+              if (!deletedIds.has(d.id)) {
+                merged.set(d.id, {
+                  ...(d.data() as Omit<OccasionPhoto, 'id'>),
+                  id: d.id,
+                });
+              }
+            });
+            const items = Array.from(merged.values()).sort((a, b) =>
+              b.eventDate.localeCompare(a.eventDate)
+            );
             setOccasions(items);
+            saveCachedOccasions(items);
+          } else if (readCachedOccasions() === null) {
+            setOccasions(DEFAULT_OCCASIONS.filter((d) => !deletedIds.has(d.id)));
           }
         },
         (err) => console.warn('Occasions sync note:', err.message)
@@ -1785,36 +1852,40 @@ export function useSchoolData() {
     [isAdmin, hasFirestoreAdmin]
   );
 
-  // Occasions CRUD
+  // Occasions / Photo Gallery CRUD
   const addOccasionPhoto = useCallback(
     async (occasion: Omit<OccasionPhoto, 'id'>) => {
       const id = makeId('occ');
-      const full: OccasionPhoto = { ...occasion, id };
+      const full: OccasionPhoto = {
+        ...occasion,
+        id,
+        title: occasion.title.trim() || 'School Gallery Photo',
+      };
       setOccasions((prev) => [full, ...prev]);
 
       if (!user || !user.emailVerified) {
-        setCloudNotice('Occasion photo added to Home page slide.');
+        setCloudNotice('Gallery photo uploaded and added to Home page gallery.');
         return { savedToCloud: false, occasion: full };
       }
 
       let savedToCloud = false;
       try {
         await setDoc(doc(db, 'occasions', id), {
-          title: occasion.title.slice(0, 140),
-          titleHi: (occasion.titleHi || '').slice(0, 140),
-          category: occasion.category,
-          eventDate: occasion.eventDate.slice(0, 30),
-          caption: (occasion.caption || '').slice(0, 400),
-          photoDataUrl: occasion.photoDataUrl.slice(0, 290000),
+          title: full.title.slice(0, 140),
+          titleHi: (full.titleHi || '').slice(0, 140),
+          category: full.category,
+          eventDate: full.eventDate.slice(0, 30),
+          caption: (full.caption || '').slice(0, 400),
+          photoDataUrl: full.photoDataUrl.slice(0, 290000),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
           createdBy: user.uid,
         });
         savedToCloud = true;
-        setCloudNotice('Occasion photo published to Home page slide.');
+        setCloudNotice('Gallery photo uploaded and published to Home page gallery.');
       } catch (err) {
         console.warn(`Firestore create note (occasions/${id}):`, err);
-        setCloudNotice('Occasion photo added to Home page slide.');
+        setCloudNotice('Gallery photo uploaded to Home page gallery.');
       }
       return { savedToCloud, occasion: full };
     },
@@ -1824,43 +1895,63 @@ export function useSchoolData() {
   const updateOccasionPhoto = useCallback(
     async (updated: OccasionPhoto) => {
       if (!isAdmin) return;
-      setOccasions((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
-      if (hasFirestoreAdmin) {
+      const normalized: OccasionPhoto = {
+        ...updated,
+        title: updated.title.trim() || 'School Gallery Photo',
+      };
+      setOccasions((prev) => prev.map((o) => (o.id === normalized.id ? normalized : o)));
+      if (hasFirestoreAdmin && user) {
         try {
-          const ref = doc(db, 'occasions', updated.id);
+          const ref = doc(db, 'occasions', normalized.id);
           const snap = await getDoc(ref);
           if (snap.exists()) {
             await updateDoc(ref, {
-              title: updated.title.slice(0, 140),
-              titleHi: (updated.titleHi || '').slice(0, 140),
-              category: updated.category,
-              eventDate: updated.eventDate.slice(0, 30),
-              caption: (updated.caption || '').slice(0, 400),
-              photoDataUrl: updated.photoDataUrl.slice(0, 290000),
+              title: normalized.title.slice(0, 140),
+              titleHi: (normalized.titleHi || '').slice(0, 140),
+              category: normalized.category,
+              eventDate: normalized.eventDate.slice(0, 30),
+              caption: (normalized.caption || '').slice(0, 400),
+              photoDataUrl: normalized.photoDataUrl.slice(0, 290000),
               updatedAt: serverTimestamp(),
+            });
+          } else {
+            await setDoc(ref, {
+              title: normalized.title.slice(0, 140),
+              titleHi: (normalized.titleHi || '').slice(0, 140),
+              category: normalized.category,
+              eventDate: normalized.eventDate.slice(0, 30),
+              caption: (normalized.caption || '').slice(0, 400),
+              photoDataUrl: normalized.photoDataUrl.slice(0, 290000),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: user.uid,
             });
           }
         } catch (err) {
-          console.warn(`Firestore update note (occasions/${updated.id}):`, err);
+          console.warn(`Firestore update note (occasions/${normalized.id}):`, err);
         }
       }
-      setCloudNotice(`Updated occasion: ${updated.title}`);
+      setCloudNotice(`Updated gallery photo: ${normalized.title}`);
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, user]
   );
 
   const deleteOccasionPhoto = useCallback(
     async (id: string) => {
       if (!isAdmin) return;
+      const deletedIds = readDeletedOccasionIds();
+      deletedIds.add(id);
+      writeDeletedOccasionIds(deletedIds);
+
       setOccasions((prev) => prev.filter((o) => o.id !== id));
       if (hasFirestoreAdmin) {
         try {
           await deleteDoc(doc(db, 'occasions', id));
         } catch {
-          // local item
+          // local default item
         }
       }
-      setCloudNotice('Occasion photo deleted.');
+      setCloudNotice('Gallery photo deleted.');
     },
     [isAdmin, hasFirestoreAdmin]
   );
