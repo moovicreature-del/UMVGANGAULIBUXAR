@@ -548,6 +548,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     teacherType: 'BPSC TRE' as StaffMember['teacherType'],
     joiningYear: '2026',
     dateOfJoining: '',
+    dob: '',
     pranNumber: '',
     bloodGroup: '',
     mobile: '',
@@ -589,6 +590,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         teacherType: found.teacherType || 'BPSC TRE',
         joiningYear: found.joiningYear || '2024',
         dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2024'),
+        dob: found.dob || '',
         pranNumber: found.pranNumber || '',
         bloodGroup: found.bloodGroup || '',
         mobile: found.mobileForIdCard || '',
@@ -620,6 +622,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
           selectedStfRecord.dateOfJoining,
           selectedStfRecord.joiningYear || '2024'
         ),
+        dob: selectedStfRecord.dob || '',
         pranNumber: selectedStfRecord.pranNumber || '',
         bloodGroup: selectedStfRecord.bloodGroup || '',
         mobile: selectedStfRecord.mobileForIdCard || '',
@@ -1055,6 +1058,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
             stfCard.dateOfJoining,
             stfCard.joiningYear || selectedStfRecord.joiningYear || '2026'
           ),
+          dob: stfCard.dob.trim(),
           pranNumber: stfCard.pranNumber.trim(),
           mobileForIdCard: stfCard.mobile.trim(),
           alternateMobile: stfCard.alternateMobile.trim(),
@@ -1082,6 +1086,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         teacherType: cleanCadre,
         dateOfJoining: stfCard.dateOfJoining,
         joiningYear: stfCard.joiningYear,
+        dob: stfCard.dob.trim(),
         pranNumber: stfCard.pranNumber,
         mobile: stfCard.mobile,
         alternateMobile: stfCard.alternateMobile,
@@ -2128,6 +2133,18 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 />
               </div>
               <div>
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  Date of Birth
+                </label>
+                <input
+                  type="text"
+                  value={stuCard.dob}
+                  onChange={(e) => setStuCard({ ...stuCard, dob: e.target.value })}
+                  placeholder="DD/MM/YYYY"
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
                 <label className="block font-semibold text-[#44403C] mb-1">Blood Group</label>
                 <BloodGroupField
                   value={stuCard.bloodGroup}
@@ -2355,6 +2372,18 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     });
                   }}
                   placeholder="DD/MM/YYYY"
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  Date of Birth (DD/MM/YYYY)
+                </label>
+                <input
+                  type="text"
+                  value={stfCard.dob}
+                  onChange={(e) => setStfCard({ ...stfCard, dob: e.target.value })}
+                  placeholder="DD/MM/YYYY (Optional)"
                   className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
                 />
               </div>

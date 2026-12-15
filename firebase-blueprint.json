@@ -65,6 +65,7 @@
         "teacherType": { "type": "string", "minLength": 2, "maxLength": 60 },
         "joiningYear": { "type": "string", "maxLength": 20 },
         "dateOfJoining": { "type": "string", "maxLength": 15 },
+        "dob": { "type": "string", "maxLength": 30 },
         "pranNumber": { "type": "string", "maxLength": 30 },
         "photoDataUrl": { "type": "string", "maxLength": 250000 },
         "isActive": { "type": "boolean" },

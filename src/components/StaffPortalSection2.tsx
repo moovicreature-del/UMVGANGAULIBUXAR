@@ -692,6 +692,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
       loggedInStaff.dateOfJoining,
       loggedInStaff.joiningYear || '2024'
     ),
+    dob: loggedInStaff.dob || '',
     pranNumber: loggedInStaff.pranNumber || '—',
     bloodGroup: loggedInStaff.bloodGroup || '',
     mobile: loggedInStaff.mobileForIdCard || settings.phone,
@@ -1671,6 +1672,18 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                   onChange={(e) =>
                     setStuCardDraft({ ...stuCardDraft, admissionNo: e.target.value })
                   }
+                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  Date of Birth
+                </label>
+                <input
+                  type="text"
+                  value={stuCardDraft.dob}
+                  onChange={(e) => setStuCardDraft({ ...stuCardDraft, dob: e.target.value })}
+                  placeholder="DD/MM/YYYY"
                   className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
                 />
               </div>

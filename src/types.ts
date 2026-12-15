@@ -61,6 +61,7 @@ export interface StaffMember {
   teacherType: TeacherType;
   joiningYear?: string;
   dateOfJoining?: string;
+  dob?: string;
   pranNumber?: string;
   photoDataUrl?: string;
   isActive: boolean;

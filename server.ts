@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction } from "express";
+import http from "http";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
@@ -523,6 +524,7 @@ app.post("/api/admin/staff-profile", requireAdminAuth, (req, res) => {
     teacherType: String(member.teacherType || "BPSC TRE").slice(0, 60),
     joiningYear: String(member.joiningYear || "2024").slice(0, 20),
     dateOfJoining: String(member.dateOfJoining || "").slice(0, 15),
+    dob: String(member.dob || "").trim().slice(0, 30),
     pranNumber: String(member.pranNumber || "").slice(0, 30),
     photoDataUrl: String(member.photoDataUrl || "").slice(0, 250000),
     isActive,
@@ -930,9 +932,15 @@ app.post("/api/gemini/chat", async (req, res) => {
 
 // Vite Development or Static Production Middleware
 async function startServer() {
+  const httpServer = http.createServer(app);
+
   if (process.env.NODE_ENV !== "production") {
+    const hmrDisabled = process.env.DISABLE_HMR === "true";
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: hmrDisabled ? false : { server: httpServer },
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);
@@ -944,7 +952,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`UMV Gangauli Simri Buxar Server running on http://0.0.0.0:${PORT}`);
   });
 }

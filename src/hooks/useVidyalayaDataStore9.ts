@@ -116,6 +116,7 @@ export interface StaffCardRequestInput {
   teacherType: TeacherType;
   dateOfJoining: string;
   joiningYear?: string;
+  dob?: string;
   pranNumber: string;
   mobile: string;
   alternateMobile?: string;
@@ -398,6 +399,7 @@ function normalizeStaffRecord(raw: StaffMember): StaffMember {
     nameHi: needsPrincipalFix ? DEFAULT_PRINCIPAL_NAME_HI : raw.nameHi,
     dateOfJoining: resolvedDoj,
     joiningYear: extractYearFromDdMmYyyy(resolvedDoj, raw.joiningYear || '2024'),
+    dob: (raw.dob || '').trim().slice(0, 30),
     teacherType: ((raw.teacherType || 'BPSC TRE').trim() || 'BPSC TRE').slice(0, 60),
     bloodGroup: (raw.bloodGroup || '').trim().slice(0, 10),
     pranNumber: (raw.pranNumber || '').trim(),
@@ -558,6 +560,7 @@ function buildStaffFirestoreFields(member: StaffMember) {
     teacherType: cleanTeacherType.length >= 2 ? cleanTeacherType : 'BPSC TRE',
     joiningYear: derivedYear.slice(0, 20),
     dateOfJoining: cleanDoj.slice(0, 15),
+    dob: (member.dob || '').trim().slice(0, 30),
     pranNumber: (cleanPran.length >= 4 ? cleanPran : '110000000000').slice(0, 30),
     photoDataUrl: (member.photoDataUrl || '').slice(0, 240000),
     isActive: Boolean(member.isActive),
@@ -2079,6 +2082,7 @@ export function useSchoolData() {
         bloodGroup: cleanBloodGroup,
         dateOfJoining: cleanDoj,
         joiningYear: derivedYear,
+        dob: (member.dob || '').trim().slice(0, 30),
         pranNumber: cleanPran,
         mobileForIdCard: cleanMobile,
         alternateMobile: cleanAlt,
@@ -2175,6 +2179,7 @@ export function useSchoolData() {
           teacherType: ((card.teacherType || 'BPSC TRE').trim() || 'BPSC TRE').slice(0, 60),
           dateOfJoining: cleanDoj,
           joiningYear: derivedYear,
+          dob: (card.dob || '').trim().slice(0, 30),
           pranNumber: card.pranNumber.trim(),
           mobileForIdCard: card.mobile.trim(),
           alternateMobile: (card.alternateMobile || '').trim(),
@@ -2207,6 +2212,7 @@ export function useSchoolData() {
         bloodGroup: cleanBloodGroup,
         dateOfJoining: cleanDoj,
         joiningYear: derivedYear,
+        dob: (updated.dob !== undefined ? updated.dob : existing?.dob || '').trim().slice(0, 30),
         pranNumber: (updated.pranNumber || '').trim(),
         mobileForIdCard: (updated.mobileForIdCard || '').trim(),
         alternateMobile: (updated.alternateMobile || '').trim(),

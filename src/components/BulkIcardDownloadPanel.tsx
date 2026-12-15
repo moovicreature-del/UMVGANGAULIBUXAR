@@ -66,6 +66,7 @@ function mapStaffToCardData(member: StaffMember, settings: SchoolSettings): Staf
     teacherType: member.teacherType,
     joiningYear: member.joiningYear || '2024',
     dateOfJoining: formatAnyDateToDdMmYyyy(member.dateOfJoining, member.joiningYear || '2024'),
+    dob: member.dob || '',
     pranNumber: member.pranNumber || '',
     bloodGroup: member.bloodGroup || '',
     mobile: member.mobileForIdCard || settings.phone,

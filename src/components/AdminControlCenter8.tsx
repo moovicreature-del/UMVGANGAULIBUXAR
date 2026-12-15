@@ -304,6 +304,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
     teacherType: 'BPSC TRE' as TeacherType,
     joiningYear: '2026',
     dateOfJoining: '',
+    dob: '',
     pranNumber: '',
     mobileForIdCard: '',
     alternateMobile: '',
@@ -1526,6 +1527,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                       teacherType: staffForm.teacherType,
                       joiningYear: cleanYear,
                       dateOfJoining: staffForm.dateOfJoining.trim(),
+                      dob: staffForm.dob.trim(),
                       pranNumber: staffForm.pranNumber.trim(),
                       mobileForIdCard: staffForm.mobileForIdCard.trim(),
                       alternateMobile: staffForm.alternateMobile.trim(),
@@ -1555,6 +1557,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     teacherType: 'BPSC TRE',
                     joiningYear: '2026',
                     dateOfJoining: '',
+                    dob: '',
                     pranNumber: '',
                     mobileForIdCard: '',
                     alternateMobile: '',
@@ -1597,6 +1600,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                           teacherType: 'BPSC TRE',
                           joiningYear: '2026',
                           dateOfJoining: '',
+                          dob: '',
                           pranNumber: '',
                           mobileForIdCard: '',
                           alternateMobile: '',
@@ -1681,6 +1685,13 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                         joiningYear: extractYearFromDdMmYyyy(val, staffForm.joiningYear),
                       });
                     }}
+                    className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Date of Birth (DD/MM/YYYY)"
+                    value={staffForm.dob}
+                    onChange={(e) => setStaffForm({ ...staffForm, dob: e.target.value })}
                     className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg font-mono-tabular"
                   />
                   <input
@@ -1915,6 +1926,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                             </p>
                             <p className="text-[11px] text-[#57534E]">
                               DOJ: {formatAnyDateToDdMmYyyy(st.dateOfJoining, st.joiningYear)}
+                              {st.dob ? ` · DOB: ${st.dob}` : ''}
                             </p>
                           </td>
                           <td className="py-2.5 pr-3">
@@ -1998,6 +2010,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                                     st.dateOfJoining,
                                     st.joiningYear || '2024'
                                   ),
+                                  dob: st.dob || '',
                                   pranNumber: st.pranNumber || '',
                                   mobileForIdCard: st.mobileForIdCard || '',
                                   alternateMobile: st.alternateMobile || '',
@@ -2432,6 +2445,13 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     placeholder="Roll No"
                     value={stuForm.rollNo}
                     onChange={(e) => setStuForm({ ...stuForm, rollNo: e.target.value })}
+                    className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Date of Birth (DD/MM/YYYY)"
+                    value={stuForm.dob}
+                    onChange={(e) => setStuForm({ ...stuForm, dob: e.target.value })}
                     className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg font-mono-tabular"
                   />
                   <input

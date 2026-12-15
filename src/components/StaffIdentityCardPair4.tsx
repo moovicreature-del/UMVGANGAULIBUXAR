@@ -19,6 +19,7 @@ export interface StaffIdCardData {
   teacherType: string;
   joiningYear: string;
   dateOfJoining: string;
+  dob?: string;
   pranNumber: string;
   bloodGroup: string;
   mobile: string;
@@ -53,6 +54,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
   const correspondenceClean = card.correspondenceAddress.trim() || settings.address;
   const dojClean =
     card.dateOfJoining?.trim() || (card.joiningYear ? `01/07/${card.joiningYear}` : '—');
+  const dobClean = card.dob?.trim() || '—';
   const pranClean = card.pranNumber?.trim() || '—';
   const altMobileClean = card.alternateMobile?.trim() || '';
   const principalName = resolvePrincipalName(settings);
@@ -64,7 +66,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
       '--- FRONT DETAILS ---',
       `Name: ${card.name || 'Not Entered'}${card.nameHi ? ` (${card.nameHi})` : ''}`,
       `Emp ID: ${staffCodeClean}`,
-      `PRAN No.: ${pranClean}`,
+      `Date of Birth: ${dobClean}`,
       `Date of Joining: ${dojClean}`,
       `Designation: ${card.designation || 'Staff'}`,
       `Cadre: ${card.teacherType?.trim() || 'Teaching'} | Subject: ${card.subject || 'General'}`,
@@ -75,6 +77,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
       `UDISE: ${settings.udiseCode} | BSEB Code: ${settings.bsebCode}`,
       `Issuing Authority: ${principalName} (Principal)`,
       '--- BACK DETAILS ---',
+      `PRAN No.: ${pranClean}`,
       `Correspondence Address: ${correspondenceClean}`,
       `Email ID: ${emailClean}`,
       `Employer Address: ${EMPLOYER_DEO_ADDRESS}`,
@@ -87,6 +90,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
     card.nameHi,
     staffCodeClean,
     pranClean,
+    dobClean,
     dojClean,
     card.designation,
     card.teacherType,
@@ -197,8 +201,8 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                     </dd>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <dt className="text-[#78716C]">PRAN Number:</dt>
-                    <dd className="font-bold font-mono-tabular text-[#1E3A8A]">{pranClean}</dd>
+                    <dt className="text-[#78716C]">Date of Birth:</dt>
+                    <dd className="font-semibold font-mono-tabular text-[#1C1917]">{dobClean}</dd>
                   </div>
                   <div className="flex justify-between gap-2">
                     <dt className="text-[#78716C]">Date of Joining:</dt>
@@ -320,11 +324,13 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                     )}
                   </div>
                   <div className="p-2 rounded-lg border border-[#E5E0D8] bg-white">
-                    <p className="text-[9.5px] text-[#78716C] uppercase">PRAN &amp; DOJ</p>
-                    <p className="font-mono-tabular font-semibold text-[#1E3A8A] mt-0.5">
+                    <p className="text-[9.5px] text-[#78716C] uppercase">PRAN Number</p>
+                    <p className="font-mono-tabular font-bold text-[#1E3A8A] mt-0.5">
                       {pranClean}
                     </p>
-                    <p className="font-mono-tabular text-[10px] text-[#1C1917]">{dojClean}</p>
+                    <p className="font-mono-tabular text-[10px] text-[#57534E] mt-0.5">
+                      DOJ: <span className="font-semibold text-[#1C1917]">{dojClean}</span>
+                    </p>
                   </div>
                 </div>
 

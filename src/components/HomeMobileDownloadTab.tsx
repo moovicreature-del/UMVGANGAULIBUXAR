@@ -408,6 +408,7 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
     teacherType: s.teacherType,
     joiningYear: s.joiningYear || '2024',
     dateOfJoining: formatAnyDateToDdMmYyyy(s.dateOfJoining, s.joiningYear || '2024'),
+    dob: s.dob || '',
     pranNumber: s.pranNumber || '',
     bloodGroup: s.bloodGroup || '',
     mobile: s.mobileForIdCard || settings.phone,

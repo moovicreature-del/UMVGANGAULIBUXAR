@@ -94,7 +94,7 @@ service cloud.firestore {
     // Staff Public Profiles (Home page slide & directory)
     function isValidStaffProfile(data) {
       return data.keys().hasAll(['staffCode', 'name', 'designation', 'subject', 'teacherType', 'isActive', 'createdAt', 'updatedAt', 'createdBy']) &&
-        data.keys().hasOnly(['staffCode', 'name', 'nameHi', 'designation', 'subject', 'qualification', 'teacherType', 'joiningYear', 'dateOfJoining', 'pranNumber', 'photoDataUrl', 'isActive', 'downloadApproved', 'approvalStatus', 'isClassTeacher', 'assignedClass', 'order', 'mobileForIdCard', 'alternateMobile', 'bloodGroup', 'correspondenceAddress', 'email', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['staffCode', 'name', 'nameHi', 'designation', 'subject', 'qualification', 'teacherType', 'joiningYear', 'dateOfJoining', 'dob', 'pranNumber', 'photoDataUrl', 'isActive', 'downloadApproved', 'approvalStatus', 'isClassTeacher', 'assignedClass', 'order', 'mobileForIdCard', 'alternateMobile', 'bloodGroup', 'correspondenceAddress', 'email', 'createdAt', 'updatedAt', 'createdBy']) &&
         data.staffCode is string && data.staffCode.size() >= 2 && data.staffCode.size() <= 40 &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
         (!('nameHi' in data) || (data.nameHi is string && data.nameHi.size() <= 100)) &&
@@ -104,6 +104,7 @@ service cloud.firestore {
         data.teacherType is string && data.teacherType.size() >= 2 && data.teacherType.size() <= 60 &&
         (!('joiningYear' in data) || (data.joiningYear is string && data.joiningYear.size() <= 20)) &&
         (!('dateOfJoining' in data) || (data.dateOfJoining is string && data.dateOfJoining.size() <= 15 && (data.dateOfJoining == '' || data.dateOfJoining.matches('^(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[0-2])/[0-9]{4}$')))) &&
+        (!('dob' in data) || (data.dob is string && data.dob.size() <= 30)) &&
         (!('pranNumber' in data) || (data.pranNumber is string && data.pranNumber.size() <= 30)) &&
         (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 250000)) &&
         data.isActive is bool &&
@@ -137,7 +138,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().createdBy == existing().createdBy &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['staffCode', 'name', 'nameHi', 'designation', 'subject', 'qualification', 'teacherType', 'joiningYear', 'dateOfJoining', 'pranNumber', 'photoDataUrl', 'isActive', 'downloadApproved', 'approvalStatus', 'isClassTeacher', 'assignedClass', 'order', 'mobileForIdCard', 'alternateMobile', 'bloodGroup', 'correspondenceAddress', 'email', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['staffCode', 'name', 'nameHi', 'designation', 'subject', 'qualification', 'teacherType', 'joiningYear', 'dateOfJoining', 'dob', 'pranNumber', 'photoDataUrl', 'isActive', 'downloadApproved', 'approvalStatus', 'isClassTeacher', 'assignedClass', 'order', 'mobileForIdCard', 'alternateMobile', 'bloodGroup', 'correspondenceAddress', 'email', 'updatedAt']);
       allow delete: if isValidId(staffId) && isAdmin();
     }
 
