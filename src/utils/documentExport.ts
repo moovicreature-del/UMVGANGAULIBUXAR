@@ -8,7 +8,6 @@ import {
 export type DocumentExportFormat = 'jpg' | 'pdf';
 
 const dataUrlCache = new Map<string, string>();
-let cachedCssText: string | null = null;
 
 export function sanitizeFileBaseName(raw: string, fallback = 'umv-gangauli-document'): string {
   const cleaned = raw
@@ -98,18 +97,35 @@ async function resolveImageToDataUrl(rawSrc: string): Promise<string> {
 }
 
 async function collectDocumentCssText(): Promise<string> {
-  if (cachedCssText !== null) return cachedCssText;
-
   const chunks: string[] = [
     `:root {
       --font-display: 'Fraunces', 'Noto Sans Devanagari', Georgia, serif;
       --font-sans: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
       --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
     }`,
-    `* { box-sizing: border-box; }`,
+    `* {
+      box-sizing: border-box;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: geometricPrecision;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }`,
     `body { margin: 0; font-family: var(--font-sans); color: #1C1917; }`,
     `h1, h2, h3, .font-display { font-family: var(--font-display); }`,
     `.font-mono-tabular { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }`,
+    /* Crisp high-contrast ink & border rendering for zoomed JPG/PDF exports */
+    `.export-crisp-surface {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      color: #111827;
+    }`,
+    `.export-crisp-surface .text-\\[\\#78716C\\] { color: #44403C !important; }`,
+    `.export-crisp-surface .text-\\[\\#57534E\\] { color: #292524 !important; }`,
+    `.export-crisp-surface .border-\\[\\#E5E0D8\\] { border-color: #C7BFB2 !important; }`,
+    `.export-crisp-surface .border-\\[\\#D6CEBE\\] { border-color: #AFA492 !important; }`,
+    `.export-crisp-surface .overflow-x-auto { overflow: visible !important; }`,
+    `.export-crisp-surface img { image-rendering: auto; }`,
   ];
 
   const sheets = Array.from(document.styleSheets);
@@ -138,37 +154,50 @@ async function collectDocumentCssText(): Promise<string> {
     }
   }
 
-  const combined = chunks.join('\n').replace(/]]>/g, '');
-  cachedCssText = combined;
-  return combined;
+  return chunks.join('\n').replace(/]]>/g, '');
 }
 
 function getTargetDimensions(el: HTMLElement): { width: number; height: number } {
   const rect = el.getBoundingClientRect();
-  const width = Math.max(Math.ceil(el.scrollWidth), Math.ceil(rect.width), 340);
+  let width = Math.max(Math.ceil(el.scrollWidth), Math.ceil(rect.width), 340);
+
+  // Prevent horizontal clipping if nested .overflow-x-auto tables exceed mobile container width
+  el.querySelectorAll<HTMLElement>('.overflow-x-auto').forEach((scrollBox) => {
+    const extraOverflow = scrollBox.scrollWidth - scrollBox.clientWidth;
+    if (extraOverflow > 2) {
+      width = Math.max(width, Math.ceil(rect.width + extraOverflow + 16));
+    }
+  });
+
   const height = Math.max(Math.ceil(el.scrollHeight), Math.ceil(rect.height), 240);
   return { width, height };
 }
 
 /**
  * Captures a live React/DOM document card cleanly into a crisp white-backed JPEG Data URL
- * using SVG <foreignObject> + inlined data-URI images + full live CSS rules.
+ * using native high-DPI SVG <foreignObject> + inlined data-URI images + crisp export CSS.
  */
 export async function captureElementToJpegDataUrl(
   element: HTMLElement
 ): Promise<{ dataUrl: string; widthPx: number; heightPx: number }> {
+  if (document.fonts?.ready) {
+    await document.fonts.ready.catch(() => {});
+  }
+
   const { width, height } = getTargetDimensions(element);
   const clone = element.cloneNode(true) as HTMLElement;
 
   // Strip interactive/no-print controls nested inside printable wrappers
   clone.querySelectorAll('.no-print').forEach((node) => node.remove());
 
-  // Freeze target sizing & flatten outer shadows for crisp print/poster surface
+  // Freeze target sizing, flatten shadows, and apply crisp export contrast rules
+  clone.classList.add('export-crisp-surface');
   clone.style.width = `${width}px`;
   clone.style.minWidth = `${width}px`;
   clone.style.maxWidth = `${width}px`;
   clone.style.margin = '0';
   clone.style.boxShadow = 'none';
+  clone.style.backdropFilter = 'none';
 
   // Inline every <img> inside the clone so Canvas export is never CORS-tainted
   const clonedImages = Array.from(clone.querySelectorAll('img'));
@@ -218,8 +247,18 @@ export async function captureElementToJpegDataUrl(
 
   const serializedBody = new XMLSerializer().serializeToString(xhtmlWrapper);
 
+  // Compute ultra-sharp high-DPI scale (1900px+ for single I-Cards, 3400px+ for Marksheets/Certificates/Forms)
+  const targetMinWidth = width < 520 ? 1900 : 3400;
+  const desiredScale = Math.min(5.2, Math.max(3.2, targetMinWidth / width));
+  const areaLimitScale = Math.sqrt(22_000_000 / Math.max(1, width * height));
+  const dimLimitScale = 11500 / Math.max(width, height, 1);
+  const scale = Math.max(2.2, Math.min(desiredScale, areaLimitScale, dimLimitScale));
+  const canvasWidth = Math.round(width * scale);
+  const canvasHeight = Math.round(height * scale);
+
+  // Render <svg> natively at full canvasWidth x canvasHeight so vector text, seals & QR codes never upscale from 1x
   const svgMarkup = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasWidth}" height="${canvasHeight}" viewBox="0 0 ${width} ${height}">`,
     `<defs><style type="text/css"><![CDATA[${cssText}]]></style></defs>`,
     `<rect x="0" y="0" width="${width}" height="${height}" fill="#FFFFFF"/>`,
     `<foreignObject x="0" y="0" width="${width}" height="${height}">`,
@@ -237,16 +276,15 @@ export async function captureElementToJpegDataUrl(
     img.src = svgDataUri;
   });
 
-  // High-resolution scale (around ~1800-2200px wide for sharp text & signatures)
-  const scale = Math.min(2.4, Math.max(1.6, 1850 / width));
-  const canvasWidth = Math.round(width * scale);
-  const canvasHeight = Math.round(height * scale);
+  if (typeof renderedImg.decode === 'function') {
+    await renderedImg.decode().catch(() => {});
+  }
 
   const canvas = document.createElement('canvas');
   canvas.width = canvasWidth;
   canvas.height = canvasHeight;
 
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) {
     throw new Error('2D Canvas context unavailable');
   }
@@ -257,7 +295,7 @@ export async function captureElementToJpegDataUrl(
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(renderedImg, 0, 0, canvasWidth, canvasHeight);
 
-  const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.94);
+  const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.98);
   return {
     dataUrl: jpegDataUrl,
     widthPx: canvasWidth,

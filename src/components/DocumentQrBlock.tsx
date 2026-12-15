@@ -27,11 +27,11 @@ export const DocumentQrBlock: React.FC<DocumentQrBlockProps> = ({
     let active = true;
     const errorLevel = payload.length > 1050 ? 'L' : 'M';
     QRCode.toDataURL(payload, {
-      width: Math.max(240, sizePx * 4),
+      width: Math.max(400, sizePx * 6),
       margin: 1,
       errorCorrectionLevel: errorLevel,
       color: {
-        dark: '#1C1917',
+        dark: '#000000',
         light: '#FFFFFF',
       },
     })

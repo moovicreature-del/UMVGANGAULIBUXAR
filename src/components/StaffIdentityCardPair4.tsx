@@ -107,11 +107,11 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
   useEffect(() => {
     let active = true;
     QRCode.toDataURL(qrVerificationPayload, {
-      width: 220,
+      width: 400,
       margin: 1,
       errorCorrectionLevel: 'M',
       color: {
-        dark: '#1C1917',
+        dark: '#000000',
         light: '#FFFFFF',
       },
     })
