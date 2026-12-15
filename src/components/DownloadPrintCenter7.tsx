@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Award,
   Ban,
@@ -295,6 +295,19 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (selectedCertId === 'manual') return;
+    if (selectedCertRecord) {
+      setCertDraft({
+        ...selectedCertRecord,
+        mobile: selectedCertRecord.mobile || '',
+        alternateMobile: selectedCertRecord.alternateMobile || '',
+        email: selectedCertRecord.email || '',
+      });
+      setShowCertPhoto(Boolean(selectedCertRecord.photoDataUrl));
+    }
+  }, [selectedCertId, selectedCertRecord]);
+
   const handleCertRoleSwitch = (role: CertificateRecipientRole) => {
     const preset = CERTIFICATE_ROLE_PRESETS[role];
     setCertDraft((prev) => ({
@@ -412,6 +425,28 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (selectedMsId === 'manual') return;
+    if (selectedMsRecord) {
+      setMsDraft({
+        rollCode: selectedMsRecord.rollCode,
+        rollNo: selectedMsRecord.rollNo,
+        registrationNo: selectedMsRecord.registrationNo || '',
+        studentName: selectedMsRecord.studentName,
+        fatherName: selectedMsRecord.fatherName,
+        motherName: selectedMsRecord.motherName || '',
+        className: selectedMsRecord.className,
+        stream: selectedMsRecord.stream || 'General',
+        examName: selectedMsRecord.examName,
+        session: selectedMsRecord.session,
+        mobile: selectedMsRecord.mobile || '',
+        alternateMobile: selectedMsRecord.alternateMobile || '',
+        email: selectedMsRecord.email || '',
+        subjects: selectedMsRecord.subjects,
+      });
+    }
+  }, [selectedMsId, selectedMsRecord]);
+
   // ---------------------------------------------------------------------------
   // 3. STUDENT I-CARD PRINT STATE (starts blank; approved record selectable for print)
   // ---------------------------------------------------------------------------
@@ -474,6 +509,33 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (selectedStuId === 'manual') return;
+    if (!selectableAdmissions.some((a) => a.id === selectedStuId)) {
+      setSelectedStuId('manual');
+      setStuCard(createBlankStuCard());
+      return;
+    }
+    if (selectedStuRecord) {
+      setStuCard({
+        admissionNo: selectedStuRecord.admissionNo,
+        studentName: selectedStuRecord.studentName,
+        fatherName: selectedStuRecord.fatherName,
+        className: selectedStuRecord.className,
+        stream: selectedStuRecord.stream || 'General',
+        rollNo: selectedStuRecord.rollNo || 'TBD',
+        dob: selectedStuRecord.dob,
+        bloodGroup: selectedStuRecord.bloodGroup || '',
+        phone: selectedStuRecord.phone,
+        alternatePhone: selectedStuRecord.alternatePhone || '',
+        email: selectedStuRecord.email || '',
+        address: selectedStuRecord.address,
+        academicYear: selectedStuRecord.academicYear,
+        photoDataUrl: selectedStuRecord.photoDataUrl || SCHOOL_IMAGES.classroom,
+      });
+    }
+  }, [selectedStuId, selectedStuRecord, selectableAdmissions]);
+
   // ---------------------------------------------------------------------------
   // 4. STAFF I-CARD PRINT STATE (starts blank; approved record selectable for print)
   // ---------------------------------------------------------------------------
@@ -529,7 +591,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2024'),
         pranNumber: found.pranNumber || '',
         bloodGroup: found.bloodGroup || '',
-        mobile: found.mobileForIdCard || settings.phone,
+        mobile: found.mobileForIdCard || '',
         alternateMobile: found.alternateMobile || '',
         email: found.email || '',
         correspondenceAddress: found.correspondenceAddress || settings.address,
@@ -537,6 +599,37 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
       });
     }
   };
+
+  useEffect(() => {
+    if (selectedStfId === 'manual') return;
+    if (!selectableStaff.some((s) => s.id === selectedStfId)) {
+      setSelectedStfId('manual');
+      setStfCard(createBlankStfCard());
+      return;
+    }
+    if (selectedStfRecord) {
+      setStfCard({
+        staffCode: selectedStfRecord.staffCode,
+        name: selectedStfRecord.name,
+        nameHi: selectedStfRecord.nameHi || '',
+        designation: selectedStfRecord.designation,
+        subject: selectedStfRecord.subject,
+        teacherType: selectedStfRecord.teacherType || 'BPSC TRE',
+        joiningYear: selectedStfRecord.joiningYear || '2024',
+        dateOfJoining: formatAnyDateToDdMmYyyy(
+          selectedStfRecord.dateOfJoining,
+          selectedStfRecord.joiningYear || '2024'
+        ),
+        pranNumber: selectedStfRecord.pranNumber || '',
+        bloodGroup: selectedStfRecord.bloodGroup || '',
+        mobile: selectedStfRecord.mobileForIdCard || '',
+        alternateMobile: selectedStfRecord.alternateMobile || '',
+        email: selectedStfRecord.email || '',
+        correspondenceAddress: selectedStfRecord.correspondenceAddress || settings.address,
+        photoDataUrl: selectedStfRecord.photoDataUrl || SCHOOL_IMAGES.teacherMale,
+      });
+    }
+  }, [selectedStfId, selectedStfRecord, selectableStaff, settings.address]);
 
   // ---------------------------------------------------------------------------
   // 5. FORMS & EXAM SCHEDULES PRINT STATE (starts blank)
@@ -625,6 +718,38 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
       });
     }
   };
+
+  useEffect(() => {
+    if (selectedFormAdmId === 'manual') return;
+    if (!selectableAdmissions.some((a) => a.id === selectedFormAdmId)) {
+      setSelectedFormAdmId('manual');
+      setAdmPrintDraft(createBlankAdmPrintDraft());
+      return;
+    }
+    if (selectedFormAdmRecord) {
+      setAdmPrintDraft({
+        admissionNo: selectedFormAdmRecord.admissionNo,
+        studentName: selectedFormAdmRecord.studentName,
+        fatherName: selectedFormAdmRecord.fatherName,
+        motherName: selectedFormAdmRecord.motherName,
+        dob: selectedFormAdmRecord.dob,
+        gender: selectedFormAdmRecord.gender,
+        className: selectedFormAdmRecord.className,
+        stream: selectedFormAdmRecord.stream || 'General',
+        category: selectedFormAdmRecord.category,
+        apaarId: selectedFormAdmRecord.apaarId || '',
+        aadharLast4: selectedFormAdmRecord.aadharLast4 || '',
+        phone: selectedFormAdmRecord.phone,
+        alternatePhone: selectedFormAdmRecord.alternatePhone || '',
+        email: selectedFormAdmRecord.email || '',
+        bloodGroup: selectedFormAdmRecord.bloodGroup || '',
+        previousSchool: selectedFormAdmRecord.previousSchool || '',
+        address: selectedFormAdmRecord.address,
+        academicYear: selectedFormAdmRecord.academicYear,
+        photoDataUrl: selectedFormAdmRecord.photoDataUrl || '',
+      });
+    }
+  }, [selectedFormAdmId, selectedFormAdmRecord, selectableAdmissions]);
 
   // =========================================================================
   // SUBMIT & SAVE + DOWNLOAD/PRINT HANDLERS FOR ALL 5 TABS

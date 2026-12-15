@@ -1495,11 +1495,20 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   const isCt = Boolean(cleanAssignedCls);
 
                   if (staffEditId) {
+                    const existingStaff = staffList.find((s) => s.id === staffEditId);
+                    const preservedApproval: ApprovalStatus = staffForm.downloadApproved
+                      ? 'Approved'
+                      : existingStaff?.approvalStatus === 'Rejected'
+                      ? 'Rejected'
+                      : 'Pending';
                     await onUpdateStaff({
+                      ...existingStaff,
                       ...staffForm,
                       joiningYear: cleanYear,
                       isClassTeacher: isCt,
                       assignedClass: cleanAssignedCls,
+                      approvalStatus: preservedApproval,
+                      downloadApproved: preservedApproval === 'Approved',
                       id: staffEditId,
                     });
                     if (staffLoginPasswordDraft.trim()) {
@@ -2293,9 +2302,21 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   }
 
                   if (stuEditId) {
+                    const existingStudent = admissions.find((a) => a.id === stuEditId);
+                    const preservedStatus: ApprovalStatus = stuForm.downloadApproved
+                      ? 'Approved'
+                      : existingStudent?.approvalStatus === 'Rejected' || existingStudent?.status === 'Rejected'
+                      ? 'Rejected'
+                      : 'Pending';
                     await onUpdateAdmission({
+                      ...existingStudent,
                       ...stuForm,
-                      address: stuForm.address.trim() || settings.address,
+                      motherName: stuForm.motherName.trim() || existingStudent?.motherName || 'Guardian',
+                      dob: stuForm.dob.trim() || existingStudent?.dob || '2010-01-01',
+                      address: stuForm.address.trim() || existingStudent?.address || settings.address,
+                      status: preservedStatus,
+                      approvalStatus: preservedStatus,
+                      downloadApproved: preservedStatus === 'Approved',
                       id: stuEditId,
                     });
                     notify(`Student record updated: ${stuForm.studentName}`);

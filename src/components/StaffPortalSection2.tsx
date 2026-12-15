@@ -295,6 +295,55 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
     setMsMeta(createBlankMsMeta(loggedInStaff.assignedClass));
   }, [loggedInStaff?.id, loggedInStaff?.assignedClass, loggedInStaff?.isClassTeacher]);
 
+  useEffect(() => {
+    if (selectedAdmId === 'manual') return;
+    const found = classStudents.find((a) => a.id === selectedAdmId);
+    if (found) {
+      setAdmDraft({
+        admissionNo: found.admissionNo,
+        studentName: found.studentName,
+        fatherName: found.fatherName,
+        motherName: found.motherName,
+        dob: found.dob,
+        gender: found.gender,
+        rollNo: found.rollNo || '',
+        stream: found.stream || 'General',
+        category: found.category,
+        apaarId: found.apaarId || '',
+        aadharLast4: found.aadharLast4 || '',
+        phone: found.phone,
+        alternatePhone: found.alternatePhone || '',
+        email: found.email || '',
+        bloodGroup: found.bloodGroup || '',
+        address: found.address,
+        academicYear: found.academicYear,
+        photoDataUrl: found.photoDataUrl || SCHOOL_IMAGES.classroom,
+      });
+    }
+  }, [selectedAdmId, classStudents]);
+
+  useEffect(() => {
+    if (selectedStuCardId === 'manual') return;
+    const found = classStudents.find((a) => a.id === selectedStuCardId);
+    if (found) {
+      setStuCardDraft({
+        admissionNo: found.admissionNo,
+        studentName: found.studentName,
+        fatherName: found.fatherName,
+        stream: found.stream || 'General',
+        rollNo: found.rollNo || 'TBD',
+        dob: found.dob,
+        bloodGroup: found.bloodGroup || '',
+        phone: found.phone,
+        alternatePhone: found.alternatePhone || '',
+        email: found.email || '',
+        address: found.address,
+        academicYear: found.academicYear,
+        photoDataUrl: found.photoDataUrl || SCHOOL_IMAGES.classroom,
+      });
+    }
+  }, [selectedStuCardId, classStudents]);
+
   const myStaffCardPairRef = useRef<HTMLDivElement>(null);
   const classAdmFormRef = useRef<HTMLDivElement>(null);
   const classStuCardRef = useRef<HTMLDivElement>(null);

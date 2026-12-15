@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Ban,
   CheckCircle2,
@@ -349,7 +349,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2024'),
         pranNumber: found.pranNumber || '',
         bloodGroup: found.bloodGroup || '',
-        mobile: found.mobileForIdCard || settings.phone,
+        mobile: found.mobileForIdCard || '',
         alternateMobile: found.alternateMobile || '',
         email: found.email || '',
         correspondenceAddress: found.correspondenceAddress || settings.address,
@@ -357,6 +357,64 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
       });
     }
   };
+
+  useEffect(() => {
+    if (selectedStudentId === 'manual') return;
+    if (!selectableAdmissions.some((a) => a.id === selectedStudentId)) {
+      setSelectedStudentId('manual');
+      setStudentCard(createBlankStudentCard());
+      return;
+    }
+    if (activeAdmissionRecord) {
+      setStudentCard({
+        admissionNo: activeAdmissionRecord.admissionNo,
+        studentName: activeAdmissionRecord.studentName,
+        fatherName: activeAdmissionRecord.fatherName,
+        className: activeAdmissionRecord.className,
+        stream: activeAdmissionRecord.stream || 'General',
+        rollNo: activeAdmissionRecord.rollNo || 'TBD',
+        dob: activeAdmissionRecord.dob,
+        bloodGroup: activeAdmissionRecord.bloodGroup || '',
+        phone: activeAdmissionRecord.phone,
+        alternatePhone: activeAdmissionRecord.alternatePhone || '',
+        email: activeAdmissionRecord.email || '',
+        address: activeAdmissionRecord.address,
+        academicYear: activeAdmissionRecord.academicYear,
+        photoDataUrl: activeAdmissionRecord.photoDataUrl || SCHOOL_IMAGES.classroom,
+      });
+    }
+  }, [selectedStudentId, activeAdmissionRecord, selectableAdmissions]);
+
+  useEffect(() => {
+    if (selectedStaffId === 'manual') return;
+    if (!selectableStaff.some((s) => s.id === selectedStaffId)) {
+      setSelectedStaffId('manual');
+      setStaffCard(createBlankStaffCard());
+      return;
+    }
+    if (activeStaffRecord) {
+      setStaffCard({
+        staffCode: activeStaffRecord.staffCode,
+        name: activeStaffRecord.name,
+        nameHi: activeStaffRecord.nameHi || '',
+        designation: activeStaffRecord.designation,
+        subject: activeStaffRecord.subject,
+        teacherType: activeStaffRecord.teacherType || 'BPSC TRE',
+        joiningYear: activeStaffRecord.joiningYear || '2024',
+        dateOfJoining: formatAnyDateToDdMmYyyy(
+          activeStaffRecord.dateOfJoining,
+          activeStaffRecord.joiningYear || '2024'
+        ),
+        pranNumber: activeStaffRecord.pranNumber || '',
+        bloodGroup: activeStaffRecord.bloodGroup || '',
+        mobile: activeStaffRecord.mobileForIdCard || '',
+        alternateMobile: activeStaffRecord.alternateMobile || '',
+        email: activeStaffRecord.email || '',
+        correspondenceAddress: activeStaffRecord.correspondenceAddress || settings.address,
+        photoDataUrl: activeStaffRecord.photoDataUrl || SCHOOL_IMAGES.teacherMale,
+      });
+    }
+  }, [selectedStaffId, activeStaffRecord, selectableStaff, settings.address]);
 
   const handleSubmitAdmission = async (e: React.FormEvent) => {
     e.preventDefault();

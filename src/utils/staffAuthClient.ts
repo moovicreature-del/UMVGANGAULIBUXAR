@@ -288,6 +288,71 @@ export async function loginStaffWithCredentials(
   };
 }
 
+export async function fetchServerStaffDirectory(): Promise<{
+  overrides: Record<string, { data: StaffMember; updatedAtMs: number }>;
+  deletedIds: string[];
+} | null> {
+  try {
+    const res = await fetch('/api/public/staff-directory');
+    const ctype = res.headers.get('content-type') || '';
+    if (res.ok && ctype.includes('application/json')) {
+      const data = await res.json();
+      return {
+        overrides: data?.overrides && typeof data.overrides === 'object' ? data.overrides : {},
+        deletedIds: Array.isArray(data?.deletedIds) ? data.deletedIds.map(String) : [],
+      };
+    }
+  } catch {
+    // ignore offline/preview network error
+  }
+  return null;
+}
+
+export async function syncStaffProfileToServer(
+  member: StaffMember,
+  prevMobiles: string[] = [],
+  updatedAtMs = Date.now()
+): Promise<void> {
+  const token = getAdminBearerToken();
+  if (!token) return;
+  try {
+    await fetch('/api/admin/staff-profile', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ member, prevMobiles, updatedAtMs }),
+    });
+  } catch {
+    // ignore offline/preview network error
+  }
+}
+
+export async function syncMobileChangesToServer(params: {
+  id: string;
+  fullName: string;
+  role: string;
+  isActive: boolean;
+  prevMobiles: string[];
+  nextMobiles: string[];
+}): Promise<void> {
+  const token = getAdminBearerToken();
+  if (!token) return;
+  try {
+    await fetch('/api/admin/mobile-sync', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(params),
+    });
+  } catch {
+    // ignore offline/preview network error
+  }
+}
+
 export async function syncStaffRecordToServer(member: StaffMember): Promise<void> {
   const token = getAdminBearerToken();
   if (!token) return;

@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction } from "express";
+import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
@@ -291,6 +292,107 @@ const serverRegisteredMobiles = new Map<
   ],
 ]);
 
+// Non-secret public staff I-Card overrides & mobile verification state persisted across server restarts
+const PORTAL_DIRECTORY_FILE = path.resolve(process.cwd(), ".umvg-portal-directory.json");
+
+interface PublicStaffOverride {
+  data: Record<string, any>;
+  updatedAtMs: number;
+}
+
+const staffOverrides = new Map<string, PublicStaffOverride>();
+const deletedStaffIds = new Set<string>();
+const blockedMobiles = new Set<string>();
+
+function loadPortalDirectoryState() {
+  try {
+    if (!fs.existsSync(PORTAL_DIRECTORY_FILE)) return;
+    const raw = fs.readFileSync(PORTAL_DIRECTORY_FILE, "utf8");
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed?.deletedStaffIds)) {
+      for (const id of parsed.deletedStaffIds) {
+        const cleanId = String(id || "").trim();
+        if (cleanId) {
+          deletedStaffIds.add(cleanId);
+          serverStaffDirectory.delete(cleanId);
+        }
+      }
+    }
+    if (parsed?.staffOverrides && typeof parsed.staffOverrides === "object") {
+      for (const [id, entry] of Object.entries<any>(parsed.staffOverrides)) {
+        if (!id || deletedStaffIds.has(id) || !entry?.data) continue;
+        staffOverrides.set(id, {
+          data: entry.data,
+          updatedAtMs: Number(entry.updatedAtMs) || Date.now(),
+        });
+        const d = entry.data;
+        serverStaffDirectory.set(id, {
+          id,
+          staffCode: String(d.staffCode || "").slice(0, 40),
+          name: String(d.name || "").slice(0, 100),
+          mobile: normalizeMobile(d.mobileForIdCard || ""),
+          alternateMobile: normalizeMobile(d.alternateMobile || ""),
+          isActive: Boolean(d.isActive ?? true),
+          isClassTeacher: Boolean(d.isClassTeacher && d.assignedClass),
+          assignedClass: d.isClassTeacher ? String(d.assignedClass || "").slice(0, 30) : "",
+        });
+      }
+    }
+    if (Array.isArray(parsed?.blockedMobiles)) {
+      for (const mob of parsed.blockedMobiles) {
+        const clean = normalizeMobile(mob);
+        if (clean.length === 10) blockedMobiles.add(clean);
+      }
+    }
+    if (Array.isArray(parsed?.registeredMobiles)) {
+      serverRegisteredMobiles.clear();
+      for (const item of parsed.registeredMobiles) {
+        const clean = normalizeMobile(item?.mobile);
+        if (clean.length === 10) {
+          serverRegisteredMobiles.set(clean, {
+            id: String(item.id || `mob-${clean}`),
+            fullName: String(item.fullName || "Registered User").slice(0, 100),
+            mobile: clean,
+            role: String(item.role || "Student"),
+            isActive: Boolean(item.isActive ?? true),
+          });
+        }
+      }
+    }
+  } catch {
+    // ignore corrupt/unreadable directory cache
+  }
+}
+
+function savePortalDirectoryState() {
+  try {
+    const payload = {
+      staffOverrides: Object.fromEntries(staffOverrides.entries()),
+      deletedStaffIds: Array.from(deletedStaffIds.values()),
+      registeredMobiles: Array.from(serverRegisteredMobiles.values()),
+      blockedMobiles: Array.from(blockedMobiles.values()),
+    };
+    fs.writeFileSync(PORTAL_DIRECTORY_FILE, JSON.stringify(payload), "utf8");
+  } catch {
+    // ignore write errors in read-only environments
+  }
+}
+
+function isMobileUsedByAnotherActiveStaff(mobile: string, excludeStaffId?: string): boolean {
+  const clean = normalizeMobile(mobile);
+  if (clean.length !== 10) return false;
+  for (const st of serverStaffDirectory.values()) {
+    if (excludeStaffId && st.id === excludeStaffId) continue;
+    if (!st.isActive) continue;
+    if (normalizeMobile(st.mobile) === clean || normalizeMobile(st.alternateMobile || "") === clean) {
+      return true;
+    }
+  }
+  return false;
+}
+
+loadPortalDirectoryState();
+
 // Initialize Gemini API client lazily
 let genAI: GoogleGenAI | null = null;
 function getGenAI() {
@@ -379,6 +481,110 @@ app.get("/api/admin/session", requireAdminAuth, (req, res) => {
   res.json({ authenticated: true, adminUser: (req as any).adminUser });
 });
 
+// Public non-PII staff I-Card overrides (keeps Home/Staff views synced even without Google sign-in)
+app.get("/api/public/staff-directory", (_req, res) => {
+  res.json({
+    overrides: Object.fromEntries(staffOverrides.entries()),
+    deletedIds: Array.from(deletedStaffIds.values()),
+  });
+});
+
+// Admin-protected Full Public Staff Profile Sync (updates I-card fields & syncs registered/replaced mobiles)
+app.post("/api/admin/staff-profile", requireAdminAuth, (req, res) => {
+  const member = req.body?.member;
+  const id = String(member?.id || "").trim().slice(0, 80);
+  const staffCode = String(member?.staffCode || "").trim().slice(0, 40);
+  const name = String(member?.name || "").trim().slice(0, 100);
+  if (!id || !staffCode || !name) {
+    return res.status(400).json({ error: "Staff ID, code, and name are required." });
+  }
+
+  const cleanMobile = normalizeMobile(member.mobileForIdCard || "");
+  const cleanAlt = normalizeMobile(member.alternateMobile || "");
+  const isActive = Boolean(member.isActive ?? true);
+  const approvalStatus =
+    member.approvalStatus === "Rejected" || member.approvalStatus === "Pending"
+      ? member.approvalStatus
+      : member.downloadApproved === false
+      ? "Pending"
+      : "Approved";
+  const downloadApproved = approvalStatus === "Approved";
+  const isClassTeacher = Boolean(member.isClassTeacher && member.assignedClass);
+  const assignedClass = isClassTeacher ? String(member.assignedClass || "").trim().slice(0, 30) : "";
+
+  const sanitizedMember = {
+    id,
+    staffCode,
+    name,
+    nameHi: String(member.nameHi || "").slice(0, 100),
+    designation: String(member.designation || "Teacher").slice(0, 100),
+    subject: String(member.subject || "General").slice(0, 100),
+    qualification: String(member.qualification || "").slice(0, 120),
+    teacherType: String(member.teacherType || "BPSC TRE").slice(0, 60),
+    joiningYear: String(member.joiningYear || "2024").slice(0, 20),
+    dateOfJoining: String(member.dateOfJoining || "").slice(0, 15),
+    pranNumber: String(member.pranNumber || "").slice(0, 30),
+    photoDataUrl: String(member.photoDataUrl || "").slice(0, 250000),
+    isActive,
+    downloadApproved,
+    approvalStatus,
+    isClassTeacher,
+    assignedClass,
+    order: typeof member.order === "number" ? member.order : 99,
+    mobileForIdCard: String(member.mobileForIdCard || "").slice(0, 30),
+    alternateMobile: String(member.alternateMobile || "").slice(0, 20),
+    bloodGroup: String(member.bloodGroup || "").slice(0, 10),
+    correspondenceAddress: String(member.correspondenceAddress || "").slice(0, 250),
+    email: String(member.email || "").slice(0, 120),
+  };
+
+  const updatedAtMs = Number(req.body?.updatedAtMs) || Date.now();
+  deletedStaffIds.delete(id);
+  staffOverrides.set(id, { data: sanitizedMember, updatedAtMs });
+
+  serverStaffDirectory.set(id, {
+    id,
+    staffCode,
+    name,
+    mobile: cleanMobile,
+    alternateMobile: cleanAlt,
+    isActive,
+    isClassTeacher,
+    assignedClass,
+  });
+
+  const nextNums = new Set([cleanMobile, cleanAlt].filter((n) => n.length === 10));
+  const prevMobiles = Array.isArray(req.body?.prevMobiles) ? req.body.prevMobiles : [];
+  for (const prevRaw of prevMobiles) {
+    const prevNum = normalizeMobile(prevRaw);
+    if (prevNum.length === 10 && !nextNums.has(prevNum) && !isMobileUsedByAnotherActiveStaff(prevNum, id)) {
+      serverRegisteredMobiles.delete(prevNum);
+      blockedMobiles.add(prevNum);
+    }
+  }
+
+  for (const nextNum of nextNums) {
+    if (downloadApproved && isActive) {
+      blockedMobiles.delete(nextNum);
+      serverRegisteredMobiles.set(nextNum, {
+        id: `mob-staff-${id}-${nextNum}`,
+        fullName: name,
+        mobile: nextNum,
+        role: sanitizedMember.teacherType === "Principal" ? "Principal" : "Teacher",
+        isActive: true,
+      });
+    } else {
+      serverRegisteredMobiles.delete(nextNum);
+      if (!isMobileUsedByAnotherActiveStaff(nextNum, id)) {
+        blockedMobiles.add(nextNum);
+      }
+    }
+  }
+
+  savePortalDirectoryState();
+  return res.json({ success: true, staff: sanitizedMember, updatedAtMs });
+});
+
 // Admin-protected Staff Roster Sync & Password Management
 app.post("/api/admin/staff-sync", requireAdminAuth, (req, res) => {
   const id = String(req.body?.id || "").trim().slice(0, 80);
@@ -396,6 +602,7 @@ app.post("/api/admin/staff-sync", requireAdminAuth, (req, res) => {
     return res.status(400).json({ error: "Staff ID, code, and name are required." });
   }
 
+  const prev = serverStaffDirectory.get(id);
   const record: ServerStaffRecord = {
     id,
     staffCode,
@@ -406,14 +613,38 @@ app.post("/api/admin/staff-sync", requireAdminAuth, (req, res) => {
     isClassTeacher: Boolean(isClassTeacher && assignedClass),
     assignedClass,
   };
+  deletedStaffIds.delete(id);
   serverStaffDirectory.set(id, record);
+
+  if (prev) {
+    const nextSet = new Set([mobile, alternateMobile].filter((n) => n.length === 10));
+    for (const prevMob of [normalizeMobile(prev.mobile), normalizeMobile(prev.alternateMobile || "")]) {
+      if (prevMob.length === 10 && !nextSet.has(prevMob) && !isMobileUsedByAnotherActiveStaff(prevMob, id)) {
+        serverRegisteredMobiles.delete(prevMob);
+        blockedMobiles.add(prevMob);
+      }
+    }
+  }
+  savePortalDirectoryState();
   return res.json({ success: true, staff: record });
 });
 
 app.delete("/api/admin/staff-sync/:id", requireAdminAuth, (req, res) => {
   const id = String(req.params.id || "").trim();
+  const prev = serverStaffDirectory.get(id);
+  if (prev) {
+    for (const prevMob of [normalizeMobile(prev.mobile), normalizeMobile(prev.alternateMobile || "")]) {
+      if (prevMob.length === 10 && !isMobileUsedByAnotherActiveStaff(prevMob, id)) {
+        serverRegisteredMobiles.delete(prevMob);
+        blockedMobiles.add(prevMob);
+      }
+    }
+  }
   serverStaffDirectory.delete(id);
   staffCredentials.delete(id);
+  staffOverrides.delete(id);
+  if (id) deletedStaffIds.add(id);
+  savePortalDirectoryState();
   return res.json({ success: true });
 });
 
@@ -584,13 +815,63 @@ app.post("/api/admin/registered-mobiles", requireAdminAuth, (req, res) => {
     role,
     isActive,
   };
-  serverRegisteredMobiles.set(mobile, entry);
+  if (isActive) {
+    blockedMobiles.delete(mobile);
+    serverRegisteredMobiles.set(mobile, entry);
+  } else {
+    serverRegisteredMobiles.set(mobile, entry);
+    blockedMobiles.add(mobile);
+  }
+  savePortalDirectoryState();
   res.json({ success: true, entry });
+});
+
+app.post("/api/admin/mobile-sync", requireAdminAuth, (req, res) => {
+  const prevMobiles = Array.isArray(req.body?.prevMobiles) ? req.body.prevMobiles : [];
+  const nextMobiles = Array.isArray(req.body?.nextMobiles) ? req.body.nextMobiles : [];
+  const fullName = String(req.body?.fullName || "Registered User").trim().slice(0, 100);
+  const role = String(req.body?.role || "Student").trim();
+  const isActive = Boolean(req.body?.isActive ?? true);
+  const baseId = String(req.body?.id || "sync").trim().slice(0, 60);
+
+  const nextSet = new Set<string>(
+    nextMobiles.map((m: unknown) => normalizeMobile(String(m || ""))).filter((d: string) => d.length === 10)
+  );
+  for (const prevRaw of prevMobiles) {
+    const prevNum = normalizeMobile(prevRaw);
+    if (prevNum.length === 10 && !nextSet.has(prevNum) && !isMobileUsedByAnotherActiveStaff(prevNum)) {
+      serverRegisteredMobiles.delete(prevNum);
+      blockedMobiles.add(prevNum);
+    }
+  }
+
+  for (const nextNum of nextSet) {
+    if (isActive) {
+      blockedMobiles.delete(nextNum);
+      serverRegisteredMobiles.set(nextNum, {
+        id: `${baseId}-${nextNum}`,
+        fullName,
+        mobile: nextNum,
+        role,
+        isActive: true,
+      });
+    } else {
+      serverRegisteredMobiles.delete(nextNum);
+      if (!isMobileUsedByAnotherActiveStaff(nextNum)) {
+        blockedMobiles.add(nextNum);
+      }
+    }
+  }
+
+  savePortalDirectoryState();
+  res.json({ success: true });
 });
 
 app.delete("/api/admin/registered-mobiles/:mobile", requireAdminAuth, (req, res) => {
   const mobile = normalizeMobile(req.params.mobile);
   serverRegisteredMobiles.delete(mobile);
+  if (mobile.length === 10) blockedMobiles.add(mobile);
+  savePortalDirectoryState();
   res.json({ success: true });
 });
 
@@ -601,7 +882,7 @@ app.post("/api/download/verify", (req, res) => {
     return res.status(400).json({ verified: false, error: "Enter a valid 10-digit mobile number." });
   }
   const found = serverRegisteredMobiles.get(mobile);
-  if (found && found.isActive) {
+  if (found && found.isActive && !blockedMobiles.has(mobile)) {
     return res.json({
       verified: true,
       user: { fullName: found.fullName, mobile: found.mobile, role: found.role },
