@@ -96,6 +96,63 @@ async function resolveImageToDataUrl(rawSrc: string): Promise<string> {
   return canvasDataUrl;
 }
 
+function serializeCssRule(rule: CSSRule): string {
+  // Handle @media rules against the live browser viewport so high-DPI SVG width never shifts responsive layouts
+  if (typeof CSSMediaRule !== 'undefined' && rule instanceof CSSMediaRule) {
+    const mediaText = rule.media?.mediaText?.trim() || '';
+    if (/\bprint\b/i.test(mediaText)) return '';
+    try {
+      if (mediaText && mediaText !== 'all' && !window.matchMedia(mediaText).matches) {
+        return '';
+      }
+    } catch {
+      // Keep if matchMedia cannot parse an exotic query
+    }
+    const inner: string[] = [];
+    for (let i = 0; i < rule.cssRules.length; i++) {
+      const part = serializeCssRule(rule.cssRules[i]);
+      if (part) inner.push(part);
+    }
+    return inner.join('\n');
+  }
+
+  // Handle CSSStyleRule (including nested @media rules used by Tailwind CSS v4)
+  if (typeof CSSStyleRule !== 'undefined' && rule instanceof CSSStyleRule) {
+    const nestedRules = (rule as CSSStyleRule & { cssRules?: CSSRuleList }).cssRules;
+    if (nestedRules && nestedRules.length > 0) {
+      const nested: string[] = [];
+      for (let i = 0; i < nestedRules.length; i++) {
+        const part = serializeCssRule(nestedRules[i]);
+        if (part) nested.push(part);
+      }
+      return `${rule.selectorText} { ${rule.style.cssText} ${nested.join('\n')} }`;
+    }
+    return rule.cssText;
+  }
+
+  // Handle @layer / @supports grouping rules recursively
+  const groupingRule = rule as CSSRule & { cssRules?: CSSRuleList; name?: string; conditionText?: string };
+  if (groupingRule.cssRules && groupingRule.cssRules.length > 0) {
+    const inner: string[] = [];
+    for (let i = 0; i < groupingRule.cssRules.length; i++) {
+      const part = serializeCssRule(groupingRule.cssRules[i]);
+      if (part) inner.push(part);
+    }
+    if (inner.length === 0) return '';
+    if (typeof CSSSupportsRule !== 'undefined' && rule instanceof CSSSupportsRule) {
+      return `@supports ${rule.conditionText} {\n${inner.join('\n')}\n}`;
+    }
+    if (typeof groupingRule.name === 'string') {
+      return groupingRule.name
+        ? `@layer ${groupingRule.name} {\n${inner.join('\n')}\n}`
+        : `@layer {\n${inner.join('\n')}\n}`;
+    }
+    return inner.join('\n');
+  }
+
+  return rule.cssText;
+}
+
 async function collectDocumentCssText(): Promise<string> {
   const chunks: string[] = [
     `:root {
@@ -135,7 +192,8 @@ async function collectDocumentCssText(): Promise<string> {
       if (rules) {
         const ruleTexts: string[] = [];
         for (let i = 0; i < rules.length; i++) {
-          ruleTexts.push(rules[i].cssText);
+          const serialized = serializeCssRule(rules[i]);
+          if (serialized) ruleTexts.push(serialized);
         }
         chunks.push(ruleTexts.join('\n'));
       }
