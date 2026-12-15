@@ -3,6 +3,7 @@ import { Plus, Save, Printer, Clock, Calendar, Edit3, Trash2 } from 'lucide-reac
 import { HolidayEntry, SchoolSettings, TimingPeriod } from '../types';
 import { DAY_SHIFT_PERIODS, MORNING_SHIFT_PERIODS } from '../data/vidyalayaData2';
 import { useLanguage } from '../contexts/LanguageContext';
+import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 
 interface TimingsAndHolidaySectionProps {
   settings: SchoolSettings;
@@ -179,11 +180,10 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
           <div className="bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E0D8] pb-4">
               <div className="flex items-start gap-3.5">
-                <img
+                <SchoolLogoEmblem
                   src={logoUrl}
                   alt={`${settings.schoolNameEn} Logo`}
-                  referrerPolicy="no-referrer"
-                  className="w-12 h-12 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
+                  variant="compact"
                 />
                 <div className="space-y-1">
                   <p className="text-xs font-semibold text-[#9A3412] uppercase tracking-wider">
@@ -546,11 +546,10 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
           <div className="bg-white border border-[#E5E0D8] rounded-xl p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E0D8] pb-3 mb-4">
               <div className="flex items-center gap-3">
-                <img
+                <SchoolLogoEmblem
                   src={logoUrl}
                   alt={`${settings.schoolNameEn} Logo`}
-                  referrerPolicy="no-referrer"
-                  className="w-11 h-11 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
+                  variant="compact"
                 />
                 <div>
                   <p className="text-xs font-semibold text-[#9A3412]">{settings.schoolNameEn}</p>

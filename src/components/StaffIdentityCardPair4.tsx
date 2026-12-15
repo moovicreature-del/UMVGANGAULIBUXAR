@@ -5,6 +5,7 @@ import { SchoolSettings } from '../types';
 import { encodeCode128B } from '../utils/code128Barcode';
 import { resolvePrincipalName } from './PrincipalSignStampBlock';
 import { IcardRibbonCutSlot, IcardSignStampBlock } from './IcardDesignElements';
+import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 
 export const EMPLOYER_DEO_ADDRESS =
   'Office of the District Education Officer (DEO), Civil Lines, Buxar, Bihar - 802101';
@@ -148,11 +149,10 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
 
               {/* School Masthead */}
               <div className="bg-[#9A3412] text-white px-3.5 py-2.5 flex items-center gap-3">
-                <img
+                <SchoolLogoEmblem
                   src={logoUrl}
                   alt={`${settings.schoolNameEn} Logo`}
-                  referrerPolicy="no-referrer"
-                  className="w-11 h-11 rounded-full object-contain bg-white p-0.5 shrink-0"
+                  variant="icard-front"
                 />
                 <div className="min-w-0 flex-1 text-left space-y-0.5">
                   <p className="text-[8.5px] uppercase tracking-widest text-[#FDE68A]">
@@ -263,11 +263,10 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
 
               {/* Back Header */}
               <div className="bg-[#1E3A8A] text-white px-3.5 py-2.5 flex items-center gap-3">
-                <img
+                <SchoolLogoEmblem
                   src={logoUrl}
                   alt={`${settings.schoolNameEn} Logo`}
-                  referrerPolicy="no-referrer"
-                  className="w-10 h-10 rounded-full object-contain bg-white p-0.5 shrink-0"
+                  variant="icard-back"
                 />
                 <div className="min-w-0 flex-1 text-left space-y-0.5">
                   <p className="text-[8.5px] uppercase tracking-widest text-[#FDE68A]">

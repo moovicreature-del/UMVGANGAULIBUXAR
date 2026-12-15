@@ -28,6 +28,7 @@ import {
 } from '../utils/formValidation';
 import { SaveApprovalOptions, resolveApprovalStatus } from '../hooks/useVidyalayaDataStore9';
 import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
+import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 import { PendingApprovalPayload } from './PendingApprovalModal';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
@@ -419,11 +420,10 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
           className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6"
         >
           <div className="flex flex-col sm:flex-row items-center gap-4 border-b-2 border-[#1C1917] pb-4">
-            <img
+            <SchoolLogoEmblem
               src={logoUrl}
               alt={`${settings.schoolNameEn} Logo`}
-              referrerPolicy="no-referrer"
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
+              variant="marksheet"
             />
             <div className="flex-1 text-center space-y-1">
               <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
@@ -1495,11 +1495,10 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E0D8] pb-3">
                     <div className="flex items-center gap-3">
-                      <img
+                      <SchoolLogoEmblem
                         src={logoUrl}
                         alt={`${settings.schoolNameEn} Logo`}
-                        referrerPolicy="no-referrer"
-                        className="w-11 h-11 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
+                        variant="compact"
                       />
                       <div>
                         <p className="text-xs text-[#9A3412] font-semibold">

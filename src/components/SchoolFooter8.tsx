@@ -8,6 +8,7 @@ import {
   OFFICIAL_WHATSAPP_CHAT_URL,
   OFFICIAL_WHATSAPP_DISPLAY,
 } from '../utils/pdfPosterBuilder';
+import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 
 interface SchoolFooterProps {
   settings: SchoolSettings;
@@ -32,11 +33,10 @@ export const SchoolFooter: React.FC<SchoolFooterProps> = ({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-12 gap-8">
         <div className="md:col-span-6 space-y-3">
           <div className="flex items-start gap-4">
-            <img
+            <SchoolLogoEmblem
               src={logoUrl}
               alt={`${settings.schoolNameEn} Logo`}
-              referrerPolicy="no-referrer"
-              className="w-14 h-14 rounded-full object-contain bg-white p-0.5 border border-[#44403C] shrink-0"
+              variant="footer"
             />
             <div className="space-y-1">
               <p className="text-xs tracking-widest uppercase text-[#D97706] font-semibold">

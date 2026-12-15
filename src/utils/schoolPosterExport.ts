@@ -113,14 +113,14 @@ export async function renderSchoolWebsitePoster(options: {
   ctx.beginPath();
   ctx.arc(W / 2, logoCenterY, logoRadius, 0, Math.PI * 2);
   ctx.clip();
-  if (logoImg) {
-    ctx.drawImage(
-      logoImg,
-      W / 2 - logoRadius,
-      logoCenterY - logoRadius,
-      logoRadius * 2,
-      logoRadius * 2
-    );
+  if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
+    const box = logoRadius * 2 - 4;
+    const scale = Math.min(box / logoImg.naturalWidth, box / logoImg.naturalHeight);
+    const drawW = logoImg.naturalWidth * scale;
+    const drawH = logoImg.naturalHeight * scale;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(logoImg, W / 2 - drawW / 2, logoCenterY - drawH / 2, drawW, drawH);
   } else {
     drawFallbackCrest();
   }

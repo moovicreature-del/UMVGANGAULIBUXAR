@@ -9,6 +9,7 @@ import {
 import { buildCertificateQrPayload } from '../utils/documentQrPayloads';
 import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
 import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
+import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 
 export const CERT_ROLE_OPTIONS: Array<{
   role: CertificateRecipientRole;
@@ -395,19 +396,14 @@ export const CertificateLandscapeSheet: React.FC<CertificateLandscapeSheetProps>
               </span>
             </div>
 
-            <div className="grid grid-cols-[84px_1fr_140px] items-center gap-4 px-2">
+            <div className="grid grid-cols-[96px_1fr_140px] items-center gap-4 px-2">
               <div className="flex justify-center">
-                <div
-                  className="w-20 h-20 rounded-full bg-white p-1 shadow-xs"
-                  style={{ border: `2.5px solid ${theme.goldHex}` }}
-                >
-                  <img
-                    src={logoUrl}
-                    alt={`${settings.schoolNameEn} Official Emblem`}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain rounded-full"
-                  />
-                </div>
+                <SchoolLogoEmblem
+                  src={logoUrl}
+                  alt={`${settings.schoolNameEn} Official Emblem`}
+                  variant="certificate"
+                  borderColor={theme.goldHex}
+                />
               </div>
 
               <div className="text-center space-y-0.5">

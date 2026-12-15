@@ -21,6 +21,7 @@ import {
   SCHOOL_IMAGES,
 } from '../data/vidyalayaData2';
 import { compressImageFile } from '../utils/imageCompress';
+import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 import {
   extractYearFromDdMmYyyy,
   formatAnyDateToDdMmYyyy,
@@ -699,11 +700,10 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
               className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-6"
             >
               <div className="flex items-center gap-4 border-b border-[#E5E0D8] pb-4">
-                <img
+                <SchoolLogoEmblem
                   src={logoUrl}
                   alt={`${settings.schoolNameEn} Logo`}
-                  referrerPolicy="no-referrer"
-                  className="w-16 h-16 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
+                  variant="form"
                 />
                 <div className="flex-1 text-center space-y-1">
                   <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
@@ -887,11 +887,10 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
               className="no-print bg-white border border-[#E5E0D8] rounded-xl p-6 sm:p-8 space-y-6"
             >
               <div className="flex items-center gap-4 border-b border-[#E5E0D8] pb-4">
-                <img
+                <SchoolLogoEmblem
                   src={logoUrl}
                   alt={`${settings.schoolNameEn} Logo`}
-                  referrerPolicy="no-referrer"
-                  className="w-14 h-14 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
+                  variant="form"
                 />
                 <div>
                   <p className="text-xs font-semibold text-[#9A3412] uppercase tracking-wider">
@@ -1224,11 +1223,10 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
               className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-5"
             >
               <div className="flex items-center gap-4 border-b-2 border-[#1C1917] pb-4">
-                <img
+                <SchoolLogoEmblem
                   src={logoUrl}
                   alt={`${settings.schoolNameEn} Logo`}
-                  referrerPolicy="no-referrer"
-                  className="w-16 h-16 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
+                  variant="form"
                 />
                 <div className="flex-1 text-center space-y-1">
                   <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">

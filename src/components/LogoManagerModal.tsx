@@ -3,6 +3,7 @@ import { Upload, Trash2, Check, X, RotateCcw } from 'lucide-react';
 import { SchoolLogoEntry } from '../types';
 import { DEFAULT_SCHOOL_LOGO } from '../data/logoDefaults';
 import { compressImageFile } from '../utils/imageCompress';
+import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 
 interface LogoManagerModalProps {
   isOpen: boolean;
@@ -99,14 +100,11 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
 
         {/* Active Logo Preview */}
         <div className="flex items-center gap-4 p-4 rounded-xl bg-[#FBF9F5] border border-[#E5E0D8]">
-          <div className="w-16 h-16 rounded-full border border-[#D6CEBE] bg-white overflow-hidden p-0.5 shrink-0">
-            <img
-              src={activeLogoUrl}
-              alt="Active School Logo"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-contain rounded-full"
-            />
-          </div>
+          <SchoolLogoEmblem
+            src={activeLogoUrl}
+            alt="Active School Logo"
+            variant="modal"
+          />
           <div className="min-w-0 flex-1">
             <p className="text-xs uppercase tracking-wider text-[#9A3412] font-semibold">
               Currently Active Across Portal
@@ -257,11 +255,10 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
             {/* Default Official Bihar Govt Logo Row */}
             <div className="p-3 flex items-center justify-between gap-3 bg-[#FBF9F5]">
               <div className="flex items-center gap-3 min-w-0">
-                <img
+                <SchoolLogoEmblem
                   src={DEFAULT_SCHOOL_LOGO}
                   alt="Shiksha Vibhag Bihar Sarkar Logo"
-                  referrerPolicy="no-referrer"
-                  className="w-11 h-11 rounded-full object-contain border border-[#D6CEBE] bg-white shrink-0"
+                  variant="compact"
                 />
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-[#1C1917] truncate">

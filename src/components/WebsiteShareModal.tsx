@@ -28,6 +28,7 @@ import {
   downloadSchoolWebsitePosterJpg,
   downloadSchoolWebsitePosterPdf,
 } from '../utils/schoolPosterExport';
+import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 
 interface WebsiteShareModalProps {
   isOpen: boolean;
@@ -233,17 +234,12 @@ export const WebsiteShareModal: React.FC<WebsiteShareModalProps> = ({
             <div className="rounded-xl border-2 border-[#1E3A8A] bg-[#FBF8F1] overflow-hidden shadow-md">
               {/* Decorative Gold Inner Line Frame Header */}
               <div className="bg-linear-to-b from-[#0B173D] via-[#172E6E] to-[#1E3A8A] px-4 pt-5 pb-4 text-center border-b-2 border-[#F59E0B]">
-                <div className="w-14 h-14 mx-auto rounded-full bg-white p-0.5 border-2 border-[#F59E0B] shadow-sm overflow-hidden flex items-center justify-center mb-2.5">
-                  {logoUrl ? (
-                    <img
-                      src={logoUrl}
-                      alt={settings.schoolNameEn}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-contain rounded-full"
-                    />
-                  ) : (
-                    <span className="font-display font-bold text-sm text-[#1E3A8A]">UMV</span>
-                  )}
+                <div className="flex justify-center mb-2.5">
+                  <SchoolLogoEmblem
+                    src={logoUrl}
+                    alt={settings.schoolNameEn}
+                    variant="share"
+                  />
                 </div>
                 <p className="text-[10px] tracking-[0.16em] uppercase font-bold text-[#FDE68A]">
                   Government of Bihar · Department of Education

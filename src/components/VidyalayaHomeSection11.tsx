@@ -16,6 +16,7 @@ import {
   MessageCircle,
   Phone,
 } from 'lucide-react';
+import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 import {
   AdmissionRecord,
   AppreciationCertificate,
@@ -171,14 +172,11 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
               <div className="space-y-4">
                 <div className="flex items-start gap-4">
                   <div className="shrink-0">
-                    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full border border-[#D6CEBE] bg-white p-1 overflow-hidden">
-                      <img
-                        src={logoUrl}
-                        alt={`${settings.schoolNameEn} Official Emblem`}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-contain rounded-full"
-                      />
-                    </div>
+                    <SchoolLogoEmblem
+                      src={logoUrl}
+                      alt={`${settings.schoolNameEn} Official Emblem`}
+                      variant="hero"
+                    />
                   </div>
 
                   <div className="space-y-1.5 min-w-0">

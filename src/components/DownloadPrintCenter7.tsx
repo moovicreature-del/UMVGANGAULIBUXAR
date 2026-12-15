@@ -28,6 +28,7 @@ import {
 } from '../types';
 import { CERTIFICATE_ROLE_PRESETS } from '../data/certificateDefaults2';
 import { SCHOOL_IMAGES } from '../data/vidyalayaData2';
+import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 import { compressImageFile } from '../utils/imageCompress';
 import {
   extractYearFromDdMmYyyy,
@@ -1739,11 +1740,10 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
             className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6"
           >
             <div className="flex flex-col sm:flex-row items-center gap-4 border-b-2 border-[#1C1917] pb-4">
-              <img
+              <SchoolLogoEmblem
                 src={logoUrl}
                 alt={`${settings.schoolNameEn} Logo`}
-                referrerPolicy="no-referrer"
-                className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
+                variant="marksheet"
               />
               <div className="flex-1 text-center space-y-1">
                 <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
@@ -2594,11 +2594,10 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-6"
               >
                 <div className="flex items-center gap-4 border-b-2 border-[#1C1917] pb-4">
-                  <img
+                  <SchoolLogoEmblem
                     src={logoUrl}
                     alt={`${settings.schoolNameEn} Logo`}
-                    referrerPolicy="no-referrer"
-                    className="w-16 h-16 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
+                    variant="form"
                   />
                   <div className="flex-1 text-center space-y-1">
                     <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
@@ -2774,11 +2773,10 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6"
               >
                 <div className="flex items-center gap-4 border-b-2 border-[#1C1917] pb-4">
-                  <img
+                  <SchoolLogoEmblem
                     src={logoUrl}
                     alt={`${settings.schoolNameEn} Logo`}
-                    referrerPolicy="no-referrer"
-                    className="w-16 h-16 rounded-full object-contain bg-white border border-[#D6CEBE] p-0.5 shrink-0"
+                    variant="form"
                   />
                   <div className="flex-1 text-center space-y-1">
                     <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">

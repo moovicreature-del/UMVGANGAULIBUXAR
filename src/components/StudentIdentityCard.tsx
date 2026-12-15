@@ -11,6 +11,7 @@ import {
   IcardRibbonCutSlot,
   IcardSignStampBlock,
 } from './IcardDesignElements';
+import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 
 export type StudentIdentityCardData = StudentIcardQrInput & {
   photoDataUrl?: string;
@@ -67,11 +68,10 @@ export const StudentIdentityCard: React.FC<StudentIdentityCardProps> = ({
       <div>
         <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
         <div className="bg-[#1E3A8A] text-white px-3.5 py-3 flex items-center gap-3">
-          <img
+          <SchoolLogoEmblem
             src={logoUrl}
             alt={`${settings.schoolNameEn} Logo`}
-            referrerPolicy="no-referrer"
-            className="w-12 h-12 rounded-full object-contain bg-white p-0.5 shrink-0"
+            variant="icard-front"
           />
           <div className="min-w-0 flex-1 text-left space-y-0.5">
             <p className="text-[9px] uppercase tracking-widest text-[#FDE68A]">

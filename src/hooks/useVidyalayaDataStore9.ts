@@ -260,7 +260,8 @@ function normalizeDayShiftTimings(raw: SchoolSettings): SchoolSettings {
 const LEADERSHIP_CACHE_KEY = 'umvg_leadership_cache_v1';
 const LEADERSHIP_DELETED_KEY = 'umvg_leadership_deleted_v1';
 const SETTINGS_CACHE_KEY = 'umvg_settings_cache_v1';
-const LOGOS_CACHE_KEY = 'umvg_logos_cache_v1';
+const LOGOS_CACHE_KEY = 'umvg_logos_cache_v2';
+const LEGACY_LOGO_CUTOFF_MS = Date.parse('2026-12-15T07:32:00Z');
 const ADMISSIONS_CACHE_KEY = 'umvg_admissions_cache_v1';
 const STAFF_CACHE_KEY = 'umvg_staff_cache_v1';
 const MARKSHEETS_CACHE_KEY = 'umvg_marksheets_cache_v1';
@@ -358,10 +359,14 @@ function saveCachedSettings(next: SchoolSettings): void {
 function readCachedLogos(): SchoolLogoEntry[] | null {
   if (typeof window === 'undefined') return null;
   try {
+    window.localStorage.removeItem('umvg_logos_cache_v1');
     const raw = window.localStorage.getItem(LOGOS_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SchoolLogoEntry[]) : null;
+    if (!Array.isArray(parsed)) return null;
+    return (parsed as SchoolLogoEntry[]).filter(
+      (l) => Boolean(l?.logoDataUrl) && !l.logoDataUrl.includes('IMG_65fcd7d3')
+    );
   } catch {
     return null;
   }
@@ -528,6 +533,7 @@ export function useSchoolData() {
   );
   const [leadershipReady, setLeadershipReady] = useState<boolean>(() => cachedLeadership !== null);
   const [schoolLogos, setSchoolLogos] = useState<SchoolLogoEntry[]>(() => readCachedLogos() ?? []);
+  const [legacyLogoIds, setLegacyLogoIds] = useState<string[]>([]);
   const [certificates, setCertificates] = useState<AppreciationCertificate[]>(() => {
     const cached = readCachedArray<AppreciationCertificate>(CERTIFICATES_CACHE_KEY);
     const source = cached ?? DEFAULT_CERTIFICATES;
@@ -841,10 +847,32 @@ export function useSchoolData() {
       onSnapshot(
         query(collection(db, 'school_logos'), limit(25)),
         (snap) => {
-          const logos = snap.docs.map((d) => ({
-            ...(d.data() as Omit<SchoolLogoEntry, 'id'>),
-            id: d.id,
-          }));
+          const logos: SchoolLogoEntry[] = [];
+          const staleIds: string[] = [];
+          snap.docs.forEach((d) => {
+            const raw = d.data() as Omit<SchoolLogoEntry, 'id'> & {
+              createdAt?: { toMillis?: () => number } | null;
+            };
+            const createdAtMs =
+              typeof raw.createdAt?.toMillis === 'function' ? raw.createdAt.toMillis() : 0;
+            const isLegacyLogo =
+              !raw.logoDataUrl ||
+              raw.logoDataUrl.includes('IMG_65fcd7d3') ||
+              (!d.metadata.hasPendingWrites &&
+                ((createdAtMs > 0 && createdAtMs < LEGACY_LOGO_CUTOFF_MS) ||
+                  createdAtMs === 0));
+            if (isLegacyLogo) {
+              staleIds.push(d.id);
+            } else {
+              logos.push({
+                label: raw.label,
+                logoDataUrl: raw.logoDataUrl,
+                isActive: raw.isActive,
+                id: d.id,
+              });
+            }
+          });
+          setLegacyLogoIds(staleIds);
           setSchoolLogos(logos);
           saveCachedLogos(logos);
         },
@@ -977,6 +1005,13 @@ export function useSchoolData() {
       unsubMobiles();
     };
   }, [authReady, user, hasFirestoreAdmin]);
+
+  useEffect(() => {
+    if (!hasFirestoreAdmin || legacyLogoIds.length === 0) return;
+    legacyLogoIds.forEach((legacyId) => {
+      deleteDoc(doc(db, 'school_logos', legacyId)).catch(() => {});
+    });
+  }, [hasFirestoreAdmin, legacyLogoIds]);
 
   // Admin Auth methods
   const loginWithGoogle = useCallback(async () => {
