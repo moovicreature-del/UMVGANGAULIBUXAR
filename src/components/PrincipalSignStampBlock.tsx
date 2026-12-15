@@ -62,48 +62,48 @@ const VARIANT_METRICS: Record<
   }
 > = {
   icard: {
-    stageHeightClass: 'h-[40px]',
-    stampClass: 'w-[72px] h-[25px]',
-    sigBoxClass: 'w-[66px] h-[18px]',
-    overlapClass: '-mb-1.5 z-10',
-    teacherSigClass: 'max-h-[30px] max-w-[92px]',
-    lineClass: 'w-full pt-0.5 border-t border-dashed border-[#D6CEBE]',
+    stageHeightClass: 'h-[58px]',
+    stampClass: 'w-[122px] h-[42px]',
+    sigBoxClass: 'w-[100px] h-[26px]',
+    overlapClass: '-mb-2 z-10',
+    teacherSigClass: 'max-h-[34px] max-w-[96px]',
+    lineClass: 'w-full pt-0.5 border-t border-dashed border-[#A8A29E]',
     nameClass: 'text-[8.5px] font-bold text-[#1C1917] leading-tight',
-    roleClass: 'text-[7px] font-semibold text-[#57534E] leading-tight',
-    subClass: 'text-[6.5px] text-[#78716C] leading-tight',
+    roleClass: 'text-[7px] font-semibold text-[#44403C] leading-tight',
+    subClass: 'text-[6.5px] text-[#57534E] leading-tight',
   },
   marksheet: {
-    stageHeightClass: 'h-[76px]',
-    stampClass: 'w-[140px] h-[50px]',
-    sigBoxClass: 'w-[116px] h-[34px]',
+    stageHeightClass: 'h-[88px]',
+    stampClass: 'w-[168px] h-[58px]',
+    sigBoxClass: 'w-[136px] h-[38px]',
     overlapClass: '-mb-2.5 z-10',
-    teacherSigClass: 'max-h-[48px] max-w-[156px]',
-    lineClass: 'w-full pt-1 border-t border-dashed border-[#D6CEBE]',
+    teacherSigClass: 'max-h-[50px] max-w-[160px]',
+    lineClass: 'w-full pt-1 border-t border-dashed border-[#A8A29E]',
     nameClass: 'text-xs font-bold text-[#1C1917] leading-tight',
-    roleClass: 'text-[10.5px] font-semibold text-[#57534E] leading-tight',
-    subClass: 'text-[9.5px] text-[#78716C] leading-tight',
+    roleClass: 'text-[10.5px] font-semibold text-[#44403C] leading-tight',
+    subClass: 'text-[9.5px] text-[#57534E] leading-tight',
   },
   certificate: {
-    stageHeightClass: 'h-[82px]',
-    stampClass: 'w-[146px] h-[54px]',
-    sigBoxClass: 'w-[126px] h-[36px]',
+    stageHeightClass: 'h-[94px]',
+    stampClass: 'w-[176px] h-[62px]',
+    sigBoxClass: 'w-[144px] h-[42px]',
     overlapClass: '-mb-2.5 z-10',
-    teacherSigClass: 'max-h-[52px] max-w-[165px]',
+    teacherSigClass: 'max-h-[54px] max-w-[170px]',
     lineClass: 'w-52 border-t border-dashed pt-1',
     nameClass: 'text-xs font-bold text-[#1C1917] leading-tight',
     roleClass: 'text-[11px] font-bold leading-snug',
-    subClass: 'text-[9.5px] uppercase tracking-wider text-[#78716C]',
+    subClass: 'text-[9.5px] uppercase tracking-wider text-[#57534E]',
   },
   form: {
-    stageHeightClass: 'h-[72px]',
-    stampClass: 'w-[134px] h-[48px]',
-    sigBoxClass: 'w-[110px] h-[32px]',
+    stageHeightClass: 'h-[84px]',
+    stampClass: 'w-[160px] h-[54px]',
+    sigBoxClass: 'w-[130px] h-[36px]',
     overlapClass: '-mb-2.5 z-10',
-    teacherSigClass: 'max-h-[46px] max-w-[150px]',
-    lineClass: 'w-full pt-1 border-t border-dashed border-[#D6CEBE]',
+    teacherSigClass: 'max-h-[48px] max-w-[154px]',
+    lineClass: 'w-full pt-1 border-t border-dashed border-[#A8A29E]',
     nameClass: 'text-xs font-bold text-[#1C1917] leading-tight',
-    roleClass: 'text-[10px] font-semibold text-[#57534E] leading-tight',
-    subClass: 'text-[9px] text-[#78716C] leading-tight',
+    roleClass: 'text-[10px] font-semibold text-[#44403C] leading-tight',
+    subClass: 'text-[9px] text-[#57534E] leading-tight',
   },
 };
 
@@ -121,9 +121,12 @@ export const PrincipalSignatureImg: React.FC<{
         src={src}
         alt={alt}
         referrerPolicy="no-referrer"
-        className={`w-full h-full object-contain mix-blend-multiply select-none ${
-          isDefaultAttached ? 'scale-[2.35] origin-center' : ''
-        }`}
+        style={{
+          filter: isDefaultAttached
+            ? 'contrast(1.18) brightness(0.92)'
+            : 'contrast(1.65) brightness(0.68)',
+        }}
+        className="w-full h-full object-contain mix-blend-multiply select-none opacity-100"
       />
     </div>
   );
@@ -135,12 +138,18 @@ export const PrincipalStampImg: React.FC<{
   alt?: string;
 }> = ({ src, className, alt = 'Official Principal Stamp — UMV Gangauli Simri Buxar' }) => {
   if (!src) return null;
+  const isDefaultAttached = src === DEFAULT_PRINCIPAL_STAMP_URL;
   return (
     <img
       src={src}
       alt={alt}
       referrerPolicy="no-referrer"
-      className={`object-contain mix-blend-multiply select-none shrink-0 ${className}`}
+      style={{
+        filter: isDefaultAttached
+          ? 'contrast(1.18) brightness(0.9)'
+          : 'contrast(1.5) brightness(0.72) saturate(1.2)',
+      }}
+      className={`object-contain mix-blend-multiply select-none shrink-0 opacity-100 ${className}`}
     />
   );
 };
@@ -169,7 +178,7 @@ export const PrincipalSignStampBlock: React.FC<PrincipalSignStampBlockProps> = (
               <PrincipalSignatureImg src={sigUrl} boxClassName={m.sigBoxClass} />
             </div>
           )}
-          <PrincipalStampImg src={stampUrl} className={`${m.stampClass} opacity-95`} />
+          <PrincipalStampImg src={stampUrl} className={m.stampClass} />
         </div>
         <div
           className={`${m.lineClass} flex flex-col items-center justify-center px-2`}
@@ -200,7 +209,7 @@ export const PrincipalSignStampBlock: React.FC<PrincipalSignStampBlockProps> = (
               <PrincipalSignatureImg src={sigUrl} boxClassName={m.sigBoxClass} />
             </div>
           )}
-          <PrincipalStampImg src={stampUrl} className={`${m.stampClass} opacity-95`} />
+          <PrincipalStampImg src={stampUrl} className={m.stampClass} />
         </div>
         <div className={`${m.lineClass} text-center px-3`}>
           {!hideNameBelow && <p className={m.nameClass}>{principalName}</p>}

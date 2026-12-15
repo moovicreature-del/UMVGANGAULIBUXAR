@@ -50,20 +50,20 @@ export const IcardSignStampBlock: React.FC<{
 
   return (
     <div className="flex flex-col items-end text-right shrink-0">
-      <div className="inline-flex flex-col items-center min-w-[108px]">
-        <div className="h-[40px] flex flex-col items-center justify-end pb-0.5">
+      <div className="inline-flex flex-col items-center min-w-[126px]">
+        <div className="h-[58px] flex flex-col items-center justify-end pb-0.5">
           {sigUrl && (
-            <div className="-mb-1.5 z-10">
-              <PrincipalSignatureImg src={sigUrl} boxClassName="w-[66px] h-[18px]" />
+            <div className="-mb-2 z-10">
+              <PrincipalSignatureImg src={sigUrl} boxClassName="w-[100px] h-[26px]" />
             </div>
           )}
           {stampUrl && (
-            <PrincipalStampImg src={stampUrl} className="w-[72px] h-[25px] opacity-95" />
+            <PrincipalStampImg src={stampUrl} className="w-[122px] h-[42px]" />
           )}
         </div>
-        <div className="w-full pt-0.5 border-t border-dashed border-[#D6CEBE] text-center px-1">
+        <div className="w-full pt-0.5 border-t border-dashed border-[#A8A29E] text-center px-1">
           <p className="text-[8.5px] font-bold text-[#1C1917] leading-tight">{principalName}</p>
-          <p className="text-[7px] font-semibold text-[#57534E] leading-tight">{roleLabel}</p>
+          <p className="text-[7px] font-semibold text-[#44403C] leading-tight">{roleLabel}</p>
         </div>
       </div>
     </div>
@@ -84,20 +84,21 @@ export const IcardClassTeacherSignBlock: React.FC<{
 
   return (
     <div className="flex flex-col items-start text-left shrink-0">
-      <div className="inline-flex flex-col items-center min-w-[96px]">
-        <div className="h-[40px] flex items-end justify-center pb-0.5">
+      <div className="inline-flex flex-col items-center min-w-[90px]">
+        <div className="h-[58px] flex items-end justify-center pb-0.5">
           {sigUrl && (
             <img
               src={sigUrl}
               alt="Class Teacher Signature"
               referrerPolicy="no-referrer"
-              className="max-h-[30px] max-w-[90px] object-contain mix-blend-multiply select-none"
+              style={{ filter: 'contrast(1.35) brightness(0.8)' }}
+              className="max-h-[34px] max-w-[90px] object-contain mix-blend-multiply select-none opacity-100"
             />
           )}
         </div>
-        <div className="w-full pt-0.5 border-t border-dashed border-[#D6CEBE] text-center px-1">
+        <div className="w-full pt-0.5 border-t border-dashed border-[#A8A29E] text-center px-1">
           <p className="text-[8.5px] font-bold text-[#1C1917] leading-tight">{displayName}</p>
-          <p className="text-[7px] font-semibold text-[#57534E] leading-tight">{roleLabel}</p>
+          <p className="text-[7px] font-semibold text-[#44403C] leading-tight">{roleLabel}</p>
         </div>
       </div>
     </div>
