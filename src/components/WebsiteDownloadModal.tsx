@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   CheckCircle2,
-  Download,
   FileDown,
   MonitorSmartphone,
   Share,
@@ -54,27 +53,36 @@ export const WebsiteDownloadModal: React.FC<WebsiteDownloadModalProps> = ({
 
   const handleDownloadShortcut = () => {
     const safeUrl = portalUrl;
+    const iconUrl = `${window.location.origin}/pwa-192x192.png`;
     const htmlContent = `<!doctype html>
 <html lang="hi">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="${iconUrl}" />
   <title>${settings.schoolNameEn} — Portal Shortcut</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #FBF9F5; color: #1C1917; margin: 0; padding: 32px 16px; display: flex; justify-content: center; }
     .card { max-width: 560px; width: 100%; background: #fff; border: 1px solid #D6CEBE; border-radius: 14px; padding: 28px; box-shadow: 0 6px 24px rgba(0,0,0,0.06); }
-    .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #9A3412; margin-bottom: 8px; }
-    h1 { font-size: 20px; margin: 0 0 6px; color: #1C1917; }
-    h2 { font-size: 16px; margin: 0 0 14px; color: #1E3A8A; font-weight: 600; }
+    .header { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+    .app-icon { width: 56px; height: 56px; object-fit: contain; flex-shrink: 0; }
+    .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #9A3412; margin-bottom: 4px; }
+    h1 { font-size: 19px; margin: 0 0 4px; color: #1C1917; }
+    h2 { font-size: 15px; margin: 0; color: #1E3A8A; font-weight: 600; }
     .meta { font-size: 13px; color: #44403C; line-height: 1.7; background: #FBF9F5; border: 1px solid #E5E0D8; border-radius: 10px; padding: 14px; margin-bottom: 18px; }
     .btn { display: inline-block; background: #1E3A8A; color: #fff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 20px; border-radius: 8px; }
   </style>
 </head>
 <body>
   <div class="card">
-    <div class="badge">Government of Bihar · Department of Education · Buxar</div>
-    <h1>${settings.schoolNameEn}</h1>
-    <h2>${settings.schoolNameHi}</h2>
+    <div class="header">
+      <img class="app-icon" src="${iconUrl}" alt="${settings.schoolNameEn} App Icon" />
+      <div>
+        <div class="badge">Government of Bihar · Department of Education · Buxar</div>
+        <h1>${settings.schoolNameEn}</h1>
+        <h2>${settings.schoolNameHi}</h2>
+      </div>
+    </div>
     <div class="meta">
       <div><strong>UDISE Code:</strong> ${settings.udiseCode}</div>
       <div><strong>BSEB Code:</strong> ${settings.bsebCode}</div>
@@ -116,8 +124,12 @@ export const WebsiteDownloadModal: React.FC<WebsiteDownloadModalProps> = ({
       <div className="bg-white border border-[#E5E0D8] rounded-xl max-w-lg w-full p-6 space-y-5 shadow-xl max-h-[90vh] overflow-y-auto">
         <div className="flex items-start justify-between border-b border-[#E5E0D8] pb-3.5">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#1E3A8A] shrink-0">
-              <Download className="w-5 h-5" />
+            <div className="w-11 h-11 rounded-xl bg-white border border-[#D6CEBE] p-0.5 flex items-center justify-center shrink-0 shadow-xs">
+              <img
+                src="/pwa-192x192.png"
+                alt="UMV Gangauli App Icon"
+                className="w-full h-full object-contain"
+              />
             </div>
             <div>
               <p className="text-[11px] uppercase tracking-widest text-[#9A3412] font-semibold">
