@@ -58,4 +58,17 @@
     min-width: 0 !important;
     aspect-ratio: 297 / 210 !important;
   }
+
+  @page marksheetA4 {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+
+  .print-marksheet-a4 {
+    page: marksheetA4;
+    width: 100% !important;
+    max-width: 194mm !important;
+    min-width: 0 !important;
+    min-height: 270mm !important;
+  }
 }

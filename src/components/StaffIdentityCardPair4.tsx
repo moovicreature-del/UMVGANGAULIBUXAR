@@ -6,6 +6,7 @@ import { encodeCode128B } from '../utils/code128Barcode';
 import { resolvePrincipalName } from './PrincipalSignStampBlock';
 import { IcardRibbonCutSlot, IcardSignStampBlock } from './IcardDesignElements';
 import { SchoolLogoEmblem } from './SchoolLogoEmblem';
+import { DEFAULT_ICARD_LOGO } from '../data/logoDefaults';
 
 export const EMPLOYER_DEO_ADDRESS =
   'Office of the District Education Officer (DEO), Civil Lines, Buxar, Bihar - 802101';
@@ -154,8 +155,8 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
               {/* School Masthead */}
               <div className="bg-[#9A3412] text-white px-3.5 py-2.5 flex items-center gap-3">
                 <SchoolLogoEmblem
-                  src={logoUrl}
-                  alt={`${settings.schoolNameEn} Logo`}
+                  src={DEFAULT_ICARD_LOGO}
+                  alt="Shiksha Vibhag Bihar Official I-Card Logo"
                   variant="icard-front"
                 />
                 <div className="min-w-0 flex-1 text-left space-y-0.5">
@@ -268,8 +269,8 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
               {/* Back Header */}
               <div className="bg-[#1E3A8A] text-white px-3.5 py-2.5 flex items-center gap-3">
                 <SchoolLogoEmblem
-                  src={logoUrl}
-                  alt={`${settings.schoolNameEn} Logo`}
+                  src={DEFAULT_ICARD_LOGO}
+                  alt="Shiksha Vibhag Bihar Official I-Card Logo"
                   variant="icard-back"
                 />
                 <div className="min-w-0 flex-1 text-left space-y-0.5">

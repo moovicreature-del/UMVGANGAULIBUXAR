@@ -104,12 +104,54 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
           </button>
         </div>
 
+        <div className="p-3.5 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] space-y-2.5">
+          <div className="space-y-0.5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#1E3A8A]">
+              Recommended · Cloud Auto-Sync Login
+            </p>
+            <p className="text-xs text-[#1E40AF]">
+              AI Studio, Shared Website Link और App पर सभी बदलाव तुरंत ऑटो-सिंक करने के लिए Google
+              से लॉगिन करें:
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={async () => {
+              setError('');
+              setSubmitting(true);
+              try {
+                await onGoogleLogin();
+                setUserId('');
+                setPassword('');
+                onClose();
+              } catch {
+                setError('Google sign-in could not be completed. Please try again.');
+              } finally {
+                setSubmitting(false);
+              }
+            }}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60"
+          >
+            <ShieldCheck className="w-4 h-4 text-[#FDE68A]" />
+            <span>Sign In with Google (Cloud Auto-Sync · सभी जगह सिंक)</span>
+          </button>
+        </div>
+
+        <div className="relative flex items-center py-0.5">
+          <div className="flex-grow border-t border-[#E5E0D8]" />
+          <span className="shrink mx-3 text-[10px] uppercase tracking-wider font-semibold text-[#78716C]">
+            Or Admin User ID & Password
+          </span>
+          <div className="flex-grow border-t border-[#E5E0D8]" />
+        </div>
+
         {loadingStatus ? (
-          <div className="py-8 text-center text-xs text-[#57534E]">
+          <div className="py-6 text-center text-xs text-[#57534E]">
             Checking Admin authentication status...
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-3.5">
             {!configured && (
               <div className="p-3 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] space-y-1">
                 <p className="font-semibold flex items-center gap-1.5">
@@ -117,8 +159,8 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
                   <span>First-Run Setup ({modeLabel === 'server' ? 'Server Verified' : 'Preview Session'})</span>
                 </p>
                 <p>
-                  Enter your Admin User ID and Password to activate full Admin Control. Once set,
-                  subsequent sign-ins verify against your encrypted credential.
+                  Enter your Admin User ID and Password to activate Admin Control. Any edits sync to
+                  Cloud once Google Sign-In is connected.
                 </p>
               </div>
             )}
@@ -162,42 +204,19 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#1C1917] bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg hover:bg-[#F2EDE4] disabled:opacity-60"
             >
-              <Lock className="w-4 h-4" />
+              <Lock className="w-4 h-4 text-[#9A3412]" />
               <span>
                 {submitting
                   ? 'Verifying...'
                   : configured
-                    ? 'Sign In as Admin'
+                    ? 'Sign In with Admin User ID'
                     : 'Set Admin Credentials & Sign In'}
               </span>
             </button>
           </form>
         )}
-
-        <div className="pt-3 border-t border-[#E5E0D8] space-y-2.5">
-          <p className="text-[11px] text-[#78716C] text-center">
-            For permanent Firebase Cloud sync, you can also sign in with Google:
-          </p>
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                await onGoogleLogin();
-                setUserId('');
-                setPassword('');
-                onClose();
-              } catch {
-                setError('Google sign-in could not be completed. Please try again.');
-              }
-            }}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-[#1C1917] bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg hover:bg-[#F2EDE4]"
-          >
-            <ShieldCheck className="w-4 h-4 text-[#9A3412]" />
-            <span>Sign In with Google (Principal Cloud Sync)</span>
-          </button>
-        </div>
       </div>
     </div>
   );

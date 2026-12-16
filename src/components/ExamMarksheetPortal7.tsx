@@ -33,7 +33,7 @@ import { PendingApprovalPayload } from './PendingApprovalModal';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
 import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
-import { buildMarksheetQrPayload } from '../utils/documentQrPayloads';
+import { MarksheetA4Sheet } from './MarksheetA4Sheet';
 import { useLanguage } from '../contexts/LanguageContext';
 
 interface ExamAndMarksheetSectionProps {
@@ -411,164 +411,14 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
   const renderMarksheetCard = (
     ms: MarksheetRecord,
     cardRef?: React.Ref<HTMLDivElement>
-  ) => {
-    const qrPayload = buildMarksheetQrPayload(ms, settings);
-    return (
-      <div className="space-y-3">
-        <div
-          ref={cardRef}
-          className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6"
-        >
-          <div className="flex flex-col sm:flex-row items-center gap-4 border-b-2 border-[#1C1917] pb-4">
-            <SchoolLogoEmblem
-              src={logoUrl}
-              alt={`${settings.schoolNameEn} Logo`}
-              variant="marksheet"
-            />
-            <div className="flex-1 text-center space-y-1">
-              <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
-                Department of Education · Government of Bihar · BSEB Code {ms.rollCode}
-              </p>
-              <h3 className="font-display text-xl sm:text-2xl font-bold text-[#1C1917]">
-                {settings.schoolNameEn}
-              </h3>
-              <p className="text-base font-semibold text-[#1E3A8A]">{settings.schoolNameHi}</p>
-              <p className="text-sm font-bold uppercase tracking-wider text-[#1C1917] pt-1">
-                Statement of Marks · {ms.examName} ({ms.session})
-              </p>
-            </div>
-            <div className="shrink-0 flex flex-col items-center gap-1 font-mono-tabular text-[10px] text-[#57534E]">
-              <DocumentQrBlock
-                payload={qrPayload}
-                sizePx={68}
-                label="Scan · Verify"
-                alt={`QR Verification Code for Marksheet ${ms.rollNo}`}
-                borderColor="#1C1917"
-                accentColor="#1E3A8A"
-              />
-              <p className="font-semibold text-[#1C1917]">UDISE: {settings.udiseCode}</p>
-            </div>
-          </div>
-
-      <dl className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-3 text-sm border-b border-[#E5E0D8] pb-4">
-        <div>
-          <dt className="text-xs text-[#78716C]">Student Name</dt>
-          <dd className="font-bold text-[#1C1917]">{ms.studentName}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-[#78716C]">Roll Code / Roll No</dt>
-          <dd className="font-bold font-mono-tabular text-[#1E3A8A]">
-            {ms.rollCode} / {ms.rollNo}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-[#78716C]">Class &amp; Stream</dt>
-          <dd className="font-semibold text-[#1C1917]">
-            {ms.className} ({ms.stream || 'General'})
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-[#78716C]">Father&apos;s Name</dt>
-          <dd className="text-[#1C1917]">{ms.fatherName}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-[#78716C]">Mother&apos;s Name</dt>
-          <dd className="text-[#1C1917]">{ms.motherName || '—'}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-[#78716C]">Registration No</dt>
-          <dd className="font-mono-tabular text-[#1C1917]">{ms.registrationNo || '—'}</dd>
-        </div>
-      </dl>
-
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse text-sm">
-          <thead>
-            <tr className="border-b-2 border-[#1C1917] text-xs uppercase text-[#44403C]">
-              <th className="py-2 pr-3">Code</th>
-              <th className="py-2 pr-3">Subject</th>
-              <th className="py-2 pr-3 text-right">Full Marks</th>
-              <th className="py-2 pr-3 text-right">Pass</th>
-              <th className="py-2 pr-3 text-right">Theory</th>
-              <th className="py-2 pr-3 text-right">Practical</th>
-              <th className="py-2 pr-3 text-right">Total</th>
-              <th className="py-2 text-right">Grade</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#E5E0D8] font-mono-tabular">
-            {ms.subjects.map((sub, i) => (
-              <tr key={i}>
-                <td className="py-2.5 pr-3 text-xs text-[#57534E]">{sub.code}</td>
-                <td className="py-2.5 pr-3 font-sans font-medium text-[#1C1917]">{sub.name}</td>
-                <td className="py-2.5 pr-3 text-right">{sub.maxMarks}</td>
-                <td className="py-2.5 pr-3 text-right">{sub.passMarks}</td>
-                <td className="py-2.5 pr-3 text-right">{sub.theoryMarks}</td>
-                <td className="py-2.5 pr-3 text-right">{sub.practicalMarks}</td>
-                <td className="py-2.5 pr-3 text-right font-bold text-[#1C1917]">
-                  {sub.totalMarks}
-                </td>
-                <td className="py-2.5 text-right font-semibold">{sub.grade}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-lg bg-[#FBF9F5] border border-[#E5E0D8]">
-        <div>
-          <p className="text-xs text-[#78716C]">Aggregate Marks</p>
-          <p className="text-lg font-bold font-mono-tabular text-[#1C1917]">
-            {ms.totalObtained} / {ms.totalMax}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs text-[#78716C]">Percentage</p>
-          <p className="text-lg font-bold font-mono-tabular text-[#1E3A8A]">{ms.percentage}%</p>
-        </div>
-        <div>
-          <p className="text-xs text-[#78716C]">Division</p>
-          <p className="text-base font-bold text-[#1C1917]">{ms.division}</p>
-        </div>
-        <div>
-          <p className="text-xs text-[#78716C]">Final Result</p>
-          <p
-            className={`text-base font-bold ${
-              ms.resultStatus === 'PASS' ? 'text-[#15803D]' : 'text-[#B91C1C]'
-            }`}
-          >
-            {ms.resultStatus}
-          </p>
-        </div>
-      </div>
-
-      <div className="pt-4 border-t border-[#E5E0D8] space-y-4 text-xs text-[#57534E]">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-tabular">
-          <p>Date of Issue: {new Date().toLocaleDateString('en-IN')}</p>
-          <p>UDISE Code: {settings.udiseCode}</p>
-        </div>
-
-        <div className="flex flex-wrap items-start justify-between gap-6">
-          <ClassTeacherSignBlock
-            settings={settings}
-            variant="marksheet"
-            roleLabel="Class Teacher Signature (वर्ग शिक्षक)"
-          />
-          <PrincipalSignStampBlock
-            settings={settings}
-            variant="marksheet"
-            roleLabel="Issuing Authority · Pradhanaadhyapak (Principal)"
-            subLabel={settings.schoolNameEn}
-          />
-        </div>
-      </div>
-    </div>
-        <DocumentQrInspector
-          payload={qrPayload}
-          title="Marksheet Verification QR Embedded (All Subjects, Marks & Student Details)"
-        />
-      </div>
-    );
-  };
+  ) => (
+    <MarksheetA4Sheet
+      marksheet={ms}
+      settings={settings}
+      logoUrl={logoUrl}
+      sheetRef={cardRef}
+    />
+  );
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">

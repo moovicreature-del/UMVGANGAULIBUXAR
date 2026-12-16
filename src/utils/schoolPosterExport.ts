@@ -22,7 +22,7 @@ export interface SchoolPosterRenderResult {
 const POSTER_FEATURES = [
   { en: 'Online Admission Form & Receipt', hi: 'ऑनलाइन नामांकन फॉर्म व रसीद' },
   { en: 'Student & Staff Digital I-Card', hi: 'छात्र व शिक्षक डिजिटल पहचान पत्र' },
-  { en: 'BSEB Marksheet & Exam Datesheet', hi: 'अंकपत्र व परीक्षा कार्यक्रम' },
+  { en: 'School Marksheet & Exam Datesheet', hi: 'स्कूल अंकपत्र व परीक्षा कार्यक्रम' },
   { en: 'Appreciation Certificates & Notices', hi: 'प्रशंसा प्रमाण-पत्र व सूचना पट्ट' },
   { en: '200 Student Motivational Suvichar', hi: '200 प्रेरणादायक सुविचार व स्टेटस' },
   { en: 'Bilingual Portal (English & Hindi)', hi: 'द्विभाषी पोर्टल (अंग्रेजी व हिंदी)' },

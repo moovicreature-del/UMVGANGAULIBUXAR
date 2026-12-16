@@ -1,5 +1,5 @@
 import React from 'react';
-import { DEFAULT_SCHOOL_LOGO } from '../data/logoDefaults';
+import { DEFAULT_ICARD_LOGO, DEFAULT_SCHOOL_LOGO } from '../data/logoDefaults';
 
 export type SchoolLogoVariant =
   | 'hero'
@@ -36,12 +36,18 @@ const VARIANT_CLASSES: Record<SchoolLogoVariant, string> = {
 
 export const SchoolLogoEmblem: React.FC<SchoolLogoEmblemProps> = ({
   src,
-  alt = 'Shiksha Vibhag Bihar Official Logo',
+  alt = 'Uchch Madhyamik Vidyalaya Gangauli Simri Buxar Logo',
   variant = 'compact',
   borderColor,
   className = '',
 }) => {
-  const resolvedSrc = src && !src.includes('IMG_65fcd7d3') ? src : DEFAULT_SCHOOL_LOGO;
+  const isIcardVariant = variant === 'icard-front' || variant === 'icard-back';
+  const variantDefault = isIcardVariant ? DEFAULT_ICARD_LOGO : DEFAULT_SCHOOL_LOGO;
+  const isDeletedLegacy =
+    !src ||
+    src.includes('IMG_65fcd7d3') ||
+    src.includes('Meta_AI_gangauli_simri_school_logo_cutout_20261215_125211_e7a9806d');
+  const resolvedSrc = !isDeletedLegacy ? src : variantDefault;
 
   return (
     <div
@@ -56,7 +62,7 @@ export const SchoolLogoEmblem: React.FC<SchoolLogoEmblemProps> = ({
           const img = e.currentTarget;
           if (img.dataset.logoFallbackApplied) return;
           img.dataset.logoFallbackApplied = '1';
-          img.src = DEFAULT_SCHOOL_LOGO;
+          img.src = variantDefault;
         }}
         className="w-full h-full object-contain rounded-full block select-none"
       />

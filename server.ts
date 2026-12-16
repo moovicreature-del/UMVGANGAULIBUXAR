@@ -943,6 +943,23 @@ async function startServer() {
       },
       appType: "spa",
     });
+
+    if (hmrDisabled) {
+      app.get("/@vite/client", async (_req, res, next) => {
+        try {
+          const result = await vite.transformRequest("/@vite/client");
+          if (!result) return next();
+          const patched = result.code.replace(
+            "async connect(handlers) {",
+            "async connect(_handlers) { return;"
+          );
+          res.type("application/javascript").send(patched);
+        } catch {
+          next();
+        }
+      });
+    }
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");

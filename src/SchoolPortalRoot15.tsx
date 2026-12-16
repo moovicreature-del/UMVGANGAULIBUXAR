@@ -3,6 +3,7 @@ import {
   Award,
   Camera,
   CheckCircle2,
+  Cloud,
   CreditCard,
   Edit3,
   ImagePlus,
@@ -70,6 +71,7 @@ function SchoolPortalContent() {
     user,
     adminSessionId,
     isAdmin,
+    hasFirestoreAdmin,
     loginWithGoogle,
     claimAdminCredentials,
     loginWithAdminCredentials,
@@ -232,12 +234,34 @@ function SchoolPortalContent() {
       {isAdmin && (
         <div className="no-print bg-[#FFFBEB] border-b border-[#FDE68A] text-[#92400E] text-xs px-4 py-2">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-            <span className="font-semibold">
-              {t(
-                `Admin Full Control (${adminSessionId || user?.email}) · विद्यालय पूर्ण प्रशासन नियंत्रण`,
-                `एडमिन पूर्ण प्रशासन नियंत्रण (${adminSessionId || user?.email})`
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="font-semibold">
+                {t(
+                  `Admin Full Control (${adminSessionId || user?.email}) · विद्यालय पूर्ण प्रशासन नियंत्रण`,
+                  `एडमिन पूर्ण प्रशासन नियंत्रण (${adminSessionId || user?.email})`
+                )}
+              </span>
+              {hasFirestoreAdmin ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#DCFCE7] border border-[#86EFAC] text-[#166534] text-[11px] font-semibold">
+                  <Cloud className="w-3 h-3" />
+                  <span>{t('Cloud Auto-Sync Active (AI Studio · Link · App)', 'क्लाउड ऑटो-सिंक सक्रिय')}</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => loginWithGoogle()}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#1E3A8A] text-white text-[11px] font-semibold hover:bg-[#172554] transition-colors"
+                >
+                  <Cloud className="w-3 h-3" />
+                  <span>
+                    {t(
+                      'Connect Google Cloud Sync (सभी जगह सिंक करें)',
+                      'Google Cloud Sync चालू करें (सभी जगह सिंक)'
+                    )}
+                  </span>
+                </button>
               )}
-            </span>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"

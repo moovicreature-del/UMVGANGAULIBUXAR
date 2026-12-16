@@ -17,6 +17,7 @@ import {
   auth,
   db,
   isAdminEmail,
+  sha256MobilePassId,
   signInWithGoogle,
   signOutUser,
 } from '../firebase';
@@ -262,15 +263,32 @@ function normalizeDayShiftTimings(raw: SchoolSettings): SchoolSettings {
 
 const LEADERSHIP_CACHE_KEY = 'umvg_leadership_cache_v1';
 const LEADERSHIP_DELETED_KEY = 'umvg_leadership_deleted_v1';
+const LEADERSHIP_OVERRIDES_KEY = 'umvg_leadership_overrides_v1';
 const SETTINGS_CACHE_KEY = 'umvg_settings_cache_v1';
+const SETTINGS_PENDING_KEY = 'umvg_settings_pending_v1';
 const LOGOS_CACHE_KEY = 'umvg_logos_cache_v2';
+const LOGOS_OVERRIDES_KEY = 'umvg_logos_overrides_v1';
 const LEGACY_LOGO_CUTOFF_MS = Date.parse('2026-12-15T07:32:00Z');
 const ADMISSIONS_CACHE_KEY = 'umvg_admissions_cache_v1';
 const STAFF_CACHE_KEY = 'umvg_staff_cache_v1';
 const MARKSHEETS_CACHE_KEY = 'umvg_marksheets_cache_v1';
+const MARKSHEETS_OVERRIDES_KEY = 'umvg_marksheets_overrides_v1';
 const CERTIFICATES_CACHE_KEY = 'umvg_certificates_cache_v1';
+const CERTIFICATES_OVERRIDES_KEY = 'umvg_certificates_overrides_v1';
 const OCCASIONS_CACHE_KEY = 'umvg_occasions_cache_v1';
 const OCCASIONS_DELETED_KEY = 'umvg_occasions_deleted_v1';
+const OCCASIONS_OVERRIDES_KEY = 'umvg_occasions_overrides_v1';
+const NOTICES_CACHE_KEY = 'umvg_notices_cache_v1';
+const NOTICES_OVERRIDES_KEY = 'umvg_notices_overrides_v1';
+const HOLIDAYS_CACHE_KEY = 'umvg_holidays_cache_v1';
+const HOLIDAYS_OVERRIDES_KEY = 'umvg_holidays_overrides_v1';
+const SYLLABUS_CACHE_KEY = 'umvg_syllabus_cache_v1';
+const SYLLABUS_OVERRIDES_KEY = 'umvg_syllabus_overrides_v1';
+const EXAMS_CACHE_KEY = 'umvg_exams_cache_v1';
+const EXAMS_OVERRIDES_KEY = 'umvg_exams_overrides_v1';
+
+const PORTAL_DELETED_CACHE_KEY = 'umvg_portal_deleted_registry_v1';
+const PORTAL_DELETED_PENDING_KEY = 'umvg_portal_deleted_pending_v1';
 
 const STAFF_OVERRIDES_KEY = 'umvg_staff_overrides_v1';
 const STAFF_DELETED_KEY = 'umvg_staff_deleted_v1';
@@ -364,6 +382,69 @@ function writeStringSet(key: string, set: Set<string>): void {
   }
 }
 
+function readFlag(key: string): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeFlag(key: string, value: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (value) {
+      window.localStorage.setItem(key, '1');
+    } else {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function getEffectiveDeletedSet(extraKey?: string): Set<string> {
+  const combined = readStringSet(PORTAL_DELETED_CACHE_KEY);
+  if (extraKey) {
+    readStringSet(extraKey).forEach((id) => combined.add(id));
+  }
+  return combined;
+}
+
+function mergeGenericCollections<T extends { id: string }>(
+  baseItems: T[],
+  cloudItems: Array<{ item: T; updatedAtMs: number }>,
+  overridesKey: string,
+  extraDeletedKey?: string
+): T[] {
+  const deletedIds = getEffectiveDeletedSet(extraDeletedKey);
+  const localOverrides = readOverridesMap<T>(overridesKey);
+  const map = new Map<string, { item: T; updatedAtMs: number }>();
+
+  for (const item of baseItems) {
+    if (!deletedIds.has(item.id)) {
+      map.set(item.id, { item, updatedAtMs: 0 });
+    }
+  }
+
+  for (const c of cloudItems) {
+    if (!deletedIds.has(c.item.id)) {
+      map.set(c.item.id, { item: c.item, updatedAtMs: c.updatedAtMs });
+    }
+  }
+
+  for (const [id, loc] of Object.entries(localOverrides)) {
+    if (deletedIds.has(id) || !loc?.data) continue;
+    const cur = map.get(id);
+    if (!cur || loc.pendingCloudSync || loc.updatedAtMs >= cur.updatedAtMs) {
+      map.set(id, { item: { ...loc.data, id }, updatedAtMs: loc.updatedAtMs });
+    }
+  }
+
+  return Array.from(map.values()).map((x) => x.item);
+}
+
 function normalizeStaffRecord(raw: StaffMember): StaffMember {
   const defaultCls = DEFAULT_CLASS_TEACHER_MAP[raw.id] || '';
   const isPrincipalRow = raw.id === 'staff-1' || raw.teacherType === 'Principal';
@@ -436,7 +517,7 @@ function mergeStaffCollections(
   cloudItems: Array<{ member: StaffMember; updatedAtMs: number }>,
   serverOverrides: Record<string, { data: StaffMember; updatedAtMs: number }>
 ): StaffMember[] {
-  const deletedIds = readStringSet(STAFF_DELETED_KEY);
+  const deletedIds = getEffectiveDeletedSet(STAFF_DELETED_KEY);
   const localOverrides = readOverridesMap<StaffMember>(STAFF_OVERRIDES_KEY);
   const map = new Map<string, { member: StaffMember; updatedAtMs: number }>();
 
@@ -477,7 +558,7 @@ function mergeAdmissionsCollections(
   baseItems: AdmissionRecord[],
   cloudItems: Array<{ record: AdmissionRecord; updatedAtMs: number }>
 ): AdmissionRecord[] {
-  const deletedIds = readStringSet(ADM_DELETED_KEY);
+  const deletedIds = getEffectiveDeletedSet(ADM_DELETED_KEY);
   const localOverrides = readOverridesMap<AdmissionRecord>(ADM_OVERRIDES_KEY);
   const map = new Map<string, { record: AdmissionRecord; updatedAtMs: number }>();
 
@@ -508,7 +589,7 @@ function mergeRegisteredMobilesCollections(
   baseItems: RegisteredMobileUser[],
   cloudItems: Array<{ entry: RegisteredMobileUser; updatedAtMs: number }>
 ): RegisteredMobileUser[] {
-  const deletedIds = readStringSet(REG_MOBILES_DELETED_KEY);
+  const deletedIds = getEffectiveDeletedSet(REG_MOBILES_DELETED_KEY);
   const localOverrides = readOverridesMap<RegisteredMobileUser>(REG_MOBILES_OVERRIDES_KEY);
   const map = new Map<string, { entry: RegisteredMobileUser; updatedAtMs: number }>();
 
@@ -617,6 +698,164 @@ function buildAdmissionFirestoreFields(record: AdmissionRecord) {
   };
 }
 
+function buildSettingsFirestoreFields(normalized: SchoolSettings) {
+  return {
+    schoolNameEn: normalized.schoolNameEn.slice(0, 150),
+    schoolNameHi: normalized.schoolNameHi.slice(0, 150),
+    udiseCode: (normalized.udiseCode || '').slice(0, 30),
+    bsebCode: (normalized.bsebCode || '').slice(0, 80),
+    email: (normalized.email || '').slice(0, 120),
+    phone: (normalized.phone || '').slice(0, 40),
+    alternatePhone: (normalized.alternatePhone || '').slice(0, 40),
+    address: (normalized.address || '').slice(0, 250),
+    principalName: (normalized.principalName || '').slice(0, 100),
+    classTeacherName: (normalized.classTeacherName || '').slice(0, 100),
+    principalSignatureUrl: (normalized.principalSignatureUrl || '').slice(0, 195000),
+    principalStampUrl: (normalized.principalStampUrl || '').slice(0, 195000),
+    classTeacherSignatureUrl: (normalized.classTeacherSignatureUrl || '').slice(0, 195000),
+    currentShift: normalized.currentShift,
+    effectiveDate: (normalized.effectiveDate || '').slice(0, 40),
+    timingsNote: (normalized.timingsNote || '').slice(0, 300),
+    periods: normalized.periods.slice(0, 15),
+  };
+}
+
+function buildNoticeFirestoreFields(notice: Omit<SchoolNotice, 'id'>) {
+  return {
+    title: (notice.title.trim().length >= 2 ? notice.title.trim() : 'School Notice').slice(0, 180),
+    titleHi: (notice.titleHi || '').slice(0, 180),
+    category: notice.category,
+    noticeNumber: (notice.noticeNumber || '').slice(0, 50),
+    publishDate: (notice.publishDate.trim().length >= 4 ? notice.publishDate.trim() : '2026-01-01').slice(0, 30),
+    summary: (notice.summary.trim().length >= 2 ? notice.summary.trim() : 'School circular update').slice(0, 1200),
+    isUrgent: Boolean(notice.isUrgent),
+  };
+}
+
+function buildHolidayFirestoreFields(holiday: Omit<HolidayEntry, 'id'>) {
+  const days = Math.max(1, Math.min(60, Number(holiday.daysCount) || 1));
+  return {
+    title: (holiday.title.trim().length >= 2 ? holiday.title.trim() : 'School Holiday').slice(0, 120),
+    titleHi: (holiday.titleHi || '').slice(0, 120),
+    startDate: (holiday.startDate.trim().length >= 4 ? holiday.startDate.trim() : '2026-01-01').slice(0, 30),
+    endDate: (holiday.endDate.trim().length >= 4 ? holiday.endDate.trim() : '2026-01-01').slice(0, 30),
+    daysCount: days,
+    category: holiday.category,
+    orderSource: (holiday.orderSource || '').slice(0, 120),
+  };
+}
+
+function buildSyllabusFirestoreFields(entry: Omit<SyllabusEntry, 'id'>) {
+  return {
+    className: (entry.className.trim() || 'Class 10').slice(0, 30),
+    stream: (entry.stream || 'General').slice(0, 30),
+    subject: (entry.subject.trim().length >= 2 ? entry.subject.trim() : 'Subject').slice(0, 80),
+    subjectCode: (entry.subjectCode || '').slice(0, 20),
+    medium: (entry.medium || 'Hindi / English').slice(0, 30),
+    bookName: (entry.bookName || '').slice(0, 120),
+    chaptersSummary: (entry.chaptersSummary.trim().length >= 2 ? entry.chaptersSummary.trim() : 'Course syllabus').slice(0, 1500),
+    academicYear: (entry.academicYear.trim().length >= 4 ? entry.academicYear.trim() : '2026-27').slice(0, 20),
+  };
+}
+
+function buildExamFirestoreFields(schedule: Omit<ExamSchedule, 'id'>) {
+  const nextStatus = resolveApprovalStatus(schedule.approvalStatus, schedule.downloadApproved ?? false);
+  return {
+    title: (schedule.title.trim().length >= 2 ? schedule.title.trim() : 'Exam Schedule').slice(0, 150),
+    examType: schedule.examType,
+    className: (schedule.className.trim() || 'Class 10').slice(0, 30),
+    session: (schedule.session.trim().length >= 4 ? schedule.session.trim() : '2026-27').slice(0, 20),
+    startDate: (schedule.startDate || '').slice(0, 30),
+    endDate: (schedule.endDate || '').slice(0, 30),
+    attachmentName: (schedule.attachmentName || '').slice(0, 150),
+    attachmentDataUrl: (schedule.attachmentDataUrl || '').slice(0, 340000),
+    entries: Array.isArray(schedule.entries) ? schedule.entries.slice(0, 20) : [],
+    downloadApproved: nextStatus === 'Approved',
+    approvalStatus: nextStatus,
+  };
+}
+
+function buildMarksheetFirestoreFields(record: Omit<MarksheetRecord, 'id'>) {
+  const nextStatus = resolveApprovalStatus(record.approvalStatus, record.downloadApproved ?? record.isPublished);
+  return {
+    rollCode: (record.rollCode.trim().length >= 2 ? record.rollCode.trim() : '75389').slice(0, 20),
+    rollNo: (record.rollNo.trim() || '1001').slice(0, 30),
+    registrationNo: (record.registrationNo || '').slice(0, 40),
+    studentName: (record.studentName.trim().length >= 2 ? record.studentName.trim() : 'Student').slice(0, 100),
+    fatherName: (record.fatherName.trim().length >= 2 ? record.fatherName.trim() : 'Guardian').slice(0, 100),
+    motherName: (record.motherName || '').slice(0, 100),
+    dob: (record.dob || '').slice(0, 30),
+    className: (record.className.trim() || 'Class 10').slice(0, 20),
+    stream: (record.stream || 'General').slice(0, 30),
+    examName: (record.examName.trim().length >= 2 ? record.examName.trim() : 'Annual Exam').slice(0, 100),
+    session: (record.session.trim().length >= 4 ? record.session.trim() : '2026-27').slice(0, 20),
+    subjects: Array.isArray(record.subjects) && record.subjects.length > 0 ? record.subjects.slice(0, 10) : [{ name: 'General', code: '001', maxMarks: 100, passMarks: 30, theoryMarks: 0, practicalMarks: 0, totalMarks: 0, grade: 'C' }],
+    totalObtained: Number(record.totalObtained) || 0,
+    totalMax: Number(record.totalMax) || 500,
+    percentage: Number(record.percentage) || 0,
+    division: (record.division || '').slice(0, 30),
+    resultStatus: record.resultStatus,
+    isPublished: Boolean(record.isPublished),
+    downloadApproved: nextStatus === 'Approved',
+    approvalStatus: nextStatus,
+    mobile: (record.mobile || '').slice(0, 20),
+    alternateMobile: (record.alternateMobile || '').slice(0, 20),
+    email: (record.email || '').slice(0, 120),
+  };
+}
+
+function buildCertificateFirestoreFields(cert: Omit<AppreciationCertificate, 'id'>) {
+  const nextStatus = resolveApprovalStatus(cert.approvalStatus, cert.downloadApproved ?? false);
+  return {
+    certificateNo: (cert.certificateNo.trim().length >= 2 ? cert.certificateNo.trim() : 'CERT-001').slice(0, 50),
+    recipientRole: cert.recipientRole,
+    recipientName: (cert.recipientName.trim().length >= 2 ? cert.recipientName.trim() : 'Recipient').slice(0, 100),
+    recipientNameHi: (cert.recipientNameHi || '').slice(0, 100),
+    designationOrClass: (cert.designationOrClass.trim().length >= 2 ? cert.designationOrClass.trim() : 'Student').slice(0, 140),
+    awardTitle: (cert.awardTitle.trim().length >= 2 ? cert.awardTitle.trim() : 'Appreciation Award').slice(0, 140),
+    awardTitleHi: (cert.awardTitleHi || '').slice(0, 140),
+    citation: (cert.citation.trim().length >= 2 ? cert.citation.trim() : 'Awarded for excellence.').slice(0, 600),
+    occasion: (cert.occasion || '').slice(0, 140),
+    issueDate: (cert.issueDate.trim().length >= 4 ? cert.issueDate.trim() : '2026-01-01').slice(0, 30),
+    session: (cert.session || '').slice(0, 20),
+    themeStyle: cert.themeStyle,
+    photoDataUrl: (cert.photoDataUrl || '').slice(0, 240000),
+    signatoryLeftLabel: (cert.signatoryLeftLabel || '').slice(0, 100),
+    signatoryRightLabel: (cert.signatoryRightLabel || '').slice(0, 100),
+    downloadApproved: nextStatus === 'Approved',
+    approvalStatus: nextStatus,
+    mobile: (cert.mobile || '').slice(0, 20),
+    alternateMobile: (cert.alternateMobile || '').slice(0, 20),
+    email: (cert.email || '').slice(0, 120),
+  };
+}
+
+function buildOccasionFirestoreFields(occ: Omit<OccasionPhoto, 'id'>) {
+  return {
+    title: (occ.title.trim().length >= 2 ? occ.title.trim() : 'School Gallery Photo').slice(0, 140),
+    titleHi: (occ.titleHi || '').slice(0, 140),
+    category: occ.category,
+    eventDate: (occ.eventDate.trim().length >= 4 ? occ.eventDate.trim() : '2026-01-01').slice(0, 30),
+    caption: (occ.caption || '').slice(0, 400),
+    photoDataUrl: (occ.photoDataUrl || SCHOOL_IMAGES.campusHero).slice(0, 290000),
+  };
+}
+
+function buildLeadershipFirestoreFields(leader: Omit<LeadershipProfile, 'id'>) {
+  return {
+    seniorityRank: Math.max(1, Math.min(20, Number(leader.seniorityRank) || 1)),
+    authorityLevel: leader.authorityLevel,
+    name: (leader.name.trim().length >= 2 ? leader.name.trim() : 'Official').slice(0, 100),
+    nameHi: (leader.nameHi || '').slice(0, 100),
+    designation: (leader.designation.trim().length >= 2 ? leader.designation.trim() : 'Designation').slice(0, 140),
+    designationHi: (leader.designationHi || '').slice(0, 140),
+    photoDataUrl: (leader.photoDataUrl || '').slice(0, 240000),
+    mobile: (leader.mobile || '').slice(0, 20),
+    alternateMobile: (leader.alternateMobile || '').slice(0, 20),
+    email: (leader.email || '').slice(0, 120),
+  };
+}
+
 function readCachedLeadership(): LeadershipProfile[] | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -692,7 +931,10 @@ function readCachedLogos(): SchoolLogoEntry[] | null {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return null;
     return (parsed as SchoolLogoEntry[]).filter(
-      (l) => Boolean(l?.logoDataUrl) && !l.logoDataUrl.includes('IMG_65fcd7d3')
+      (l) =>
+        Boolean(l?.logoDataUrl) &&
+        !l.logoDataUrl.includes('IMG_65fcd7d3') &&
+        !l.logoDataUrl.includes('Meta_AI_gangauli_simri_school_logo_cutout_20261215_125211_e7a9806d')
     );
   } catch {
     return null;
@@ -771,60 +1013,72 @@ export function useSchoolData() {
     const defaults = [...DEFAULT_ADMISSIONS, ...SEEDED_EXTRA_ADMISSIONS];
     return mergeAdmissionsCollections(cached ?? defaults, []);
   });
-  const [examSchedules, setExamSchedules] = useState<ExamSchedule[]>(
-    DEFAULT_EXAM_SCHEDULES.map((e) => {
+  const [examSchedules, setExamSchedules] = useState<ExamSchedule[]>(() => {
+    const cached = readCachedArray<ExamSchedule>(EXAMS_CACHE_KEY);
+    const base = (cached ?? DEFAULT_EXAM_SCHEDULES).map((e) => {
       const approved = e.downloadApproved ?? true;
       return {
         ...e,
         downloadApproved: approved,
         approvalStatus: resolveApprovalStatus(e.approvalStatus, approved),
       };
-    })
-  );
+    });
+    return mergeGenericCollections(base, [], EXAMS_OVERRIDES_KEY);
+  });
   const [marksheets, setMarksheets] = useState<MarksheetRecord[]>(() => {
     const cached = readCachedArray<MarksheetRecord>(MARKSHEETS_CACHE_KEY);
-    if (cached) {
-      return cached.map((m) => {
-        const approved = m.downloadApproved ?? m.isPublished;
-        return {
-          ...m,
-          downloadApproved: approved,
-          approvalStatus: resolveApprovalStatus(m.approvalStatus, approved),
-        };
-      });
-    }
-    return [
-      ...DEFAULT_MARKSHEETS.map((m) => {
-        const approved = m.downloadApproved ?? m.isPublished;
-        return {
-          ...m,
-          downloadApproved: approved,
-          approvalStatus: resolveApprovalStatus(m.approvalStatus, approved),
-        };
-      }),
-      ...SEEDED_EXTRA_MARKSHEETS,
-    ];
+    const source = cached ?? [...DEFAULT_MARKSHEETS, ...SEEDED_EXTRA_MARKSHEETS];
+    const base = source.map((m) => {
+      const approved = m.downloadApproved ?? m.isPublished;
+      return {
+        ...m,
+        downloadApproved: approved,
+        approvalStatus: resolveApprovalStatus(m.approvalStatus, approved),
+      };
+    });
+    return mergeGenericCollections(base, [], MARKSHEETS_OVERRIDES_KEY);
   });
-  const [notices, setNotices] = useState<SchoolNotice[]>(DEFAULT_NOTICES);
-  const [holidays, setHolidays] = useState<HolidayEntry[]>(DEFAULT_HOLIDAYS);
-  const [syllabusList, setSyllabusList] = useState<SyllabusEntry[]>(DEFAULT_SYLLABUS);
+  const [notices, setNotices] = useState<SchoolNotice[]>(() => {
+    const cached = readCachedArray<SchoolNotice>(NOTICES_CACHE_KEY);
+    return mergeGenericCollections(cached ?? DEFAULT_NOTICES, [], NOTICES_OVERRIDES_KEY);
+  });
+  const [holidays, setHolidays] = useState<HolidayEntry[]>(() => {
+    const cached = readCachedArray<HolidayEntry>(HOLIDAYS_CACHE_KEY);
+    return mergeGenericCollections(cached ?? DEFAULT_HOLIDAYS, [], HOLIDAYS_OVERRIDES_KEY).sort(
+      (a, b) => a.startDate.localeCompare(b.startDate)
+    );
+  });
+  const [syllabusList, setSyllabusList] = useState<SyllabusEntry[]>(() => {
+    const cached = readCachedArray<SyllabusEntry>(SYLLABUS_CACHE_KEY);
+    return mergeGenericCollections(cached ?? DEFAULT_SYLLABUS, [], SYLLABUS_OVERRIDES_KEY);
+  });
   const [occasions, setOccasions] = useState<OccasionPhoto[]>(() => {
     const cached = readCachedOccasions();
-    if (cached !== null) return cached;
-    const deletedIds = readDeletedOccasionIds();
-    return DEFAULT_OCCASIONS.filter((o) => !deletedIds.has(o.id));
+    return mergeGenericCollections(
+      cached ?? DEFAULT_OCCASIONS,
+      [],
+      OCCASIONS_OVERRIDES_KEY,
+      OCCASIONS_DELETED_KEY
+    ).sort((a, b) => b.eventDate.localeCompare(a.eventDate));
   });
   const [cachedLeadership] = useState<LeadershipProfile[] | null>(() => readCachedLeadership());
-  const [leadershipList, setLeadershipList] = useState<LeadershipProfile[]>(
-    () => cachedLeadership ?? DEFAULT_LEADERSHIP
+  const [leadershipList, setLeadershipList] = useState<LeadershipProfile[]>(() =>
+    mergeGenericCollections<LeadershipProfile>(
+      cachedLeadership ?? DEFAULT_LEADERSHIP,
+      [],
+      LEADERSHIP_OVERRIDES_KEY,
+      LEADERSHIP_DELETED_KEY
+    ).sort((a, b) => a.seniorityRank - b.seniorityRank)
   );
   const [leadershipReady, setLeadershipReady] = useState<boolean>(() => cachedLeadership !== null);
-  const [schoolLogos, setSchoolLogos] = useState<SchoolLogoEntry[]>(() => readCachedLogos() ?? []);
+  const [schoolLogos, setSchoolLogos] = useState<SchoolLogoEntry[]>(() =>
+    mergeGenericCollections(readCachedLogos() ?? [], [], LOGOS_OVERRIDES_KEY)
+  );
   const [legacyLogoIds, setLegacyLogoIds] = useState<string[]>([]);
   const [certificates, setCertificates] = useState<AppreciationCertificate[]>(() => {
     const cached = readCachedArray<AppreciationCertificate>(CERTIFICATES_CACHE_KEY);
     const source = cached ?? DEFAULT_CERTIFICATES;
-    return source.map((c) => {
+    const base = source.map((c) => {
       const approved = c.downloadApproved ?? true;
       return {
         ...c,
@@ -832,6 +1086,7 @@ export function useSchoolData() {
         approvalStatus: resolveApprovalStatus(c.approvalStatus, approved),
       };
     });
+    return mergeGenericCollections(base, [], CERTIFICATES_OVERRIDES_KEY);
   });
   const [registeredMobiles, setRegisteredMobiles] = useState<RegisteredMobileUser[]>(() => {
     const cached = readCachedArray<RegisteredMobileUser>(REG_MOBILES_CACHE_KEY);
@@ -886,8 +1141,173 @@ export function useSchoolData() {
   }, [certificates]);
 
   useEffect(() => {
+    writeCachedArray(NOTICES_CACHE_KEY, notices);
+  }, [notices]);
+
+  useEffect(() => {
+    writeCachedArray(HOLIDAYS_CACHE_KEY, holidays);
+  }, [holidays]);
+
+  useEffect(() => {
+    writeCachedArray(SYLLABUS_CACHE_KEY, syllabusList);
+  }, [syllabusList]);
+
+  useEffect(() => {
+    writeCachedArray(EXAMS_CACHE_KEY, examSchedules);
+  }, [examSchedules]);
+
+  useEffect(() => {
     saveCachedOccasions(occasions);
   }, [occasions]);
+
+  useEffect(() => {
+    saveCachedLogos(schoolLogos);
+  }, [schoolLogos]);
+
+  const recordDeletedIds = useCallback(
+    async (ids: string[]) => {
+      const cleanIds = ids.map((x) => String(x || '').trim()).filter(Boolean);
+      if (cleanIds.length === 0) return;
+      const set = readStringSet(PORTAL_DELETED_CACHE_KEY);
+      cleanIds.forEach((id) => set.add(id));
+      writeStringSet(PORTAL_DELETED_CACHE_KEY, set);
+      writeFlag(PORTAL_DELETED_PENDING_KEY, !hasFirestoreAdmin);
+
+      if (hasFirestoreAdmin && user) {
+        try {
+          await setDoc(doc(db, 'portal_sync', 'deleted_records'), {
+            deletedIds: Array.from(set).slice(-300),
+            updatedAt: serverTimestamp(),
+            updatedBy: user.uid,
+          });
+          writeFlag(PORTAL_DELETED_PENDING_KEY, false);
+        } catch (err) {
+          console.warn('Firestore delete registry sync note:', err);
+          writeFlag(PORTAL_DELETED_PENDING_KEY, true);
+        }
+      }
+    },
+    [hasFirestoreAdmin, user]
+  );
+
+  const syncMobilePassesForNumbers = useCallback(
+    async (
+      digitsList: string[],
+      snapshots?: {
+        staffSnapshot?: StaffMember[];
+        admSnapshot?: AdmissionRecord[];
+        mobSnapshot?: RegisteredMobileUser[];
+        certSnapshot?: AppreciationCertificate[];
+        msSnapshot?: MarksheetRecord[];
+      }
+    ) => {
+      if (!hasFirestoreAdmin || !user) return;
+      const uniqueDigits = Array.from(
+        new Set(digitsList.map((d) => normalizeMobileDigits(d)).filter((d) => d.length === 10))
+      );
+      if (uniqueDigits.length === 0) return;
+
+      const admSource = snapshots?.admSnapshot ?? admissions;
+      const stSource = snapshots?.staffSnapshot ?? staffList;
+      const mobSource = snapshots?.mobSnapshot ?? registeredMobiles;
+      const certSource = snapshots?.certSnapshot ?? certificates;
+      const msSource = snapshots?.msSnapshot ?? marksheets;
+      const deletedSet = getEffectiveDeletedSet();
+
+      for (const digits of uniqueDigits) {
+        try {
+          const matchingAdmissions = admSource
+            .filter(
+              (a) =>
+                !deletedSet.has(a.id) &&
+                (a.status === 'Approved' || a.downloadApproved) &&
+                (normalizeMobileDigits(a.phone) === digits ||
+                  (a.alternatePhone && normalizeMobileDigits(a.alternatePhone) === digits))
+            )
+            .slice(0, 10);
+
+          const matchingStaff = stSource.find(
+            (s) =>
+              !deletedSet.has(s.id) &&
+              s.approvalStatus !== 'Rejected' &&
+              (s.approvalStatus === 'Approved' || s.downloadApproved) &&
+              (normalizeMobileDigits(s.mobileForIdCard) === digits ||
+                (s.alternateMobile && normalizeMobileDigits(s.alternateMobile) === digits))
+          );
+
+          const matchingCert = certSource.find((c) => {
+            if (deletedSet.has(c.id)) return false;
+            const st = resolveApprovalStatus(c.approvalStatus, c.downloadApproved ?? false);
+            return (
+              st === 'Approved' &&
+              (normalizeMobileDigits(c.mobile) === digits ||
+                (c.alternateMobile && normalizeMobileDigits(c.alternateMobile) === digits))
+            );
+          });
+
+          const matchingMs = msSource.find((m) => {
+            if (deletedSet.has(m.id)) return false;
+            const st = resolveApprovalStatus(m.approvalStatus, m.downloadApproved ?? m.isPublished);
+            return (
+              st === 'Approved' &&
+              (normalizeMobileDigits(m.mobile) === digits ||
+                (m.alternateMobile && normalizeMobileDigits(m.alternateMobile) === digits))
+            );
+          });
+
+          const matchingMob = mobSource.find(
+            (m) =>
+              !deletedSet.has(m.id) &&
+              (normalizeMobileDigits(m.mobile) === digits ||
+                (m.alternateMobile && normalizeMobileDigits(m.alternateMobile) === digits))
+          );
+
+          const isActive =
+            matchingAdmissions.length > 0 ||
+            Boolean(matchingStaff) ||
+            Boolean(matchingCert) ||
+            Boolean(matchingMs) ||
+            Boolean(matchingMob && matchingMob.isActive);
+
+          const fullName =
+            matchingAdmissions[0]?.studentName ||
+            matchingStaff?.name ||
+            matchingCert?.recipientName ||
+            matchingMs?.studentName ||
+            matchingMob?.fullName ||
+            'School Portal User';
+
+          const role: RegisteredMobileUser['role'] = matchingAdmissions.length
+            ? 'Student'
+            : matchingStaff
+            ? matchingStaff.teacherType === 'Principal'
+              ? 'Principal'
+              : 'Teacher'
+            : matchingCert
+            ? matchingCert.recipientRole
+            : matchingMs
+            ? 'Student'
+            : matchingMob?.role || 'Student';
+
+          const passKey = await sha256MobilePassId(digits);
+          await setDoc(doc(db, 'mobile_passes', passKey), {
+            isActive,
+            fullName: fullName.slice(0, 100),
+            role,
+            approvedAdmissions: matchingAdmissions.map((a) => ({
+              id: a.id,
+              ...buildAdmissionFirestoreFields(a),
+            })),
+            updatedAt: serverTimestamp(),
+            updatedBy: user.uid,
+          });
+        } catch (err) {
+          console.warn('Mobile pass sync note:', err);
+        }
+      }
+    },
+    [hasFirestoreAdmin, user, admissions, staffList, registeredMobiles, certificates, marksheets]
+  );
 
   // Hydrate durable public staff edits/deletions from backend server
   useEffect(() => {
@@ -922,8 +1342,39 @@ export function useSchoolData() {
 
     unsubs.push(
       onSnapshot(
+        doc(db, 'portal_sync', 'deleted_records'),
+        (snap) => {
+          if (!snap.exists()) return;
+          const raw = snap.data() as { deletedIds?: unknown };
+          const cloudDeleted = Array.isArray(raw?.deletedIds) ? raw.deletedIds.map(String) : [];
+          if (cloudDeleted.length === 0) return;
+
+          const nextSet = readStringSet(PORTAL_DELETED_CACHE_KEY);
+          cloudDeleted.forEach((id) => nextSet.add(id));
+          writeStringSet(PORTAL_DELETED_CACHE_KEY, nextSet);
+
+          setStaffList((prev) => prev.filter((item) => !nextSet.has(item.id)));
+          setAdmissions((prev) => prev.filter((item) => !nextSet.has(item.id)));
+          setNotices((prev) => prev.filter((item) => !nextSet.has(item.id)));
+          setHolidays((prev) => prev.filter((item) => !nextSet.has(item.id)));
+          setSyllabusList((prev) => prev.filter((item) => !nextSet.has(item.id)));
+          setExamSchedules((prev) => prev.filter((item) => !nextSet.has(item.id)));
+          setMarksheets((prev) => prev.filter((item) => !nextSet.has(item.id)));
+          setOccasions((prev) => prev.filter((item) => !nextSet.has(item.id)));
+          setLeadershipList((prev) => prev.filter((item) => !nextSet.has(item.id)));
+          setCertificates((prev) => prev.filter((item) => !nextSet.has(item.id)));
+          setRegisteredMobiles((prev) => prev.filter((item) => !nextSet.has(item.id)));
+          setSchoolLogos((prev) => prev.filter((item) => !nextSet.has(item.id)));
+        },
+        (err) => console.warn('Deleted registry sync note:', err.message)
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
         doc(db, 'school_settings', 'main'),
         (snap) => {
+          if (readFlag(SETTINGS_PENDING_KEY)) return;
           if (snap.exists()) {
             const data = snap.data() as SchoolSettings;
             const resolvedSig =
@@ -971,10 +1422,9 @@ export function useSchoolData() {
               updatedAtMs,
             };
           });
-          setStaffList((prev) => {
-            const base = cloudItems.length > 0 ? DEFAULT_STAFF : prev;
-            return mergeStaffCollections(base, cloudItems, serverStaffOverridesRef.current);
-          });
+          setStaffList(
+            mergeStaffCollections(DEFAULT_STAFF, cloudItems, serverStaffOverridesRef.current)
+          );
         },
         (err) => console.warn('Staff sync note:', err.message)
       )
@@ -984,11 +1434,16 @@ export function useSchoolData() {
       onSnapshot(
         query(collection(db, 'notices'), limit(50)),
         (snap) => {
-          if (!snap.empty) {
-            setNotices(
-              snap.docs.map((d) => ({ ...(d.data() as Omit<SchoolNotice, 'id'>), id: d.id }))
-            );
-          }
+          const cloudItems = snap.docs.map((d) => {
+            const raw = d.data() as Omit<SchoolNotice, 'id'> & {
+              updatedAt?: { toMillis?: () => number } | null;
+            };
+            return {
+              item: { ...raw, id: d.id },
+              updatedAtMs: typeof raw.updatedAt?.toMillis === 'function' ? raw.updatedAt.toMillis() : 0,
+            };
+          });
+          setNotices(mergeGenericCollections(DEFAULT_NOTICES, cloudItems, NOTICES_OVERRIDES_KEY));
         },
         (err) => console.warn('Notices sync note:', err.message)
       )
@@ -998,14 +1453,22 @@ export function useSchoolData() {
       onSnapshot(
         query(collection(db, 'holidays'), limit(60)),
         (snap) => {
-          if (!snap.empty) {
-            const items = snap.docs.map((d) => ({
-              ...(d.data() as Omit<HolidayEntry, 'id'>),
-              id: d.id,
-            }));
-            items.sort((a, b) => a.startDate.localeCompare(b.startDate));
-            setHolidays(items);
-          }
+          const cloudItems = snap.docs.map((d) => {
+            const raw = d.data() as Omit<HolidayEntry, 'id'> & {
+              updatedAt?: { toMillis?: () => number } | null;
+            };
+            return {
+              item: { ...raw, id: d.id },
+              updatedAtMs: typeof raw.updatedAt?.toMillis === 'function' ? raw.updatedAt.toMillis() : 0,
+            };
+          });
+          const merged = mergeGenericCollections(
+            DEFAULT_HOLIDAYS,
+            cloudItems,
+            HOLIDAYS_OVERRIDES_KEY
+          );
+          merged.sort((a, b) => a.startDate.localeCompare(b.startDate));
+          setHolidays(merged);
         },
         (err) => console.warn('Holidays sync note:', err.message)
       )
@@ -1015,11 +1478,18 @@ export function useSchoolData() {
       onSnapshot(
         query(collection(db, 'syllabus'), limit(60)),
         (snap) => {
-          if (!snap.empty) {
-            setSyllabusList(
-              snap.docs.map((d) => ({ ...(d.data() as Omit<SyllabusEntry, 'id'>), id: d.id }))
-            );
-          }
+          const cloudItems = snap.docs.map((d) => {
+            const raw = d.data() as Omit<SyllabusEntry, 'id'> & {
+              updatedAt?: { toMillis?: () => number } | null;
+            };
+            return {
+              item: { ...raw, id: d.id },
+              updatedAtMs: typeof raw.updatedAt?.toMillis === 'function' ? raw.updatedAt.toMillis() : 0,
+            };
+          });
+          setSyllabusList(
+            mergeGenericCollections(DEFAULT_SYLLABUS, cloudItems, SYLLABUS_OVERRIDES_KEY)
+          );
         },
         (err) => console.warn('Syllabus sync note:', err.message)
       )
@@ -1029,21 +1499,25 @@ export function useSchoolData() {
       onSnapshot(
         query(collection(db, 'exam_schedules'), limit(40)),
         (snap) => {
-          if (!snap.empty) {
-            setExamSchedules(
-              snap.docs.map((d) => {
-                const raw = d.data() as Omit<ExamSchedule, 'id'>;
-                const approved = raw.downloadApproved ?? true;
-                const approvalStatus = resolveApprovalStatus(raw.approvalStatus, approved);
-                return {
-                  ...raw,
-                  id: d.id,
-                  downloadApproved: approvalStatus === 'Approved',
-                  approvalStatus,
-                };
-              })
-            );
-          }
+          const cloudItems = snap.docs.map((d) => {
+            const raw = d.data() as Omit<ExamSchedule, 'id'> & {
+              updatedAt?: { toMillis?: () => number } | null;
+            };
+            const approved = raw.downloadApproved ?? true;
+            const approvalStatus = resolveApprovalStatus(raw.approvalStatus, approved);
+            return {
+              item: {
+                ...raw,
+                id: d.id,
+                downloadApproved: approvalStatus === 'Approved',
+                approvalStatus,
+              },
+              updatedAtMs: typeof raw.updatedAt?.toMillis === 'function' ? raw.updatedAt.toMillis() : 0,
+            };
+          });
+          setExamSchedules(
+            mergeGenericCollections(DEFAULT_EXAM_SCHEDULES, cloudItems, EXAMS_OVERRIDES_KEY)
+          );
         },
         (err) => console.warn('Exam schedules sync note:', err.message)
       )
@@ -1053,28 +1527,23 @@ export function useSchoolData() {
       onSnapshot(
         query(collection(db, 'occasions'), limit(40)),
         (snap) => {
-          const deletedIds = readDeletedOccasionIds();
-          if (!snap.empty) {
-            const merged = new Map<string, OccasionPhoto>();
-            DEFAULT_OCCASIONS.forEach((d) => {
-              if (!deletedIds.has(d.id)) merged.set(d.id, d);
-            });
-            snap.docs.forEach((d) => {
-              if (!deletedIds.has(d.id)) {
-                merged.set(d.id, {
-                  ...(d.data() as Omit<OccasionPhoto, 'id'>),
-                  id: d.id,
-                });
-              }
-            });
-            const items = Array.from(merged.values()).sort((a, b) =>
-              b.eventDate.localeCompare(a.eventDate)
-            );
-            setOccasions(items);
-            saveCachedOccasions(items);
-          } else if (readCachedOccasions() === null) {
-            setOccasions(DEFAULT_OCCASIONS.filter((d) => !deletedIds.has(d.id)));
-          }
+          const cloudItems = snap.docs.map((d) => {
+            const raw = d.data() as Omit<OccasionPhoto, 'id'> & {
+              updatedAt?: { toMillis?: () => number } | null;
+            };
+            return {
+              item: { ...raw, id: d.id },
+              updatedAtMs: typeof raw.updatedAt?.toMillis === 'function' ? raw.updatedAt.toMillis() : 0,
+            };
+          });
+          const items = mergeGenericCollections(
+            DEFAULT_OCCASIONS,
+            cloudItems,
+            OCCASIONS_OVERRIDES_KEY,
+            OCCASIONS_DELETED_KEY
+          ).sort((a, b) => b.eventDate.localeCompare(a.eventDate));
+          setOccasions(items);
+          saveCachedOccasions(items);
         },
         (err) => console.warn('Occasions sync note:', err.message)
       )
@@ -1088,35 +1557,31 @@ export function useSchoolData() {
       onSnapshot(
         query(collection(db, 'leadership'), limit(20)),
         (snap) => {
-          const deletedIds = readDeletedLeadershipIds();
-          if (!snap.empty) {
-            const cloudMap = new Map<string, LeadershipProfile>();
-            snap.docs.forEach((d) => {
-              const raw = d.data() as Omit<LeadershipProfile, 'id'>;
-              const isPrincipalLeader =
-                d.id === 'leader-principal' || raw.authorityLevel === 'Principal';
-              const needsPrincipalFix = isPrincipalLeader && raw.name === 'Smt. Sunita Kumari';
-              cloudMap.set(d.id, {
+          const cloudItems = snap.docs.map((d) => {
+            const raw = d.data() as Omit<LeadershipProfile, 'id'> & {
+              updatedAt?: { toMillis?: () => number } | null;
+            };
+            const isPrincipalLeader =
+              d.id === 'leader-principal' || raw.authorityLevel === 'Principal';
+            const needsPrincipalFix = isPrincipalLeader && raw.name === 'Smt. Sunita Kumari';
+            return {
+              item: {
                 ...raw,
                 id: d.id,
                 name: needsPrincipalFix ? DEFAULT_PRINCIPAL_NAME : raw.name,
                 nameHi: needsPrincipalFix ? DEFAULT_PRINCIPAL_NAME_HI : raw.nameHi,
-              });
-            });
-            const merged = new Map<string, LeadershipProfile>();
-            DEFAULT_LEADERSHIP.forEach((d) => {
-              if (!deletedIds.has(d.id)) merged.set(d.id, d);
-            });
-            cloudMap.forEach((val, key) => merged.set(key, val));
-            const sorted = Array.from(merged.values()).sort(
-              (a, b) => a.seniorityRank - b.seniorityRank
-            );
-            setLeadershipList(sorted);
-            saveCachedLeadership(sorted);
-          } else if (!readCachedLeadership()) {
-            const defaults = DEFAULT_LEADERSHIP.filter((d) => !deletedIds.has(d.id));
-            setLeadershipList(defaults);
-          }
+              },
+              updatedAtMs: typeof raw.updatedAt?.toMillis === 'function' ? raw.updatedAt.toMillis() : 0,
+            };
+          });
+          const sorted = mergeGenericCollections(
+            DEFAULT_LEADERSHIP,
+            cloudItems,
+            LEADERSHIP_OVERRIDES_KEY,
+            LEADERSHIP_DELETED_KEY
+          ).sort((a, b) => a.seniorityRank - b.seniorityRank);
+          setLeadershipList(sorted);
+          saveCachedLeadership(sorted);
           setLeadershipReady(true);
         },
         (err) => {
@@ -1130,17 +1595,23 @@ export function useSchoolData() {
       onSnapshot(
         query(collection(db, 'school_logos'), limit(25)),
         (snap) => {
-          const logos: SchoolLogoEntry[] = [];
+          const logos: Array<{ item: SchoolLogoEntry; updatedAtMs: number }> = [];
           const staleIds: string[] = [];
           snap.docs.forEach((d) => {
             const raw = d.data() as Omit<SchoolLogoEntry, 'id'> & {
               createdAt?: { toMillis?: () => number } | null;
+              updatedAt?: { toMillis?: () => number } | null;
             };
             const createdAtMs =
               typeof raw.createdAt?.toMillis === 'function' ? raw.createdAt.toMillis() : 0;
+            const updatedAtMs =
+              typeof raw.updatedAt?.toMillis === 'function' ? raw.updatedAt.toMillis() : createdAtMs;
             const isLegacyLogo =
               !raw.logoDataUrl ||
               raw.logoDataUrl.includes('IMG_65fcd7d3') ||
+              raw.logoDataUrl.includes(
+                'Meta_AI_gangauli_simri_school_logo_cutout_20261215_125211_e7a9806d'
+              ) ||
               (!d.metadata.hasPendingWrites &&
                 ((createdAtMs > 0 && createdAtMs < LEGACY_LOGO_CUTOFF_MS) ||
                   createdAtMs === 0));
@@ -1148,16 +1619,20 @@ export function useSchoolData() {
               staleIds.push(d.id);
             } else {
               logos.push({
-                label: raw.label,
-                logoDataUrl: raw.logoDataUrl,
-                isActive: raw.isActive,
-                id: d.id,
+                item: {
+                  label: raw.label,
+                  logoDataUrl: raw.logoDataUrl,
+                  isActive: raw.isActive,
+                  id: d.id,
+                },
+                updatedAtMs,
               });
             }
           });
           setLegacyLogoIds(staleIds);
-          setSchoolLogos(logos);
-          saveCachedLogos(logos);
+          const merged = mergeGenericCollections([], logos, LOGOS_OVERRIDES_KEY);
+          setSchoolLogos(merged);
+          saveCachedLogos(merged);
         },
         (err) => console.warn('School logos sync note:', err.message)
       )
@@ -1167,31 +1642,34 @@ export function useSchoolData() {
       onSnapshot(
         query(collection(db, 'certificates'), limit(50)),
         (snap) => {
-          if (!snap.empty) {
-            const cloudItems: AppreciationCertificate[] = snap.docs.map((d) => {
-              const raw = d.data() as Omit<AppreciationCertificate, 'id'>;
-              const needsPrincipalFix =
-                raw.recipientRole === 'Principal' && raw.recipientName === 'Smt. Sunita Kumari';
-              const approved = raw.downloadApproved ?? true;
-              const approvalStatus = resolveApprovalStatus(raw.approvalStatus, approved);
-              return {
+          const cloudItems = snap.docs.map((d) => {
+            const raw = d.data() as Omit<AppreciationCertificate, 'id'> & {
+              updatedAt?: { toMillis?: () => number } | null;
+            };
+            const needsPrincipalFix =
+              raw.recipientRole === 'Principal' && raw.recipientName === 'Smt. Sunita Kumari';
+            const approved = raw.downloadApproved ?? true;
+            const approvalStatus = resolveApprovalStatus(raw.approvalStatus, approved);
+            return {
+              item: {
                 ...raw,
                 id: d.id,
                 recipientName: needsPrincipalFix ? DEFAULT_PRINCIPAL_NAME : raw.recipientName,
                 recipientNameHi: needsPrincipalFix ? DEFAULT_PRINCIPAL_NAME_HI : raw.recipientNameHi,
                 downloadApproved: approvalStatus === 'Approved',
                 approvalStatus,
-              };
-            });
-            setCertificates([
-              ...cloudItems,
-              ...DEFAULT_CERTIFICATES.map((c) => ({
-                ...c,
-                downloadApproved: true,
-                approvalStatus: 'Approved' as ApprovalStatus,
-              })),
-            ]);
-          }
+              },
+              updatedAtMs: typeof raw.updatedAt?.toMillis === 'function' ? raw.updatedAt.toMillis() : 0,
+            };
+          });
+          const defaultCerts = DEFAULT_CERTIFICATES.map((c) => ({
+            ...c,
+            downloadApproved: true,
+            approvalStatus: 'Approved' as ApprovalStatus,
+          }));
+          setCertificates(
+            mergeGenericCollections(defaultCerts, cloudItems, CERTIFICATES_OVERRIDES_KEY)
+          );
         },
         (err) => console.warn('Certificates sync note:', err.message)
       )
@@ -1214,21 +1692,36 @@ export function useSchoolData() {
     const unsubMarksheets = onSnapshot(
       marksheetsQ,
       (snap) => {
-        if (!snap.empty) {
-          setMarksheets(
-            snap.docs.map((d) => {
-              const raw = d.data() as Omit<MarksheetRecord, 'id'>;
-              const approved = raw.downloadApproved ?? raw.isPublished;
-              const approvalStatus = resolveApprovalStatus(raw.approvalStatus, approved);
-              return {
-                ...raw,
-                id: d.id,
-                downloadApproved: approvalStatus === 'Approved',
-                approvalStatus,
-              };
-            })
-          );
-        }
+        const cloudItems = snap.docs.map((d) => {
+          const raw = d.data() as Omit<MarksheetRecord, 'id'> & {
+            updatedAt?: { toMillis?: () => number } | null;
+          };
+          const approved = raw.downloadApproved ?? raw.isPublished;
+          const approvalStatus = resolveApprovalStatus(raw.approvalStatus, approved);
+          return {
+            item: {
+              ...raw,
+              id: d.id,
+              downloadApproved: approvalStatus === 'Approved',
+              approvalStatus,
+            },
+            updatedAtMs: typeof raw.updatedAt?.toMillis === 'function' ? raw.updatedAt.toMillis() : 0,
+          };
+        });
+        const baseMarksheets = [
+          ...DEFAULT_MARKSHEETS.map((m) => {
+            const approved = m.downloadApproved ?? m.isPublished;
+            return {
+              ...m,
+              downloadApproved: approved,
+              approvalStatus: resolveApprovalStatus(m.approvalStatus, approved),
+            };
+          }),
+          ...SEEDED_EXTRA_MARKSHEETS,
+        ];
+        setMarksheets(
+          mergeGenericCollections(baseMarksheets, cloudItems, MARKSHEETS_OVERRIDES_KEY)
+        );
       },
       (err) => console.warn('Marksheets sync note:', err.message)
     );
@@ -1297,32 +1790,296 @@ export function useSchoolData() {
     };
   }, [authReady, user, hasFirestoreAdmin]);
 
-  // Flush any pending local/Admin-credential edits to Firestore whenever a Google-verified Admin signs in
+  // Retry any offline pending public submissions automatically when back online
+  useEffect(() => {
+    const flushPublicPending = async () => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const creatorId = user?.uid || 'public-portal';
+
+      const pendingAdm = readOverridesMap<AdmissionRecord>(ADM_OVERRIDES_KEY);
+      for (const [id, item] of Object.entries(pendingAdm)) {
+        if (!item?.pendingCloudSync || !item.data || item.data.status !== 'Pending') continue;
+        try {
+          const fsFields = buildAdmissionFirestoreFields({
+            ...item.data,
+            status: 'Pending',
+            approvalStatus: 'Pending',
+            downloadApproved: false,
+          });
+          await setDoc(doc(db, 'admissions', id), {
+            ...fsFields,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            createdBy: creatorId,
+          });
+          saveOverrideRecord(ADM_OVERRIDES_KEY, id, item.data, false, item.updatedAtMs);
+        } catch {
+          // retry later
+        }
+      }
+
+      const pendingStaff = readOverridesMap<StaffMember>(STAFF_OVERRIDES_KEY);
+      for (const [id, item] of Object.entries(pendingStaff)) {
+        if (
+          !item?.pendingCloudSync ||
+          !item.data ||
+          item.data.approvalStatus !== 'Pending' ||
+          item.data.isActive
+        ) {
+          continue;
+        }
+        try {
+          const fsFields = buildStaffFirestoreFields({
+            ...item.data,
+            isActive: false,
+            downloadApproved: false,
+            approvalStatus: 'Pending',
+          });
+          await setDoc(doc(db, 'staff_public', id), {
+            ...fsFields,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            createdBy: creatorId,
+          });
+          saveOverrideRecord(STAFF_OVERRIDES_KEY, id, item.data, false, item.updatedAtMs);
+        } catch {
+          // retry later
+        }
+      }
+
+      const pendingExams = readOverridesMap<ExamSchedule>(EXAMS_OVERRIDES_KEY);
+      for (const [id, item] of Object.entries(pendingExams)) {
+        if (!item?.pendingCloudSync || !item.data || item.data.approvalStatus !== 'Pending') continue;
+        try {
+          const fsFields = buildExamFirestoreFields({
+            ...item.data,
+            downloadApproved: false,
+            approvalStatus: 'Pending',
+          });
+          await setDoc(doc(db, 'exam_schedules', id), {
+            ...fsFields,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            createdBy: creatorId,
+          });
+          saveOverrideRecord(EXAMS_OVERRIDES_KEY, id, item.data, false, item.updatedAtMs);
+        } catch {
+          // retry later
+        }
+      }
+
+      const pendingMs = readOverridesMap<MarksheetRecord>(MARKSHEETS_OVERRIDES_KEY);
+      for (const [id, item] of Object.entries(pendingMs)) {
+        if (
+          !item?.pendingCloudSync ||
+          !item.data ||
+          item.data.isPublished ||
+          item.data.approvalStatus !== 'Pending'
+        ) {
+          continue;
+        }
+        try {
+          const fsFields = buildMarksheetFirestoreFields({
+            ...item.data,
+            isPublished: false,
+            downloadApproved: false,
+            approvalStatus: 'Pending',
+          });
+          await setDoc(doc(db, 'marksheets', id), {
+            ...fsFields,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            createdBy: creatorId,
+          });
+          saveOverrideRecord(MARKSHEETS_OVERRIDES_KEY, id, item.data, false, item.updatedAtMs);
+        } catch {
+          // retry later
+        }
+      }
+
+      const pendingCerts = readOverridesMap<AppreciationCertificate>(CERTIFICATES_OVERRIDES_KEY);
+      for (const [id, item] of Object.entries(pendingCerts)) {
+        if (!item?.pendingCloudSync || !item.data || item.data.approvalStatus !== 'Pending') continue;
+        try {
+          const fsFields = buildCertificateFirestoreFields({
+            ...item.data,
+            downloadApproved: false,
+            approvalStatus: 'Pending',
+          });
+          await setDoc(doc(db, 'certificates', id), {
+            ...fsFields,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            createdBy: creatorId,
+          });
+          saveOverrideRecord(CERTIFICATES_OVERRIDES_KEY, id, item.data, false, item.updatedAtMs);
+        } catch {
+          // retry later
+        }
+      }
+    };
+
+    const timer = setTimeout(() => {
+      flushPublicPending();
+    }, 1200);
+    window.addEventListener('online', flushPublicPending);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('online', flushPublicPending);
+    };
+  }, [user]);
+
+  // Flush ALL pending local/Admin-credential edits & sync mobile passes whenever Google Admin is active
   useEffect(() => {
     if (!hasFirestoreAdmin || !user) return;
     let cancelled = false;
 
     const flushPending = async () => {
-      const pendingStaff = readOverridesMap<StaffMember>(STAFF_OVERRIDES_KEY);
-      for (const [id, item] of Object.entries(pendingStaff)) {
-        if (cancelled || !item?.pendingCloudSync || !item.data) continue;
+      let syncedCount = 0;
+
+      if (readFlag(PORTAL_DELETED_PENDING_KEY)) {
         try {
-          const ref = doc(db, 'staff_public', id);
+          const set = readStringSet(PORTAL_DELETED_CACHE_KEY);
+          await setDoc(doc(db, 'portal_sync', 'deleted_records'), {
+            deletedIds: Array.from(set).slice(-300),
+            updatedAt: serverTimestamp(),
+            updatedBy: user.uid,
+          });
+          writeFlag(PORTAL_DELETED_PENDING_KEY, false);
+          syncedCount += 1;
+        } catch {
+          // retry next session
+        }
+      }
+
+      if (readFlag(SETTINGS_PENDING_KEY)) {
+        const cachedS = readCachedSettings();
+        if (cachedS) {
+          try {
+            await setDoc(doc(db, 'school_settings', 'main'), {
+              ...buildSettingsFirestoreFields(cachedS),
+              updatedAt: serverTimestamp(),
+              updatedBy: user.uid,
+            });
+            writeFlag(SETTINGS_PENDING_KEY, false);
+            syncedCount += 1;
+          } catch {
+            // retry next session
+          }
+        }
+      }
+
+      const upsertPendingCollection = async <T extends { id: string }>(
+        overridesKey: string,
+        collectionName: string,
+        buildFields: (item: T) => Record<string, any>,
+        usesUpdatedByOnly = false
+      ) => {
+        const pendingMap = readOverridesMap<T>(overridesKey);
+        for (const [id, entry] of Object.entries(pendingMap)) {
+          if (cancelled || !entry?.pendingCloudSync || !entry.data) continue;
+          try {
+            const ref = doc(db, collectionName, id);
+            const snap = await getDoc(ref);
+            const fields = buildFields(entry.data);
+            if (snap.exists()) {
+              await updateDoc(ref, {
+                ...fields,
+                updatedAt: serverTimestamp(),
+                ...(usesUpdatedByOnly ? { updatedBy: user.uid } : {}),
+              });
+            } else {
+              await setDoc(ref, {
+                ...fields,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+                ...(usesUpdatedByOnly ? { updatedBy: user.uid } : { createdBy: user.uid }),
+              });
+            }
+            saveOverrideRecord(overridesKey, id, entry.data, false, entry.updatedAtMs);
+            syncedCount += 1;
+          } catch {
+            // keep pendingCloudSync true for retry
+          }
+        }
+      };
+
+      await upsertPendingCollection<StaffMember>(
+        STAFF_OVERRIDES_KEY,
+        'staff_public',
+        buildStaffFirestoreFields
+      );
+      await upsertPendingCollection<AdmissionRecord>(
+        ADM_OVERRIDES_KEY,
+        'admissions',
+        buildAdmissionFirestoreFields
+      );
+      await upsertPendingCollection<SchoolNotice>(
+        NOTICES_OVERRIDES_KEY,
+        'notices',
+        buildNoticeFirestoreFields
+      );
+      await upsertPendingCollection<HolidayEntry>(
+        HOLIDAYS_OVERRIDES_KEY,
+        'holidays',
+        buildHolidayFirestoreFields
+      );
+      await upsertPendingCollection<SyllabusEntry>(
+        SYLLABUS_OVERRIDES_KEY,
+        'syllabus',
+        buildSyllabusFirestoreFields
+      );
+      await upsertPendingCollection<ExamSchedule>(
+        EXAMS_OVERRIDES_KEY,
+        'exam_schedules',
+        buildExamFirestoreFields
+      );
+      await upsertPendingCollection<MarksheetRecord>(
+        MARKSHEETS_OVERRIDES_KEY,
+        'marksheets',
+        buildMarksheetFirestoreFields
+      );
+      await upsertPendingCollection<AppreciationCertificate>(
+        CERTIFICATES_OVERRIDES_KEY,
+        'certificates',
+        buildCertificateFirestoreFields
+      );
+      await upsertPendingCollection<OccasionPhoto>(
+        OCCASIONS_OVERRIDES_KEY,
+        'occasions',
+        buildOccasionFirestoreFields
+      );
+      await upsertPendingCollection<LeadershipProfile>(
+        LEADERSHIP_OVERRIDES_KEY,
+        'leadership',
+        buildLeadershipFirestoreFields
+      );
+
+      const pendingLogos = readOverridesMap<SchoolLogoEntry>(LOGOS_OVERRIDES_KEY);
+      for (const [id, entry] of Object.entries(pendingLogos)) {
+        if (cancelled || !entry?.pendingCloudSync || !entry.data) continue;
+        try {
+          const ref = doc(db, 'school_logos', id);
           const snap = await getDoc(ref);
-          const fields = buildStaffFirestoreFields(item.data);
+          const logoFields = {
+            label: entry.data.label.slice(0, 100),
+            logoDataUrl: entry.data.logoDataUrl.slice(0, 250000),
+            isActive: Boolean(entry.data.isActive),
+          };
           if (snap.exists()) {
-            await updateDoc(ref, { ...fields, updatedAt: serverTimestamp() });
+            await updateDoc(ref, { ...logoFields, updatedAt: serverTimestamp() });
           } else {
             await setDoc(ref, {
-              ...fields,
+              ...logoFields,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
               createdBy: user.uid,
             });
           }
-          saveOverrideRecord(STAFF_OVERRIDES_KEY, id, item.data, false, item.updatedAtMs);
+          saveOverrideRecord(LOGOS_OVERRIDES_KEY, id, entry.data, false, entry.updatedAtMs);
+          syncedCount += 1;
         } catch {
-          // keep pendingCloudSync true for next retry
+          // keep pending
         }
       }
 
@@ -1333,29 +2090,6 @@ export function useSchoolData() {
           await deleteDoc(doc(db, 'staff_public', id));
         } catch {
           // ignore
-        }
-      }
-
-      const pendingAdm = readOverridesMap<AdmissionRecord>(ADM_OVERRIDES_KEY);
-      for (const [id, item] of Object.entries(pendingAdm)) {
-        if (cancelled || !item?.pendingCloudSync || !item.data) continue;
-        try {
-          const ref = doc(db, 'admissions', id);
-          const snap = await getDoc(ref);
-          const fields = buildAdmissionFirestoreFields(item.data);
-          if (snap.exists()) {
-            await updateDoc(ref, { ...fields, updatedAt: serverTimestamp() });
-          } else {
-            await setDoc(ref, {
-              ...fields,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-              createdBy: user.uid,
-            });
-          }
-          saveOverrideRecord(ADM_OVERRIDES_KEY, id, item.data, false, item.updatedAtMs);
-        } catch {
-          // keep pendingCloudSync true for next retry
         }
       }
 
@@ -1387,9 +2121,38 @@ export function useSchoolData() {
             createdBy: user.uid,
           });
           saveOverrideRecord(REG_MOBILES_OVERRIDES_KEY, id, m, false, item.updatedAtMs);
+          syncedCount += 1;
         } catch {
           // keep pendingCloudSync true
         }
+      }
+
+      const deletedMobs = readStringSet(REG_MOBILES_DELETED_KEY);
+      for (const id of deletedMobs) {
+        if (cancelled) break;
+        try {
+          await deleteDoc(doc(db, 'registered_mobiles', id));
+        } catch {
+          // ignore
+        }
+      }
+
+      // Sync SHA-256 mobile verification passes for all approved students & registered mobiles
+      const allNumbers = new Set<string>();
+      admissions.forEach((a) => {
+        if (a.phone) allNumbers.add(a.phone);
+        if (a.alternatePhone) allNumbers.add(a.alternatePhone);
+      });
+      registeredMobiles.forEach((m) => {
+        if (m.mobile) allNumbers.add(m.mobile);
+        if (m.alternateMobile) allNumbers.add(m.alternateMobile);
+      });
+      await syncMobilePassesForNumbers(Array.from(allNumbers));
+
+      if (!cancelled && syncedCount > 0) {
+        setCloudNotice(
+          `Synced ${syncedCount} pending change(s) to Cloud Firestore! सभी बदलाव क्लाउड पर सिंक हो गए हैं।`
+        );
       }
     };
 
@@ -1756,11 +2519,31 @@ export function useSchoolData() {
         prevMobiles: prevNums,
         nextMobiles: nextNums,
       }).catch(() => {});
+
+      const affectedNums = Array.from(new Set([...prevNums, ...nextNums]));
+      if (params.deleted && matchedIds.length > 0) {
+        recordDeletedIds(matchedIds).catch(() => {});
+      }
+      if (hasFirestoreAdmin && user && affectedNums.length > 0) {
+        syncMobilePassesForNumbers(affectedNums, {
+          staffSnapshot: params.nextStaffList,
+          admSnapshot: params.nextAdmissions,
+          mobSnapshot: updatedMobilesList,
+        }).catch(() => {});
+      }
     },
-    [registeredMobiles, hasFirestoreAdmin, user, isMobileUsedElsewhere, verifiedDownloadUser]
+    [
+      registeredMobiles,
+      hasFirestoreAdmin,
+      user,
+      isMobileUsedElsewhere,
+      verifiedDownloadUser,
+      recordDeletedIds,
+      syncMobilePassesForNumbers,
+    ]
   );
 
-  // Registered Mobile Verification for Downloads (checks live records & replaced-mobile blocklist)
+  // Registered Mobile Verification for Downloads (checks live records, SHA-256 cloud mobile passes & blocklist)
   const verifyMobileForDownload = useCallback(
     async (
       mobileInput: string
@@ -1863,6 +2646,48 @@ export function useSchoolData() {
         };
         setVerifiedDownloadUser(verifiedObj);
         return { verified: true, user: verifiedObj };
+      }
+
+      // Check Firestore SHA-256 mobile pass lookup (works across ais-dev, ais-pre & PWA without PII listing)
+      try {
+        const passKey = await sha256MobilePassId(mobile);
+        const passSnap = await getDoc(doc(db, 'mobile_passes', passKey));
+        if (passSnap.exists()) {
+          const passData = passSnap.data() as {
+            isActive?: boolean;
+            fullName?: string;
+            role?: string;
+            approvedAdmissions?: Array<AdmissionRecord>;
+          };
+          if (passData.isActive === false) {
+            return {
+              verified: false,
+              error:
+                'यह मोबाइल नंबर अब निष्क्रिय या बदल दिया गया है। कृपया नया रजिस्टर्ड मोबाइल नंबर दर्ज करें।',
+            };
+          }
+          if (passData.isActive) {
+            if (Array.isArray(passData.approvedAdmissions) && passData.approvedAdmissions.length > 0) {
+              const cloudAdmissions = passData.approvedAdmissions.map((a) =>
+                normalizeAdmissionItem(a)
+              );
+              setAdmissions((prev) => {
+                const map = new Map(prev.map((item) => [item.id, item]));
+                cloudAdmissions.forEach((item) => map.set(item.id, item));
+                return Array.from(map.values());
+              });
+            }
+            const verifiedObj = {
+              fullName: passData.fullName || 'School Portal User',
+              mobile,
+              role: passData.role || 'Student',
+            };
+            setVerifiedDownloadUser(verifiedObj);
+            return { verified: true, user: verifiedObj };
+          }
+        }
+      } catch {
+        // Continue to local blocklist & server fallback
       }
 
       // Check local replaced/deactivated blocklist before consulting server fallback
@@ -1986,6 +2811,7 @@ export function useSchoolData() {
             createdBy: user.uid,
           });
           saveOverrideRecord(REG_MOBILES_OVERRIDES_KEY, id, full, false, nowMs);
+          await syncMobilePassesForNumbers([...prevNums, ...nextNums], { mobSnapshot: nextList });
         } catch (err) {
           console.warn(`Firestore write note (registered_mobiles/${id}):`, err);
         }
@@ -1993,7 +2819,7 @@ export function useSchoolData() {
       setCloudNotice(`Registered mobile ${cleanMobile} saved.`);
       return full;
     },
-    [isAdmin, hasFirestoreAdmin, user, registeredMobiles, isMobileUsedElsewhere]
+    [isAdmin, hasFirestoreAdmin, user, registeredMobiles, isMobileUsedElsewhere, syncMobilePassesForNumbers]
   );
 
   const deleteRegisteredMobile = useCallback(
@@ -2007,6 +2833,7 @@ export function useSchoolData() {
       delSet.add(id);
       writeStringSet(REG_MOBILES_DELETED_KEY, delSet);
       removeOverrideRecord(REG_MOBILES_OVERRIDES_KEY, id);
+      await recordDeletedIds([id]);
 
       const removedDigits = Array.from(
         new Set(
@@ -2045,10 +2872,19 @@ export function useSchoolData() {
         } catch {
           // ignore local-only default
         }
+        await syncMobilePassesForNumbers(removedDigits, { mobSnapshot: nextList });
       }
       setCloudNotice('Registered mobile removed.');
     },
-    [isAdmin, hasFirestoreAdmin, registeredMobiles, isMobileUsedElsewhere, verifiedDownloadUser]
+    [
+      isAdmin,
+      hasFirestoreAdmin,
+      registeredMobiles,
+      isMobileUsedElsewhere,
+      verifiedDownloadUser,
+      recordDeletedIds,
+      syncMobilePassesForNumbers,
+    ]
   );
 
   // Staff CRUD + 3-State Approval + Class Teacher Assignment + Login Password
@@ -2122,47 +2958,55 @@ export function useSchoolData() {
         }).catch(() => {});
       }
 
-      if (!user || !user.emailVerified) {
-        setCloudNotice(
-          approvedBool
-            ? 'Staff member added & synced for Staff Portal login.'
-            : 'Staff I-Card request saved. Pending for Admin Approval.'
-        );
-        return { savedToCloud: false, member: newMember };
-      }
-
       const cloudApproved = hasFirestoreAdmin && !forcePending ? approvedBool : false;
       const cloudStatus: ApprovalStatus = cloudApproved ? 'Approved' : 'Pending';
       const cloudIsActive = hasFirestoreAdmin && !forcePending;
+      const creatorId = user?.emailVerified ? user.uid : 'public-portal';
+
+      // Save pending sync flag unless directly written by Firestore Admin
+      saveOverrideRecord(STAFF_OVERRIDES_KEY, id, newMember, true, nowMs);
 
       let savedToCloud = false;
-      try {
-        const fsFields = buildStaffFirestoreFields({
-          ...newMember,
-          isActive: cloudIsActive,
-          downloadApproved: cloudApproved,
-          approvalStatus: cloudStatus,
-        });
-        await setDoc(doc(db, 'staff_public', id), {
-          ...fsFields,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-          createdBy: user.uid,
-        });
-        savedToCloud = hasFirestoreAdmin;
-        saveOverrideRecord(STAFF_OVERRIDES_KEY, id, newMember, false, nowMs);
+      if (hasFirestoreAdmin || cloudStatus === 'Pending') {
+        try {
+          const fsFields = buildStaffFirestoreFields({
+            ...newMember,
+            isActive: cloudIsActive,
+            downloadApproved: cloudApproved,
+            approvalStatus: cloudStatus,
+          });
+          await setDoc(doc(db, 'staff_public', id), {
+            ...fsFields,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            createdBy: creatorId,
+          });
+          savedToCloud = true;
+          saveOverrideRecord(STAFF_OVERRIDES_KEY, id, newMember, !hasFirestoreAdmin && approvedBool, nowMs);
+          if (hasFirestoreAdmin && cloudApproved) {
+            syncMobilePassesForNumbers([newMember.mobileForIdCard || '', newMember.alternateMobile || ''], {
+              staffSnapshot: nextStaffList,
+            }).catch(() => {});
+          }
+          setCloudNotice(
+            cloudApproved
+              ? 'Staff member saved & synced to Cloud.'
+              : 'Staff I-Card form submitted & synced to Cloud — Pending for Admin Approval.'
+          );
+        } catch (err) {
+          console.warn(`Firestore create note (staff_public/${id}):`, err);
+          setCloudNotice('Staff I-Card form submitted & saved — Pending for Admin Approval.');
+        }
+      } else {
         setCloudNotice(
-          cloudApproved
-            ? 'Staff member saved.'
-            : 'Staff I-Card form submitted & saved — Pending for Admin Approval.'
+          approvedBool
+            ? 'Staff member saved locally (Google Sign-In se Cloud Auto-Sync hoga).'
+            : 'Staff I-Card form saved locally.'
         );
-      } catch (err) {
-        console.warn(`Firestore create note (staff_public/${id}):`, err);
-        setCloudNotice('Staff I-Card form submitted & saved — Pending for Admin Approval.');
       }
       return { savedToCloud, member: newMember };
     },
-    [user, isAdmin, hasFirestoreAdmin, staffList, syncEntityMobileDirectory]
+    [user, isAdmin, hasFirestoreAdmin, staffList, syncEntityMobileDirectory, syncMobilePassesForNumbers]
   );
 
   const submitStaffCardRequest = useCallback(
@@ -2460,6 +3304,7 @@ export function useSchoolData() {
       deletedStaff.add(id);
       writeStringSet(STAFF_DELETED_KEY, deletedStaff);
       removeOverrideRecord(STAFF_OVERRIDES_KEY, id);
+      await recordDeletedIds([id]);
       setServerStaffOverrides((prev) => {
         if (!(id in prev)) return prev;
         const copy = { ...prev };
@@ -2500,7 +3345,7 @@ export function useSchoolData() {
       }
       setCloudNotice('Staff profile / I-Card deleted.');
     },
-    [isAdmin, hasFirestoreAdmin, loggedInStaffId, staffList, syncEntityMobileDirectory]
+    [isAdmin, hasFirestoreAdmin, loggedInStaffId, staffList, syncEntityMobileDirectory, recordDeletedIds]
   );
 
   // Student Admission & Student I-Card Request CRUD + 3-State Approval
@@ -2554,46 +3399,49 @@ export function useSchoolData() {
         }).catch(() => {});
       }
 
-      if (!user || !user.emailVerified) {
-        setCloudNotice(
-          approvedBool
-            ? 'Student admission saved & approved.'
-            : 'Admission form submitted & saved! Pending for Admin Approval.'
-        );
-        return { savedToCloud: false, record: fullRecord };
-      }
-
+      const creatorId = user?.emailVerified ? user.uid : 'public-portal';
       const cloudApproved = hasFirestoreAdmin && !forcePending;
       const cloudStatus: ApprovalStatus = cloudApproved ? 'Approved' : 'Pending';
 
+      saveOverrideRecord(ADM_OVERRIDES_KEY, id, fullRecord, true, nowMs);
+
       let savedToCloud = false;
-      try {
-        const fsFields = buildAdmissionFirestoreFields({
-          ...fullRecord,
-          status: cloudStatus,
-          approvalStatus: cloudStatus,
-          downloadApproved: cloudApproved,
-        });
-        await setDoc(doc(db, 'admissions', id), {
-          ...fsFields,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-          createdBy: user.uid,
-        });
-        savedToCloud = true;
-        saveOverrideRecord(ADM_OVERRIDES_KEY, id, fullRecord, false, nowMs);
-        setCloudNotice(
-          cloudApproved
-            ? 'Admission record saved.'
-            : 'Admission form submitted & saved — Pending for Admin Approval.'
-        );
-      } catch (err) {
-        console.warn(`Firestore create note (admissions/${id}):`, err);
-        setCloudNotice('Admission form submitted & saved — Pending for Admin Approval.');
+      if (hasFirestoreAdmin || cloudStatus === 'Pending') {
+        try {
+          const fsFields = buildAdmissionFirestoreFields({
+            ...fullRecord,
+            status: cloudStatus,
+            approvalStatus: cloudStatus,
+            downloadApproved: cloudApproved,
+          });
+          await setDoc(doc(db, 'admissions', id), {
+            ...fsFields,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            createdBy: creatorId,
+          });
+          savedToCloud = true;
+          saveOverrideRecord(ADM_OVERRIDES_KEY, id, fullRecord, !hasFirestoreAdmin && approvedBool, nowMs);
+          if (hasFirestoreAdmin && cloudApproved) {
+            syncMobilePassesForNumbers([fullRecord.phone, fullRecord.alternatePhone || ''], {
+              admSnapshot: nextAdmList,
+            }).catch(() => {});
+          }
+          setCloudNotice(
+            cloudApproved
+              ? 'Admission record saved & synced to Cloud.'
+              : 'Admission form submitted & synced to Cloud — Pending for Admin Approval.'
+          );
+        } catch (err) {
+          console.warn(`Firestore create note (admissions/${id}):`, err);
+          setCloudNotice('Admission form submitted & saved — Pending for Admin Approval.');
+        }
+      } else {
+        setCloudNotice('Student admission saved locally (Google Sign-In se Cloud Auto-Sync hoga).');
       }
       return { savedToCloud, record: fullRecord };
     },
-    [user, isAdmin, hasFirestoreAdmin, admissions, syncEntityMobileDirectory]
+    [user, isAdmin, hasFirestoreAdmin, admissions, syncEntityMobileDirectory, syncMobilePassesForNumbers]
   );
 
   const submitStudentCardRequest = useCallback(
@@ -2857,6 +3705,7 @@ export function useSchoolData() {
       deletedAdm.add(id);
       writeStringSet(ADM_DELETED_KEY, deletedAdm);
       removeOverrideRecord(ADM_OVERRIDES_KEY, id);
+      await recordDeletedIds([id]);
 
       if (existing) {
         await syncEntityMobileDirectory({
@@ -2885,7 +3734,7 @@ export function useSchoolData() {
       }
       setCloudNotice('Student admission / I-Card record deleted.');
     },
-    [isAdmin, hasFirestoreAdmin, admissions, syncEntityMobileDirectory]
+    [isAdmin, hasFirestoreAdmin, admissions, syncEntityMobileDirectory, recordDeletedIds]
   );
 
   // Occasions / Photo Gallery CRUD
@@ -2898,34 +3747,31 @@ export function useSchoolData() {
         title: occasion.title.trim() || 'School Gallery Photo',
       };
       setOccasions((prev) => [full, ...prev]);
-
-      if (!user || !user.emailVerified) {
-        setCloudNotice('Gallery photo uploaded and added to Home page gallery.');
-        return { savedToCloud: false, occasion: full };
-      }
+      const nowMs = Date.now();
+      saveOverrideRecord(OCCASIONS_OVERRIDES_KEY, id, full, true, nowMs);
 
       let savedToCloud = false;
-      try {
-        await setDoc(doc(db, 'occasions', id), {
-          title: full.title.slice(0, 140),
-          titleHi: (full.titleHi || '').slice(0, 140),
-          category: full.category,
-          eventDate: full.eventDate.slice(0, 30),
-          caption: (full.caption || '').slice(0, 400),
-          photoDataUrl: full.photoDataUrl.slice(0, 290000),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-          createdBy: user.uid,
-        });
-        savedToCloud = true;
-        setCloudNotice('Gallery photo uploaded and published to Home page gallery.');
-      } catch (err) {
-        console.warn(`Firestore create note (occasions/${id}):`, err);
-        setCloudNotice('Gallery photo uploaded to Home page gallery.');
+      if (hasFirestoreAdmin && user) {
+        try {
+          await setDoc(doc(db, 'occasions', id), {
+            ...buildOccasionFirestoreFields(full),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            createdBy: user.uid,
+          });
+          savedToCloud = true;
+          saveOverrideRecord(OCCASIONS_OVERRIDES_KEY, id, full, false, nowMs);
+          setCloudNotice('Gallery photo uploaded and published to Cloud.');
+        } catch (err) {
+          console.warn(`Firestore create note (occasions/${id}):`, err);
+          setCloudNotice('Gallery photo saved locally (will sync to Cloud on Admin login).');
+        }
+      } else {
+        setCloudNotice('Gallery photo uploaded (Sign in with Google Admin for Cloud Sync).');
       }
       return { savedToCloud, occasion: full };
     },
-    [user]
+    [hasFirestoreAdmin, user]
   );
 
   const updateOccasionPhoto = useCallback(
@@ -2936,35 +3782,31 @@ export function useSchoolData() {
         title: updated.title.trim() || 'School Gallery Photo',
       };
       setOccasions((prev) => prev.map((o) => (o.id === normalized.id ? normalized : o)));
+      const nowMs = Date.now();
+      saveOverrideRecord(OCCASIONS_OVERRIDES_KEY, normalized.id, normalized, !hasFirestoreAdmin, nowMs);
+
       if (hasFirestoreAdmin && user) {
         try {
           const ref = doc(db, 'occasions', normalized.id);
           const snap = await getDoc(ref);
+          const fields = buildOccasionFirestoreFields(normalized);
           if (snap.exists()) {
             await updateDoc(ref, {
-              title: normalized.title.slice(0, 140),
-              titleHi: (normalized.titleHi || '').slice(0, 140),
-              category: normalized.category,
-              eventDate: normalized.eventDate.slice(0, 30),
-              caption: (normalized.caption || '').slice(0, 400),
-              photoDataUrl: normalized.photoDataUrl.slice(0, 290000),
+              ...fields,
               updatedAt: serverTimestamp(),
             });
           } else {
             await setDoc(ref, {
-              title: normalized.title.slice(0, 140),
-              titleHi: (normalized.titleHi || '').slice(0, 140),
-              category: normalized.category,
-              eventDate: normalized.eventDate.slice(0, 30),
-              caption: (normalized.caption || '').slice(0, 400),
-              photoDataUrl: normalized.photoDataUrl.slice(0, 290000),
+              ...fields,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
               createdBy: user.uid,
             });
           }
+          saveOverrideRecord(OCCASIONS_OVERRIDES_KEY, normalized.id, normalized, false, nowMs);
         } catch (err) {
           console.warn(`Firestore update note (occasions/${normalized.id}):`, err);
+          saveOverrideRecord(OCCASIONS_OVERRIDES_KEY, normalized.id, normalized, true, nowMs);
         }
       }
       setCloudNotice(`Updated gallery photo: ${normalized.title}`);
@@ -2978,6 +3820,8 @@ export function useSchoolData() {
       const deletedIds = readDeletedOccasionIds();
       deletedIds.add(id);
       writeDeletedOccasionIds(deletedIds);
+      removeOverrideRecord(OCCASIONS_OVERRIDES_KEY, id);
+      await recordDeletedIds([id]);
 
       setOccasions((prev) => prev.filter((o) => o.id !== id));
       if (hasFirestoreAdmin) {
@@ -2989,7 +3833,7 @@ export function useSchoolData() {
       }
       setCloudNotice('Gallery photo deleted.');
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, recordDeletedIds]
   );
 
   // Notices / News CRUD
@@ -2998,27 +3842,25 @@ export function useSchoolData() {
       const id = makeId('not');
       const full: SchoolNotice = { ...notice, id };
       setNotices((prev) => [full, ...prev]);
+      const nowMs = Date.now();
+      saveOverrideRecord(NOTICES_OVERRIDES_KEY, id, full, true, nowMs);
+
       let savedToCloud = false;
       if (hasFirestoreAdmin && user) {
         try {
           await setDoc(doc(db, 'notices', id), {
-            title: notice.title.slice(0, 180),
-            titleHi: (notice.titleHi || '').slice(0, 180),
-            category: notice.category,
-            noticeNumber: (notice.noticeNumber || '').slice(0, 50),
-            publishDate: notice.publishDate.slice(0, 30),
-            summary: notice.summary.slice(0, 1200),
-            isUrgent: Boolean(notice.isUrgent),
+            ...buildNoticeFirestoreFields(full),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
             createdBy: user.uid,
           });
           savedToCloud = true;
+          saveOverrideRecord(NOTICES_OVERRIDES_KEY, id, full, false, nowMs);
         } catch (err) {
           console.warn(`Firestore create note (notices/${id}):`, err);
         }
       }
-      setCloudNotice('News / Notice published.');
+      setCloudNotice(savedToCloud ? 'News / Notice published to Cloud.' : 'News / Notice saved locally.');
       return { savedToCloud, notice: full };
     },
     [hasFirestoreAdmin, user]
@@ -3028,35 +3870,44 @@ export function useSchoolData() {
     async (updated: SchoolNotice) => {
       if (!isAdmin) return;
       setNotices((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
-      if (hasFirestoreAdmin) {
+      const nowMs = Date.now();
+      saveOverrideRecord(NOTICES_OVERRIDES_KEY, updated.id, updated, !hasFirestoreAdmin, nowMs);
+
+      if (hasFirestoreAdmin && user) {
         try {
           const ref = doc(db, 'notices', updated.id);
           const snap = await getDoc(ref);
+          const fields = buildNoticeFirestoreFields(updated);
           if (snap.exists()) {
             await updateDoc(ref, {
-              title: updated.title.slice(0, 180),
-              titleHi: (updated.titleHi || '').slice(0, 180),
-              category: updated.category,
-              noticeNumber: (updated.noticeNumber || '').slice(0, 50),
-              publishDate: updated.publishDate.slice(0, 30),
-              summary: updated.summary.slice(0, 1200),
-              isUrgent: Boolean(updated.isUrgent),
+              ...fields,
               updatedAt: serverTimestamp(),
             });
+          } else {
+            await setDoc(ref, {
+              ...fields,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: user.uid,
+            });
           }
+          saveOverrideRecord(NOTICES_OVERRIDES_KEY, updated.id, updated, false, nowMs);
         } catch (err) {
           console.warn(`Firestore update note (notices/${updated.id}):`, err);
+          saveOverrideRecord(NOTICES_OVERRIDES_KEY, updated.id, updated, true, nowMs);
         }
       }
       setCloudNotice(`Updated notice: ${updated.title}`);
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, user]
   );
 
   const deleteNotice = useCallback(
     async (id: string) => {
       if (!isAdmin) return;
       setNotices((prev) => prev.filter((n) => n.id !== id));
+      removeOverrideRecord(NOTICES_OVERRIDES_KEY, id);
+      await recordDeletedIds([id]);
       if (hasFirestoreAdmin) {
         try {
           await deleteDoc(doc(db, 'notices', id));
@@ -3066,7 +3917,7 @@ export function useSchoolData() {
       }
       setCloudNotice('Notice deleted.');
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, recordDeletedIds]
   );
 
   // Calendar / Holidays CRUD + School Settings
@@ -3075,27 +3926,25 @@ export function useSchoolData() {
       const id = makeId('hol');
       const full: HolidayEntry = { ...holiday, id };
       setHolidays((prev) => [...prev, full].sort((a, b) => a.startDate.localeCompare(b.startDate)));
+      const nowMs = Date.now();
+      saveOverrideRecord(HOLIDAYS_OVERRIDES_KEY, id, full, true, nowMs);
+
       let savedToCloud = false;
       if (hasFirestoreAdmin && user) {
         try {
           await setDoc(doc(db, 'holidays', id), {
-            title: holiday.title.slice(0, 120),
-            titleHi: (holiday.titleHi || '').slice(0, 120),
-            startDate: holiday.startDate.slice(0, 30),
-            endDate: holiday.endDate.slice(0, 30),
-            daysCount: Number(holiday.daysCount),
-            category: holiday.category,
-            orderSource: (holiday.orderSource || '').slice(0, 120),
+            ...buildHolidayFirestoreFields(full),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
             createdBy: user.uid,
           });
           savedToCloud = true;
+          saveOverrideRecord(HOLIDAYS_OVERRIDES_KEY, id, full, false, nowMs);
         } catch (err) {
           console.warn(`Firestore create note (holidays/${id}):`, err);
         }
       }
-      setCloudNotice('Holiday added to school calendar.');
+      setCloudNotice(savedToCloud ? 'Holiday added to Cloud calendar.' : 'Holiday saved locally.');
       return { savedToCloud, holiday: full };
     },
     [hasFirestoreAdmin, user]
@@ -3109,35 +3958,44 @@ export function useSchoolData() {
           .map((h) => (h.id === updated.id ? updated : h))
           .sort((a, b) => a.startDate.localeCompare(b.startDate))
       );
-      if (hasFirestoreAdmin) {
+      const nowMs = Date.now();
+      saveOverrideRecord(HOLIDAYS_OVERRIDES_KEY, updated.id, updated, !hasFirestoreAdmin, nowMs);
+
+      if (hasFirestoreAdmin && user) {
         try {
           const ref = doc(db, 'holidays', updated.id);
           const snap = await getDoc(ref);
+          const fields = buildHolidayFirestoreFields(updated);
           if (snap.exists()) {
             await updateDoc(ref, {
-              title: updated.title.slice(0, 120),
-              titleHi: (updated.titleHi || '').slice(0, 120),
-              startDate: updated.startDate.slice(0, 30),
-              endDate: updated.endDate.slice(0, 30),
-              daysCount: Number(updated.daysCount),
-              category: updated.category,
-              orderSource: (updated.orderSource || '').slice(0, 120),
+              ...fields,
               updatedAt: serverTimestamp(),
             });
+          } else {
+            await setDoc(ref, {
+              ...fields,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: user.uid,
+            });
           }
+          saveOverrideRecord(HOLIDAYS_OVERRIDES_KEY, updated.id, updated, false, nowMs);
         } catch (err) {
           console.warn(`Firestore update note (holidays/${updated.id}):`, err);
+          saveOverrideRecord(HOLIDAYS_OVERRIDES_KEY, updated.id, updated, true, nowMs);
         }
       }
       setCloudNotice(`Updated calendar entry: ${updated.title}`);
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, user]
   );
 
   const deleteHoliday = useCallback(
     async (id: string) => {
       if (!isAdmin) return;
       setHolidays((prev) => prev.filter((h) => h.id !== id));
+      removeOverrideRecord(HOLIDAYS_OVERRIDES_KEY, id);
+      await recordDeletedIds([id]);
       if (hasFirestoreAdmin) {
         try {
           await deleteDoc(doc(db, 'holidays', id));
@@ -3147,7 +4005,7 @@ export function useSchoolData() {
       }
       setCloudNotice('Calendar holiday deleted.');
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, recordDeletedIds]
   );
 
   const updateSchoolTimings = useCallback(
@@ -3163,36 +4021,27 @@ export function useSchoolData() {
       };
       setSettings(normalized);
       saveCachedSettings(normalized);
+      writeFlag(SETTINGS_PENDING_KEY, true);
+
       let savedToCloud = false;
       if (hasFirestoreAdmin && user) {
         try {
           await setDoc(doc(db, 'school_settings', 'main'), {
-            schoolNameEn: normalized.schoolNameEn.slice(0, 150),
-            schoolNameHi: normalized.schoolNameHi.slice(0, 150),
-            udiseCode: normalized.udiseCode.slice(0, 30),
-            bsebCode: normalized.bsebCode.slice(0, 80),
-            email: (normalized.email || '').slice(0, 120),
-            phone: normalized.phone.slice(0, 40),
-            alternatePhone: (normalized.alternatePhone || '').slice(0, 40),
-            address: normalized.address.slice(0, 250),
-            principalName: normalized.principalName.slice(0, 100),
-            classTeacherName: (normalized.classTeacherName || '').slice(0, 100),
-            principalSignatureUrl: (normalized.principalSignatureUrl || '').slice(0, 195000),
-            principalStampUrl: (normalized.principalStampUrl || '').slice(0, 195000),
-            classTeacherSignatureUrl: (normalized.classTeacherSignatureUrl || '').slice(0, 195000),
-            currentShift: normalized.currentShift,
-            effectiveDate: normalized.effectiveDate.slice(0, 40),
-            timingsNote: normalized.timingsNote.slice(0, 300),
-            periods: normalized.periods.slice(0, 15),
+            ...buildSettingsFirestoreFields(normalized),
             updatedAt: serverTimestamp(),
             updatedBy: user.uid,
           });
           savedToCloud = true;
+          writeFlag(SETTINGS_PENDING_KEY, false);
         } catch (err) {
           console.warn('Firestore write note (school_settings/main):', err);
         }
       }
-      setCloudNotice('School profile, contact details, signatures & timings updated.');
+      setCloudNotice(
+        savedToCloud
+          ? 'School profile, contact details, signatures & timings synced to Cloud.'
+          : 'Settings saved locally (Google Admin Sign-In se सभी जगह Cloud Sync होगा).'
+      );
       return { savedToCloud };
     },
     [hasFirestoreAdmin, user]
@@ -3204,28 +4053,25 @@ export function useSchoolData() {
       const id = makeId('syl');
       const full: SyllabusEntry = { ...entry, id };
       setSyllabusList((prev) => [full, ...prev]);
+      const nowMs = Date.now();
+      saveOverrideRecord(SYLLABUS_OVERRIDES_KEY, id, full, true, nowMs);
+
       let savedToCloud = false;
       if (hasFirestoreAdmin && user) {
         try {
           await setDoc(doc(db, 'syllabus', id), {
-            className: entry.className.slice(0, 30),
-            stream: (entry.stream || 'General').slice(0, 30),
-            subject: entry.subject.slice(0, 80),
-            subjectCode: (entry.subjectCode || '').slice(0, 20),
-            medium: (entry.medium || 'Hindi / English').slice(0, 30),
-            bookName: (entry.bookName || '').slice(0, 120),
-            chaptersSummary: entry.chaptersSummary.slice(0, 1500),
-            academicYear: entry.academicYear.slice(0, 20),
+            ...buildSyllabusFirestoreFields(full),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
             createdBy: user.uid,
           });
           savedToCloud = true;
+          saveOverrideRecord(SYLLABUS_OVERRIDES_KEY, id, full, false, nowMs);
         } catch (err) {
           console.warn(`Firestore create note (syllabus/${id}):`, err);
         }
       }
-      setCloudNotice('Syllabus saved.');
+      setCloudNotice(savedToCloud ? 'Syllabus saved to Cloud.' : 'Syllabus saved locally.');
       return { savedToCloud, entry: full };
     },
     [hasFirestoreAdmin, user]
@@ -3235,6 +4081,8 @@ export function useSchoolData() {
     async (id: string) => {
       if (!isAdmin) return;
       setSyllabusList((prev) => prev.filter((s) => s.id !== id));
+      removeOverrideRecord(SYLLABUS_OVERRIDES_KEY, id);
+      await recordDeletedIds([id]);
       if (hasFirestoreAdmin) {
         try {
           await deleteDoc(doc(db, 'syllabus', id));
@@ -3244,7 +4092,7 @@ export function useSchoolData() {
       }
       setCloudNotice('Syllabus entry deleted.');
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, recordDeletedIds]
   );
 
   // Exam Schedules CRUD + 3-State Approval
@@ -3266,27 +4114,28 @@ export function useSchoolData() {
         approvalStatus: nextStatus,
       };
       setExamSchedules((prev) => [full, ...prev]);
+      const nowMs = Date.now();
+      saveOverrideRecord(EXAMS_OVERRIDES_KEY, id, full, true, nowMs);
+
+      const cloudApproved = hasFirestoreAdmin && !forcePending ? approvedBool : false;
+      const cloudStatus: ApprovalStatus = cloudApproved ? 'Approved' : 'Pending';
+      const creatorId = user?.emailVerified ? user.uid : 'public-portal';
 
       let savedToCloud = false;
-      if (user && user.emailVerified && (hasFirestoreAdmin || nextStatus === 'Pending')) {
+      if (hasFirestoreAdmin || cloudStatus === 'Pending') {
         try {
           await setDoc(doc(db, 'exam_schedules', id), {
-            title: schedule.title.slice(0, 150),
-            examType: schedule.examType,
-            className: schedule.className.slice(0, 30),
-            session: schedule.session.slice(0, 20),
-            startDate: (schedule.startDate || '').slice(0, 30),
-            endDate: (schedule.endDate || '').slice(0, 30),
-            attachmentName: (schedule.attachmentName || '').slice(0, 150),
-            attachmentDataUrl: (schedule.attachmentDataUrl || '').slice(0, 340000),
-            entries: schedule.entries.slice(0, 20),
-            downloadApproved: hasFirestoreAdmin && !forcePending ? approvedBool : false,
-            approvalStatus: hasFirestoreAdmin && !forcePending ? nextStatus : 'Pending',
+            ...buildExamFirestoreFields({
+              ...full,
+              downloadApproved: cloudApproved,
+              approvalStatus: cloudStatus,
+            }),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
-            createdBy: user.uid,
+            createdBy: creatorId,
           });
-          savedToCloud = hasFirestoreAdmin;
+          savedToCloud = true;
+          saveOverrideRecord(EXAMS_OVERRIDES_KEY, id, full, !hasFirestoreAdmin && approvedBool, nowMs);
         } catch (err) {
           console.warn(`Firestore create note (exam_schedules/${id}):`, err);
         }
@@ -3294,7 +4143,7 @@ export function useSchoolData() {
       setCloudNotice(
         approvedBool
           ? 'Exam schedule saved.'
-          : 'Exam schedule submitted & saved — Pending for Admin Approval.'
+          : 'Exam schedule submitted & synced to Cloud — Pending for Admin Approval.'
       );
       return { savedToCloud, schedule: full };
     },
@@ -3305,12 +4154,22 @@ export function useSchoolData() {
     async (id: string, nextStatus: ApprovalStatus) => {
       if (!isAdmin) return;
       const approved = nextStatus === 'Approved';
+      const existing = examSchedules.find((e) => e.id === id);
+      const updatedItem: ExamSchedule | null = existing
+        ? { ...existing, downloadApproved: approved, approvalStatus: nextStatus }
+        : null;
+
       setExamSchedules((prev) =>
         prev.map((e) =>
           e.id === id ? { ...e, downloadApproved: approved, approvalStatus: nextStatus } : e
         )
       );
-      if (hasFirestoreAdmin) {
+      const nowMs = Date.now();
+      if (updatedItem) {
+        saveOverrideRecord(EXAMS_OVERRIDES_KEY, id, updatedItem, !hasFirestoreAdmin, nowMs);
+      }
+
+      if (hasFirestoreAdmin && user) {
         try {
           const ref = doc(db, 'exam_schedules', id);
           const snap = await getDoc(ref);
@@ -3320,9 +4179,22 @@ export function useSchoolData() {
               approvalStatus: nextStatus,
               updatedAt: serverTimestamp(),
             });
+          } else if (updatedItem) {
+            await setDoc(ref, {
+              ...buildExamFirestoreFields(updatedItem),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: user.uid,
+            });
+          }
+          if (updatedItem) {
+            saveOverrideRecord(EXAMS_OVERRIDES_KEY, id, updatedItem, false, nowMs);
           }
         } catch (err) {
           console.warn(`Firestore update note (exam_schedules/${id}):`, err);
+          if (updatedItem) {
+            saveOverrideRecord(EXAMS_OVERRIDES_KEY, id, updatedItem, true, nowMs);
+          }
         }
       }
       setCloudNotice(
@@ -3333,7 +4205,7 @@ export function useSchoolData() {
           : 'Exam schedule moved to Pending.'
       );
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, user, examSchedules]
   );
 
   const toggleExamDownloadApproval = useCallback(
@@ -3347,6 +4219,8 @@ export function useSchoolData() {
     async (id: string) => {
       if (!isAdmin) return;
       setExamSchedules((prev) => prev.filter((e) => e.id !== id));
+      removeOverrideRecord(EXAMS_OVERRIDES_KEY, id);
+      await recordDeletedIds([id]);
       if (hasFirestoreAdmin) {
         try {
           await deleteDoc(doc(db, 'exam_schedules', id));
@@ -3356,7 +4230,7 @@ export function useSchoolData() {
       }
       setCloudNotice('Exam schedule deleted.');
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, recordDeletedIds]
   );
 
   // Marksheets CRUD + Class Teacher Scoped Publishing & Entry + 3-State Approval
@@ -3400,56 +4274,70 @@ export function useSchoolData() {
         downloadApproved: effectiveApproved,
         approvalStatus: nextStatus,
       };
-      setMarksheets((prev) => {
-        const exists = prev.some((m) => m.id === id);
-        return exists ? prev.map((m) => (m.id === id ? full : m)) : [full, ...prev];
-      });
+      const nextList = marksheets.some((m) => m.id === id)
+        ? marksheets.map((m) => (m.id === id ? full : m))
+        : [full, ...marksheets];
+      setMarksheets(nextList);
+
+      const nowMs = Date.now();
+      saveOverrideRecord(MARKSHEETS_OVERRIDES_KEY, id, full, true, nowMs);
+
+      const creatorId = user?.emailVerified ? user.uid : 'public-portal';
       let savedToCloud = false;
-      if (user && user.emailVerified && (hasFirestoreAdmin || (forcePending && !record.id))) {
+
+      if (hasFirestoreAdmin || (forcePending && !record.id)) {
         try {
-          await setDoc(doc(db, 'marksheets', id), {
-            rollCode: record.rollCode.slice(0, 20),
-            rollNo: record.rollNo.slice(0, 30),
-            registrationNo: (record.registrationNo || '').slice(0, 40),
-            studentName: record.studentName.slice(0, 100),
-            fatherName: record.fatherName.slice(0, 100),
-            motherName: (record.motherName || '').slice(0, 100),
-            dob: (record.dob || '').slice(0, 30),
-            className: record.className.slice(0, 20),
-            stream: (record.stream || 'General').slice(0, 30),
-            examName: record.examName.slice(0, 100),
-            session: record.session.slice(0, 20),
-            subjects: record.subjects.slice(0, 10),
-            totalObtained: Number(record.totalObtained),
-            totalMax: Number(record.totalMax),
-            percentage: Number(record.percentage),
-            division: record.division.slice(0, 30),
-            resultStatus: record.resultStatus,
+          const ref = doc(db, 'marksheets', id);
+          const fields = buildMarksheetFirestoreFields({
+            ...full,
             isPublished: hasFirestoreAdmin && !forcePending ? effectivePublished : false,
             downloadApproved: hasFirestoreAdmin && !forcePending ? Boolean(effectiveApproved) : false,
             approvalStatus: hasFirestoreAdmin && !forcePending ? nextStatus : 'Pending',
-            mobile: (record.mobile || '').slice(0, 20),
-            alternateMobile: (record.alternateMobile || '').slice(0, 20),
-            email: (record.email || '').slice(0, 120),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            createdBy: user.uid,
           });
-          savedToCloud = hasFirestoreAdmin;
+          if (hasFirestoreAdmin && user && record.id) {
+            const snap = await getDoc(ref);
+            if (snap.exists()) {
+              await updateDoc(ref, {
+                ...fields,
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              await setDoc(ref, {
+                ...fields,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+                createdBy: creatorId,
+              });
+            }
+          } else {
+            await setDoc(ref, {
+              ...fields,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: creatorId,
+            });
+          }
+          savedToCloud = true;
+          saveOverrideRecord(MARKSHEETS_OVERRIDES_KEY, id, full, !hasFirestoreAdmin && effectiveApproved, nowMs);
+          if (hasFirestoreAdmin && effectiveApproved && (full.mobile || full.alternateMobile)) {
+            syncMobilePassesForNumbers([full.mobile || '', full.alternateMobile || ''], {
+              msSnapshot: nextList,
+            }).catch(() => {});
+          }
         } catch (err) {
           console.warn(`Firestore write note (marksheets/${id}):`, err);
         }
       }
       setCloudNotice(
         forcePending
-          ? `Marksheet for ${full.studentName} submitted & saved — Pending for Admin Approval.`
+          ? `Marksheet for ${full.studentName} submitted & synced to Cloud — Pending for Admin Approval.`
           : effectivePublished
           ? `Marksheet published for ${full.studentName} (${full.className}).`
           : 'Marksheet draft saved.'
       );
       return { savedToCloud, marksheet: full };
     },
-    [isAdmin, loggedInStaff, hasFirestoreAdmin, user]
+    [isAdmin, loggedInStaff, hasFirestoreAdmin, user, marksheets, syncMobilePassesForNumbers]
   );
 
   const togglePublishMarksheet = useCallback(
@@ -3464,19 +4352,25 @@ export function useSchoolData() {
       if (!isAdmin && !isAssignedTeacherForClass) return;
 
       const nextStatus: ApprovalStatus = nextPublished ? 'Approved' : 'Pending';
-      setMarksheets((prev) =>
-        prev.map((m) =>
-          m.id === id
-            ? {
-                ...m,
-                isPublished: nextPublished,
-                downloadApproved: nextPublished,
-                approvalStatus: nextStatus,
-              }
-            : m
-        )
-      );
-      if (hasFirestoreAdmin) {
+      const updatedItem: MarksheetRecord | null = target
+        ? {
+            ...target,
+            isPublished: nextPublished,
+            downloadApproved: nextPublished,
+            approvalStatus: nextStatus,
+          }
+        : null;
+      const nextList = updatedItem
+        ? marksheets.map((m) => (m.id === id ? updatedItem : m))
+        : marksheets;
+      setMarksheets(nextList);
+
+      const nowMs = Date.now();
+      if (updatedItem) {
+        saveOverrideRecord(MARKSHEETS_OVERRIDES_KEY, id, updatedItem, !hasFirestoreAdmin, nowMs);
+      }
+
+      if (hasFirestoreAdmin && user) {
         try {
           const ref = doc(db, 'marksheets', id);
           const snap = await getDoc(ref);
@@ -3487,9 +4381,28 @@ export function useSchoolData() {
               approvalStatus: nextStatus,
               updatedAt: serverTimestamp(),
             });
+          } else if (updatedItem) {
+            await setDoc(ref, {
+              ...buildMarksheetFirestoreFields(updatedItem),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: user.uid,
+            });
+          }
+          if (updatedItem) {
+            saveOverrideRecord(MARKSHEETS_OVERRIDES_KEY, id, updatedItem, false, nowMs);
+            if (updatedItem.mobile || updatedItem.alternateMobile) {
+              syncMobilePassesForNumbers(
+                [updatedItem.mobile || '', updatedItem.alternateMobile || ''],
+                { msSnapshot: nextList }
+              ).catch(() => {});
+            }
           }
         } catch (err) {
           console.warn(`Firestore update note (marksheets/${id}):`, err);
+          if (updatedItem) {
+            saveOverrideRecord(MARKSHEETS_OVERRIDES_KEY, id, updatedItem, true, nowMs);
+          }
         }
       }
       setCloudNotice(
@@ -3498,26 +4411,33 @@ export function useSchoolData() {
           : `Marksheet unpublished for ${target?.studentName || 'student'}.`
       );
     },
-    [isAdmin, loggedInStaff, marksheets, hasFirestoreAdmin]
+    [isAdmin, loggedInStaff, marksheets, hasFirestoreAdmin, user, syncMobilePassesForNumbers]
   );
 
   const setMarksheetApprovalStatus = useCallback(
     async (id: string, nextStatus: ApprovalStatus) => {
       if (!isAdmin) return;
       const approved = nextStatus === 'Approved';
-      setMarksheets((prev) =>
-        prev.map((m) =>
-          m.id === id
-            ? {
-                ...m,
-                downloadApproved: approved,
-                approvalStatus: nextStatus,
-                isPublished: approved ? true : nextStatus === 'Rejected' ? false : m.isPublished,
-              }
-            : m
-        )
-      );
-      if (hasFirestoreAdmin) {
+      const target = marksheets.find((m) => m.id === id);
+      const updatedItem: MarksheetRecord | null = target
+        ? {
+            ...target,
+            downloadApproved: approved,
+            approvalStatus: nextStatus,
+            isPublished: approved ? true : nextStatus === 'Rejected' ? false : target.isPublished,
+          }
+        : null;
+      const nextList = updatedItem
+        ? marksheets.map((m) => (m.id === id ? updatedItem : m))
+        : marksheets;
+      setMarksheets(nextList);
+
+      const nowMs = Date.now();
+      if (updatedItem) {
+        saveOverrideRecord(MARKSHEETS_OVERRIDES_KEY, id, updatedItem, !hasFirestoreAdmin, nowMs);
+      }
+
+      if (hasFirestoreAdmin && user) {
         try {
           const ref = doc(db, 'marksheets', id);
           const snap = await getDoc(ref);
@@ -3529,9 +4449,28 @@ export function useSchoolData() {
               ...(nextStatus === 'Rejected' ? { isPublished: false } : {}),
               updatedAt: serverTimestamp(),
             });
+          } else if (updatedItem) {
+            await setDoc(ref, {
+              ...buildMarksheetFirestoreFields(updatedItem),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: user.uid,
+            });
+          }
+          if (updatedItem) {
+            saveOverrideRecord(MARKSHEETS_OVERRIDES_KEY, id, updatedItem, false, nowMs);
+            if (updatedItem.mobile || updatedItem.alternateMobile) {
+              syncMobilePassesForNumbers(
+                [updatedItem.mobile || '', updatedItem.alternateMobile || ''],
+                { msSnapshot: nextList }
+              ).catch(() => {});
+            }
           }
         } catch (err) {
           console.warn(`Firestore update note (marksheets/${id}):`, err);
+          if (updatedItem) {
+            saveOverrideRecord(MARKSHEETS_OVERRIDES_KEY, id, updatedItem, true, nowMs);
+          }
         }
       }
       setCloudNotice(
@@ -3542,7 +4481,7 @@ export function useSchoolData() {
           : 'Marksheet moved to Pending.'
       );
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, user, marksheets, syncMobilePassesForNumbers]
   );
 
   const toggleMarksheetDownloadApproval = useCallback(
@@ -3555,17 +4494,26 @@ export function useSchoolData() {
   const deleteMarksheet = useCallback(
     async (id: string) => {
       if (!isAdmin) return;
-      setMarksheets((prev) => prev.filter((m) => m.id !== id));
+      const target = marksheets.find((m) => m.id === id);
+      const nextList = marksheets.filter((m) => m.id !== id);
+      setMarksheets(nextList);
+      removeOverrideRecord(MARKSHEETS_OVERRIDES_KEY, id);
+      await recordDeletedIds([id]);
       if (hasFirestoreAdmin) {
         try {
           await deleteDoc(doc(db, 'marksheets', id));
         } catch {
           // local default
         }
+        if (target?.mobile || target?.alternateMobile) {
+          syncMobilePassesForNumbers([target.mobile || '', target.alternateMobile || ''], {
+            msSnapshot: nextList,
+          }).catch(() => {});
+        }
       }
       setCloudNotice('Marksheet deleted.');
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, marksheets, recordDeletedIds, syncMobilePassesForNumbers]
   );
 
   // Certificates CRUD + 3-State Approval
@@ -3594,51 +4542,56 @@ export function useSchoolData() {
         approvalStatus: nextStatus,
       };
 
-      setCertificates((prev) => {
-        const exists = prev.some((c) => c.id === id);
-        return exists ? prev.map((c) => (c.id === id ? full : c)) : [full, ...prev];
-      });
+      const nextList = certificates.some((c) => c.id === id)
+        ? certificates.map((c) => (c.id === id ? full : c))
+        : [full, ...certificates];
+      setCertificates(nextList);
+
+      const nowMs = Date.now();
+      saveOverrideRecord(CERTIFICATES_OVERRIDES_KEY, id, full, true, nowMs);
+
+      const cloudApproved = hasFirestoreAdmin && !forcePending ? approvedBool : false;
+      const cloudStatus: ApprovalStatus = cloudApproved ? 'Approved' : 'Pending';
+      const creatorId = user?.emailVerified ? user.uid : 'public-portal';
 
       let savedToCloud = false;
-      if (user && user.emailVerified && (hasFirestoreAdmin || forcePending)) {
+      if (hasFirestoreAdmin || forcePending) {
         try {
           const ref = doc(db, 'certificates', id);
-          const snap = await getDoc(ref);
-          const cloudApproved = hasFirestoreAdmin && !forcePending ? approvedBool : false;
-          const cloudStatus: ApprovalStatus = hasFirestoreAdmin && !forcePending ? nextStatus : 'Pending';
-          const payload = {
-            certificateNo: cert.certificateNo.slice(0, 50),
-            recipientRole: cert.recipientRole,
-            recipientName: cert.recipientName.slice(0, 100),
-            recipientNameHi: (cert.recipientNameHi || '').slice(0, 100),
-            designationOrClass: cert.designationOrClass.slice(0, 140),
-            awardTitle: cert.awardTitle.slice(0, 140),
-            awardTitleHi: (cert.awardTitleHi || '').slice(0, 140),
-            citation: cert.citation.slice(0, 600),
-            occasion: (cert.occasion || '').slice(0, 140),
-            issueDate: cert.issueDate.slice(0, 30),
-            session: (cert.session || '').slice(0, 20),
-            themeStyle: cert.themeStyle,
-            photoDataUrl: (cert.photoDataUrl || '').slice(0, 240000),
-            signatoryLeftLabel: (cert.signatoryLeftLabel || '').slice(0, 100),
-            signatoryRightLabel: (cert.signatoryRightLabel || '').slice(0, 100),
-            downloadApproved: Boolean(cloudApproved),
+          const payload = buildCertificateFirestoreFields({
+            ...full,
+            downloadApproved: cloudApproved,
             approvalStatus: cloudStatus,
-            mobile: (cert.mobile || '').slice(0, 20),
-            alternateMobile: (cert.alternateMobile || '').slice(0, 20),
-            email: (cert.email || '').slice(0, 120),
-            updatedAt: serverTimestamp(),
-          };
-          if (snap.exists() && hasFirestoreAdmin) {
-            await updateDoc(ref, payload);
-            savedToCloud = true;
-          } else if (!snap.exists()) {
+          });
+          if (hasFirestoreAdmin && user && cert.id && !isSample) {
+            const snap = await getDoc(ref);
+            if (snap.exists()) {
+              await updateDoc(ref, {
+                ...payload,
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              await setDoc(ref, {
+                ...payload,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+                createdBy: creatorId,
+              });
+            }
+          } else {
             await setDoc(ref, {
               ...payload,
               createdAt: serverTimestamp(),
-              createdBy: user.uid,
+              updatedAt: serverTimestamp(),
+              createdBy: creatorId,
             });
-            savedToCloud = hasFirestoreAdmin;
+          }
+          savedToCloud = true;
+          saveOverrideRecord(CERTIFICATES_OVERRIDES_KEY, id, full, !hasFirestoreAdmin && approvedBool, nowMs);
+          if (hasFirestoreAdmin && cloudApproved && (full.mobile || full.alternateMobile)) {
+            syncMobilePassesForNumbers([full.mobile || '', full.alternateMobile || ''], {
+              certSnapshot: nextList,
+            }).catch(() => {});
           }
         } catch (err) {
           console.warn(`Firestore write note (certificates/${id}):`, err);
@@ -3647,23 +4600,32 @@ export function useSchoolData() {
       setCloudNotice(
         approvedBool
           ? 'Appreciation Certificate saved & approved for download.'
-          : 'Certificate submitted & saved — Pending for Admin Approval.'
+          : 'Certificate submitted & synced to Cloud — Pending for Admin Approval.'
       );
       return { savedToCloud, certificate: full };
     },
-    [isAdmin, hasFirestoreAdmin, user]
+    [isAdmin, hasFirestoreAdmin, user, certificates, syncMobilePassesForNumbers]
   );
 
   const setCertificateApprovalStatus = useCallback(
     async (id: string, nextStatus: ApprovalStatus) => {
       if (!isAdmin) return;
       const approved = nextStatus === 'Approved';
-      setCertificates((prev) =>
-        prev.map((c) =>
-          c.id === id ? { ...c, downloadApproved: approved, approvalStatus: nextStatus } : c
-        )
-      );
-      if (hasFirestoreAdmin && !id.startsWith('cert-')) {
+      const target = certificates.find((c) => c.id === id);
+      const updatedItem: AppreciationCertificate | null = target
+        ? { ...target, downloadApproved: approved, approvalStatus: nextStatus }
+        : null;
+      const nextList = updatedItem
+        ? certificates.map((c) => (c.id === id ? updatedItem : c))
+        : certificates;
+      setCertificates(nextList);
+
+      const nowMs = Date.now();
+      if (updatedItem) {
+        saveOverrideRecord(CERTIFICATES_OVERRIDES_KEY, id, updatedItem, !hasFirestoreAdmin, nowMs);
+      }
+
+      if (hasFirestoreAdmin && user) {
         try {
           const ref = doc(db, 'certificates', id);
           const snap = await getDoc(ref);
@@ -3673,9 +4635,28 @@ export function useSchoolData() {
               approvalStatus: nextStatus,
               updatedAt: serverTimestamp(),
             });
+          } else if (updatedItem) {
+            await setDoc(ref, {
+              ...buildCertificateFirestoreFields(updatedItem),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: user.uid,
+            });
+          }
+          if (updatedItem) {
+            saveOverrideRecord(CERTIFICATES_OVERRIDES_KEY, id, updatedItem, false, nowMs);
+            if (updatedItem.mobile || updatedItem.alternateMobile) {
+              syncMobilePassesForNumbers(
+                [updatedItem.mobile || '', updatedItem.alternateMobile || ''],
+                { certSnapshot: nextList }
+              ).catch(() => {});
+            }
           }
         } catch (err) {
           console.warn(`Firestore update note (certificates/${id}):`, err);
+          if (updatedItem) {
+            saveOverrideRecord(CERTIFICATES_OVERRIDES_KEY, id, updatedItem, true, nowMs);
+          }
         }
       }
       setCloudNotice(
@@ -3686,7 +4667,7 @@ export function useSchoolData() {
           : 'Appreciation Certificate moved to Pending.'
       );
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, user, certificates, syncMobilePassesForNumbers]
   );
 
   const toggleCertificateDownloadApproval = useCallback(
@@ -3699,17 +4680,26 @@ export function useSchoolData() {
   const deleteCertificate = useCallback(
     async (id: string) => {
       if (!isAdmin) return;
-      setCertificates((prev) => prev.filter((c) => c.id !== id));
-      if (hasFirestoreAdmin && !id.startsWith('cert-')) {
+      const target = certificates.find((c) => c.id === id);
+      const nextList = certificates.filter((c) => c.id !== id);
+      setCertificates(nextList);
+      removeOverrideRecord(CERTIFICATES_OVERRIDES_KEY, id);
+      await recordDeletedIds([id]);
+      if (hasFirestoreAdmin) {
         try {
           await deleteDoc(doc(db, 'certificates', id));
         } catch (err) {
           console.warn(`Firestore delete note (certificates/${id}):`, err);
         }
+        if (target?.mobile || target?.alternateMobile) {
+          syncMobilePassesForNumbers([target.mobile || '', target.alternateMobile || ''], {
+            certSnapshot: nextList,
+          }).catch(() => {});
+        }
       }
       setCloudNotice('Certificate deleted.');
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, certificates, recordDeletedIds, syncMobilePassesForNumbers]
   );
 
   // Leadership Profiles CRUD
@@ -3740,36 +4730,33 @@ export function useSchoolData() {
       });
       setLeadershipReady(true);
 
+      const nowMs = Date.now();
+      saveOverrideRecord(LEADERSHIP_OVERRIDES_KEY, id, full, !hasFirestoreAdmin, nowMs);
+
       let savedToCloud = false;
       if (hasFirestoreAdmin && user) {
         try {
           const ref = doc(db, 'leadership', id);
           const snap = await getDoc(ref);
-          const commonFields = {
-            seniorityRank: full.seniorityRank,
-            authorityLevel: full.authorityLevel,
-            name: full.name.slice(0, 100),
-            nameHi: (full.nameHi || '').slice(0, 100),
-            designation: full.designation.slice(0, 140),
-            designationHi: (full.designationHi || '').slice(0, 140),
-            photoDataUrl: (full.photoDataUrl || '').slice(0, 240000),
-            mobile: (full.mobile || '').slice(0, 20),
-            alternateMobile: (full.alternateMobile || '').slice(0, 20),
-            email: (full.email || '').slice(0, 120),
-            updatedAt: serverTimestamp(),
-          };
+          const commonFields = buildLeadershipFirestoreFields(full);
           if (snap.exists()) {
-            await updateDoc(ref, commonFields);
+            await updateDoc(ref, {
+              ...commonFields,
+              updatedAt: serverTimestamp(),
+            });
           } else {
             await setDoc(ref, {
               ...commonFields,
               createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
               createdBy: user.uid,
             });
           }
           savedToCloud = true;
+          saveOverrideRecord(LEADERSHIP_OVERRIDES_KEY, id, full, false, nowMs);
         } catch (err) {
           console.warn(`Firestore write note (leadership/${id}):`, err);
+          saveOverrideRecord(LEADERSHIP_OVERRIDES_KEY, id, full, true, nowMs);
         }
       }
       setCloudNotice('Leadership profile & seniority updated.');
@@ -3784,6 +4771,8 @@ export function useSchoolData() {
       const deletedIds = readDeletedLeadershipIds();
       deletedIds.add(id);
       writeDeletedLeadershipIds(deletedIds);
+      removeOverrideRecord(LEADERSHIP_OVERRIDES_KEY, id);
+      await recordDeletedIds([id]);
 
       setLeadershipList((prev) => {
         const next = prev.filter((l) => l.id !== id);
@@ -3799,7 +4788,7 @@ export function useSchoolData() {
       }
       setCloudNotice('Leadership profile deleted.');
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, recordDeletedIds]
   );
 
   // Logos CRUD
@@ -3808,21 +4797,36 @@ export function useSchoolData() {
       if (!isAdmin) return;
       const id = makeId('logo');
       const entry: SchoolLogoEntry = { id, label, logoDataUrl, isActive: true };
-      setSchoolLogos((prev) => [
-        ...prev.map((l) => ({ ...l, isActive: false })),
-        entry,
-      ]);
+      const updatedExisting = schoolLogos.map((l) => ({ ...l, isActive: false }));
+      setSchoolLogos([...updatedExisting, entry]);
+
+      const nowMs = Date.now();
+      updatedExisting.forEach((l) =>
+        saveOverrideRecord(LOGOS_OVERRIDES_KEY, l.id, l, !hasFirestoreAdmin, nowMs)
+      );
+      saveOverrideRecord(LOGOS_OVERRIDES_KEY, id, entry, !hasFirestoreAdmin, nowMs);
 
       if (hasFirestoreAdmin && user) {
         try {
           for (const existing of schoolLogos) {
             if (existing.isActive) {
-              await updateDoc(doc(db, 'school_logos', existing.id), {
-                label: existing.label.slice(0, 100),
-                logoDataUrl: existing.logoDataUrl.slice(0, 250000),
-                isActive: false,
-                updatedAt: serverTimestamp(),
-              });
+              const ref = doc(db, 'school_logos', existing.id);
+              const snap = await getDoc(ref);
+              if (snap.exists()) {
+                await updateDoc(ref, {
+                  label: existing.label.slice(0, 100),
+                  logoDataUrl: existing.logoDataUrl.slice(0, 250000),
+                  isActive: false,
+                  updatedAt: serverTimestamp(),
+                });
+              }
+              saveOverrideRecord(
+                LOGOS_OVERRIDES_KEY,
+                existing.id,
+                { ...existing, isActive: false },
+                false,
+                nowMs
+              );
             }
           }
           await setDoc(doc(db, 'school_logos', id), {
@@ -3833,6 +4837,7 @@ export function useSchoolData() {
             updatedAt: serverTimestamp(),
             createdBy: user.uid,
           });
+          saveOverrideRecord(LOGOS_OVERRIDES_KEY, id, entry, false, nowMs);
         } catch (err) {
           console.warn(`Firestore create note (school_logos/${id}):`, err);
         }
@@ -3845,20 +4850,48 @@ export function useSchoolData() {
   const activateSchoolLogo = useCallback(
     async (id: string | 'default') => {
       if (!isAdmin) return;
-      setSchoolLogos((prev) =>
-        prev.map((l) => ({ ...l, isActive: id !== 'default' && l.id === id }))
+      const updatedLogos = schoolLogos.map((l) => ({
+        ...l,
+        isActive: id !== 'default' && l.id === id,
+      }));
+      setSchoolLogos(updatedLogos);
+
+      const nowMs = Date.now();
+      updatedLogos.forEach((l) =>
+        saveOverrideRecord(LOGOS_OVERRIDES_KEY, l.id, l, !hasFirestoreAdmin, nowMs)
       );
-      if (hasFirestoreAdmin) {
+
+      if (hasFirestoreAdmin && user) {
         try {
           for (const existing of schoolLogos) {
             const shouldBeActive = id !== 'default' && existing.id === id;
             if (existing.isActive !== shouldBeActive) {
-              await updateDoc(doc(db, 'school_logos', existing.id), {
-                label: existing.label.slice(0, 100),
-                logoDataUrl: existing.logoDataUrl.slice(0, 250000),
-                isActive: shouldBeActive,
-                updatedAt: serverTimestamp(),
-              });
+              const ref = doc(db, 'school_logos', existing.id);
+              const snap = await getDoc(ref);
+              if (snap.exists()) {
+                await updateDoc(ref, {
+                  label: existing.label.slice(0, 100),
+                  logoDataUrl: existing.logoDataUrl.slice(0, 250000),
+                  isActive: shouldBeActive,
+                  updatedAt: serverTimestamp(),
+                });
+              } else {
+                await setDoc(ref, {
+                  label: existing.label.slice(0, 100),
+                  logoDataUrl: existing.logoDataUrl.slice(0, 250000),
+                  isActive: shouldBeActive,
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                  createdBy: user.uid,
+                });
+              }
+              saveOverrideRecord(
+                LOGOS_OVERRIDES_KEY,
+                existing.id,
+                { ...existing, isActive: shouldBeActive },
+                false,
+                nowMs
+              );
             }
           }
         } catch (err) {
@@ -3871,13 +4904,15 @@ export function useSchoolData() {
           : 'Selected logo activated across portal.'
       );
     },
-    [isAdmin, hasFirestoreAdmin, schoolLogos]
+    [isAdmin, hasFirestoreAdmin, user, schoolLogos]
   );
 
   const deleteSchoolLogo = useCallback(
     async (id: string) => {
       if (!isAdmin) return;
       setSchoolLogos((prev) => prev.filter((l) => l.id !== id));
+      removeOverrideRecord(LOGOS_OVERRIDES_KEY, id);
+      await recordDeletedIds([id]);
       if (hasFirestoreAdmin) {
         try {
           await deleteDoc(doc(db, 'school_logos', id));
@@ -3887,7 +4922,7 @@ export function useSchoolData() {
       }
       setCloudNotice('Old uploaded logo deleted.');
     },
-    [isAdmin, hasFirestoreAdmin]
+    [isAdmin, hasFirestoreAdmin, recordDeletedIds]
   );
 
   return {

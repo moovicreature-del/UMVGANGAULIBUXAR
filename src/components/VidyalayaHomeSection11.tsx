@@ -199,8 +199,8 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
 
                 <p className="text-base text-[#44403C] leading-relaxed max-w-xl">
                   {t(
-                    'Official academic portal for students, parents, and faculty of Simri Block, Buxar. Access online Bihar Government school admissions, student and staff ID cards, appreciation certificates, BSEB-pattern marksheets, syllabus, and circulars.',
-                    'सिमरी प्रखंड, बक्सर के छात्र-छात्राओं, अभिभावकों एवं शिक्षकों का आधिकारिक शैक्षणिक पोर्टल। ऑनलाइन बिहार सरकार विद्यालय नामांकन, छात्र एवं शिक्षक पहचान-पत्र, प्रशंसा प्रमाण-पत्र, बीएसईबी अंकपत्र, पाठ्यक्रम व सूचनाएँ प्राप्त करें।'
+                    'Official academic portal for students, parents, and faculty of Simri Block, Buxar. Access online Bihar Government school admissions, student and staff ID cards, appreciation certificates, school marksheets, syllabus, and circulars.',
+                    'सिमरी प्रखंड, बक्सर के छात्र-छात्राओं, अभिभावकों एवं शिक्षकों का आधिकारिक शैक्षणिक पोर्टल। ऑनलाइन बिहार सरकार विद्यालय नामांकन, छात्र एवं शिक्षक पहचान-पत्र, प्रशंसा प्रमाण-पत्र, स्कूल अंकपत्र, पाठ्यक्रम व सूचनाएँ प्राप्त करें।'
                   )}
                 </p>
               </div>
@@ -748,8 +748,8 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
               icon: Award,
               title: t('Marksheet Maker & Publishing', 'अंकपत्र निर्माण एवं प्रकाशन'),
               desc: t(
-                'Create BSEB-pattern marksheets, calculate division & grade, publish online, and print results.',
-                'बिहार बोर्ड पैटर्न पर अंकपत्र बनाएँ, डिवीज़न व ग्रेड गणना करें, ऑनलाइन प्रकाशित व प्रिंट करें।'
+                'Create official school marksheets, calculate division & grade, publish online, and print results.',
+                'स्कूल अंकपत्र बनाएँ, डिवीज़न व ग्रेड गणना करें, ऑनलाइन प्रकाशित व प्रिंट करें।'
               ),
               target: 'exam-marksheet' as PortalSection,
             },

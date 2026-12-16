@@ -330,6 +330,31 @@
         "createdBy": { "type": "string", "maxLength": 128 }
       },
       "required": ["fullName", "mobile", "role", "isActive", "createdAt", "updatedAt", "createdBy"]
+    },
+    "PortalDeletedRegistry": {
+      "title": "PortalDeletedRegistry",
+      "description": "Synced registry of deleted record IDs across AI Studio, Shared Web Link, and installed PWA",
+      "type": "object",
+      "properties": {
+        "deletedIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["deletedIds", "updatedAt", "updatedBy"]
+    },
+    "MobilePassLookup": {
+      "title": "MobilePassLookup",
+      "description": "SHA-256 keyed mobile verification & approved Student I-Card lookup (non-listable PII isolation)",
+      "type": "object",
+      "properties": {
+        "isActive": { "type": "boolean" },
+        "fullName": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["Student", "Parent", "Teacher", "Clerk", "Principal"] },
+        "approvedAdmissions": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["isActive", "fullName", "role", "updatedAt", "updatedBy"]
     }
   },
   "firestore": {
@@ -388,6 +413,14 @@
     "/registered_mobiles/{mobileId}": {
       "schema": { "$ref": "#/entities/RegisteredMobileUser" },
       "description": "Registered mobile numbers authorized for document downloads (PII protected, Admin only)"
+    },
+    "/portal_sync/{syncId}": {
+      "schema": { "$ref": "#/entities/PortalDeletedRegistry" },
+      "description": "Cross-origin deletion registry so deleted items stay removed across AI Studio, Shared Link, and PWA"
+    },
+    "/mobile_passes/{passKey}": {
+      "schema": { "$ref": "#/entities/MobilePassLookup" },
+      "description": "SHA-256 hash-keyed mobile verification passes and approved Student I-Cards for non-admin devices"
     }
   }
 }

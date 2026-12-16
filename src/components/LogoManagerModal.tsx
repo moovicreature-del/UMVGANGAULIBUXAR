@@ -85,8 +85,8 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
               School Logo Manager · विद्यालय लोगो प्रबंधन
             </h2>
             <p className="text-xs text-[#57534E]">
-              Upload new logo for Home, Admission Form, Student/Staff I-Card & Marksheet, or
-              delete old updated logos.
+              Upload new logo for Home, Admission Form, Marksheet &amp; Certificate (I-Cards keep
+              the Shiksha Vibhag Bihar logo).
             </p>
           </div>
           <button
@@ -111,11 +111,12 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
             </p>
             <p className="text-sm font-bold text-[#1C1917] mt-0.5">
               {isUsingDefault
-                ? 'Shiksha Vibhag, Bihar Sarkar (Official Default Emblem)'
+                ? 'UMV Gangauli Simri Buxar (Official School Crest)'
                 : schoolLogos.find((l) => l.isActive)?.label || 'Custom School Logo'}
             </p>
             <p className="text-xs text-[#57534E]">
-              Shown on Home Page, I-Cards, Marksheets, Admission Receipts & Footers.
+              Shown on Home Page, Marksheets, Certificates, Admission Forms &amp; Footers (I-Cards
+              keep Bihar Shiksha Vibhag emblem).
             </p>
           </div>
         </div>
@@ -252,19 +253,19 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
               </div>
             ))}
 
-            {/* Default Official Bihar Govt Logo Row */}
+            {/* Default Official School Crest Row */}
             <div className="p-3 flex items-center justify-between gap-3 bg-[#FBF9F5]">
               <div className="flex items-center gap-3 min-w-0">
                 <SchoolLogoEmblem
                   src={DEFAULT_SCHOOL_LOGO}
-                  alt="Shiksha Vibhag Bihar Sarkar Logo"
+                  alt="Uchch Madhyamik Vidyalaya Gangauli Simri Buxar Logo"
                   variant="compact"
                 />
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-[#1C1917] truncate">
-                    Shiksha Vibhag, Bihar Sarkar
+                    UMV Gangauli Simri Buxar Crest
                   </p>
-                  <p className="text-xs text-[#57534E]">Built-in Official Department Emblem</p>
+                  <p className="text-xs text-[#57534E]">Built-in Official School Crest</p>
                 </div>
               </div>
 

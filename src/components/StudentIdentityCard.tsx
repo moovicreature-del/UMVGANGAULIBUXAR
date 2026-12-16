@@ -12,6 +12,7 @@ import {
   IcardSignStampBlock,
 } from './IcardDesignElements';
 import { SchoolLogoEmblem } from './SchoolLogoEmblem';
+import { DEFAULT_ICARD_LOGO } from '../data/logoDefaults';
 
 export type StudentIdentityCardData = StudentIcardQrInput & {
   photoDataUrl?: string;
@@ -69,8 +70,8 @@ export const StudentIdentityCard: React.FC<StudentIdentityCardProps> = ({
         <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
         <div className="bg-[#1E3A8A] text-white px-3.5 py-3 flex items-center gap-3">
           <SchoolLogoEmblem
-            src={logoUrl}
-            alt={`${settings.schoolNameEn} Logo`}
+            src={DEFAULT_ICARD_LOGO}
+            alt="Shiksha Vibhag Bihar Official I-Card Logo"
             variant="icard-front"
           />
           <div className="min-w-0 flex-1 text-left space-y-0.5">
