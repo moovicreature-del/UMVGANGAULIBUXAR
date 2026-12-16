@@ -54,6 +54,11 @@ export const DEFAULT_PRINCIPAL_NAME_HI = 'अनिल कुमार पाण
 export const DEFAULT_PRINCIPAL_SIGNATURE_URL = '/assets/aistudio/1000690150_57493d51.png';
 export const DEFAULT_PRINCIPAL_STAMP_URL = '/assets/aistudio/1000690685_e69f14d2.png';
 
+export const DEFAULT_BEO_ISSUING_AUTHORITY_NAME = 'Triloki Nath Pandey';
+export const DEFAULT_BEO_ISSUING_AUTHORITY_ROLE =
+  'Issuing Authority · Block Education Officer (BEO)';
+export const DEFAULT_BEO_STAMP_SIGNATURE_URL = '/assets/aistudio/1000693618_19cc3133.png';
+
 export const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
   id: 'main',
   schoolNameEn: 'UCHCH MADHYAMIK VIDYALAYA GANGAULI SIMRI BUXAR',

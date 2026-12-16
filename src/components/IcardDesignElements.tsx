@@ -43,26 +43,45 @@ export const IcardRibbonCutSlot: React.FC<{ accentBorderColor?: string }> = ({
 export const IcardSignStampBlock: React.FC<{
   settings: SchoolSettings;
   roleLabel?: string;
-}> = ({ settings, roleLabel = 'Issuing Authority · Principal' }) => {
-  const principalName = resolvePrincipalName(settings);
+  authorityNameOverride?: string;
+  combinedStampSigUrlOverride?: string;
+}> = ({
+  settings,
+  roleLabel = 'Issuing Authority · Principal',
+  authorityNameOverride,
+  combinedStampSigUrlOverride,
+}) => {
+  const authorityName = authorityNameOverride?.trim() || resolvePrincipalName(settings);
   const sigUrl = resolvePrincipalSignatureUrl(settings);
   const stampUrl = resolvePrincipalStampUrl(settings);
 
   return (
     <div className="flex flex-col items-end text-right shrink-0">
-      <div className="inline-flex flex-col items-center min-w-[126px]">
-        <div className="h-[58px] flex flex-col items-center justify-end pb-0.5">
-          {sigUrl && (
-            <div className="-mb-2 z-10">
-              <PrincipalSignatureImg src={sigUrl} boxClassName="w-[100px] h-[26px]" />
-            </div>
-          )}
-          {stampUrl && (
-            <PrincipalStampImg src={stampUrl} className="w-[122px] h-[42px]" />
+      <div className="inline-flex flex-col items-center min-w-[130px]">
+        <div className="h-[60px] flex flex-col items-center justify-end pb-0.5">
+          {combinedStampSigUrlOverride ? (
+            <img
+              src={combinedStampSigUrlOverride}
+              alt={`${authorityName} Stamp & Signature`}
+              referrerPolicy="no-referrer"
+              style={{ filter: 'contrast(1.22) brightness(0.94)' }}
+              className="max-h-[56px] max-w-[138px] w-auto object-contain mix-blend-multiply select-none opacity-100"
+            />
+          ) : (
+            <>
+              {sigUrl && (
+                <div className="-mb-2 z-10">
+                  <PrincipalSignatureImg src={sigUrl} boxClassName="w-[100px] h-[26px]" />
+                </div>
+              )}
+              {stampUrl && (
+                <PrincipalStampImg src={stampUrl} className="w-[122px] h-[42px]" />
+              )}
+            </>
           )}
         </div>
         <div className="w-full pt-0.5 border-t border-dashed border-[#A8A29E] text-center px-1">
-          <p className="text-[8.5px] font-bold text-[#1C1917] leading-tight">{principalName}</p>
+          <p className="text-[8.5px] font-bold text-[#1C1917] leading-tight">{authorityName}</p>
           <p className="text-[7px] font-semibold text-[#44403C] leading-tight">{roleLabel}</p>
         </div>
       </div>

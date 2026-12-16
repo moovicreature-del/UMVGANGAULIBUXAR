@@ -944,6 +944,38 @@ async function startServer() {
       appType: "spa",
     });
 
+    app.get("/@vite-plugin-pwa/pwa-entry-point-loaded", (_req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      res.type("application/javascript").send(
+        `export default function registerDevSW() {
+  if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      for (const reg of regs) {
+        const url = reg.active?.scriptURL || reg.waiting?.scriptURL || reg.installing?.scriptURL || "";
+        if (url.includes("dev-sw")) reg.unregister().catch(() => {});
+      }
+    }).catch(() => {});
+  }
+}`
+      );
+    });
+
+    app.get("/dev-sw.js", (_req, res) => {
+      res.setHeader("Cache-Control", "no-store");
+      res.type("application/javascript").send(
+        `self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    } catch {}
+    await self.registration.unregister();
+  })());
+});`
+      );
+    });
+
     if (hmrDisabled) {
       app.get("/@vite/client", async (_req, res, next) => {
         try {

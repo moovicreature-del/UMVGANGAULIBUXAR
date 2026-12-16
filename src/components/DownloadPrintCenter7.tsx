@@ -27,7 +27,12 @@ import {
   SubjectMark,
 } from '../types';
 import { CERTIFICATE_ROLE_PRESETS } from '../data/certificateDefaults2';
-import { SCHOOL_IMAGES } from '../data/vidyalayaData2';
+import {
+  DEFAULT_BEO_ISSUING_AUTHORITY_NAME,
+  DEFAULT_BEO_ISSUING_AUTHORITY_ROLE,
+  DEFAULT_BEO_STAMP_SIGNATURE_URL,
+  SCHOOL_IMAGES,
+} from '../data/vidyalayaData2';
 import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 import { compressImageFile } from '../utils/imageCompress';
 import {
@@ -106,7 +111,13 @@ interface DownloadPrintCenterProps {
   ) => void;
 }
 
-type PrintDocTab = 'certificates' | 'marksheets' | 'student-id' | 'staff-id' | 'forms';
+type PrintDocTab =
+  | 'certificates'
+  | 'marksheets'
+  | 'student-id'
+  | 'staff-id'
+  | 'principal-id'
+  | 'forms';
 
 function computeGrade(marks: number, max: number): string {
   const pct = max > 0 ? (marks / max) * 100 : 0;
@@ -209,6 +220,14 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
       })
     : [];
 
+  const isPrincipalMember = (s: StaffMember) =>
+    s.teacherType?.trim().toLowerCase() === 'principal' ||
+    s.designation?.trim().toLowerCase().includes('principal') ||
+    s.designation?.trim().toLowerCase().includes('pradhanaadhyapak');
+
+  const selectableNonPrincipalStaff = selectableStaff.filter((s) => !isPrincipalMember(s));
+  const selectablePrincipals = selectableStaff.filter(isPrincipalMember);
+
   const selectableExamSchedules = isAdmin
     ? examSchedules
     : examSchedules.filter(
@@ -219,6 +238,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
   const msRef = useRef<HTMLDivElement>(null);
   const stuCardRef = useRef<HTMLDivElement>(null);
   const stfCardPairRef = useRef<HTMLDivElement>(null);
+  const prinCardPairRef = useRef<HTMLDivElement>(null);
   const admFormRef = useRef<HTMLDivElement>(null);
   const examRef = useRef<HTMLDivElement>(null);
 
@@ -633,6 +653,104 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
       });
     }
   }, [selectedStfId, selectedStfRecord, selectableStaff, settings.address]);
+
+  // ---------------------------------------------------------------------------
+  // 4B. PRINCIPAL REGISTRATION & I-CARD PRINT STATE
+  // ---------------------------------------------------------------------------
+  const createBlankPrinCard = (count = staffList.filter(isPrincipalMember).length) => ({
+    staffCode: `UMVG-PRIN-${String(count + 1).padStart(2, '0')}`,
+    name: '',
+    nameHi: '',
+    designation: 'Pradhanaadhyapak (Principal)',
+    subject: 'Administration & Academics',
+    teacherType: 'Principal' as StaffMember['teacherType'],
+    joiningYear: '2026',
+    dateOfJoining: '',
+    dob: '',
+    pranNumber: '',
+    bloodGroup: '',
+    mobile: '',
+    alternateMobile: '',
+    email: '',
+    correspondenceAddress: '',
+    photoDataUrl: '',
+  });
+
+  const [selectedPrinId, setSelectedPrinId] = useState<string>('manual');
+  const [prinCard, setPrinCard] = useState(() => createBlankPrinCard());
+
+  const selectedPrinRecord = staffList.find((s) => s.id === selectedPrinId);
+  const prinCardStatus: ApprovalStatus = selectedPrinRecord
+    ? resolveApprovalStatus(
+        selectedPrinRecord.approvalStatus,
+        selectedPrinRecord.downloadApproved ?? true
+      )
+    : isAdmin
+    ? 'Approved'
+    : 'Pending';
+  const isPrinCardApproved = prinCardStatus === 'Approved';
+
+  const handleSelectPrinSource = (id: string) => {
+    setSelectedPrinId(id);
+    setDocError('');
+    if (id === 'manual') {
+      setPrinCard(createBlankPrinCard());
+      return;
+    }
+    const found = staffList.find((s) => s.id === id);
+    if (found) {
+      setPrinCard({
+        staffCode: found.staffCode,
+        name: found.name,
+        nameHi: found.nameHi || '',
+        designation: found.designation || 'Pradhanaadhyapak (Principal)',
+        subject: found.subject || 'Administration & Academics',
+        teacherType: 'Principal',
+        joiningYear: found.joiningYear || '2016',
+        dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2016'),
+        dob: found.dob || '',
+        pranNumber: found.pranNumber || '',
+        bloodGroup: found.bloodGroup || '',
+        mobile: found.mobileForIdCard || '',
+        alternateMobile: found.alternateMobile || '',
+        email: found.email || '',
+        correspondenceAddress: found.correspondenceAddress || settings.address,
+        photoDataUrl: found.photoDataUrl || SCHOOL_IMAGES.principal,
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (selectedPrinId === 'manual') return;
+    if (!selectablePrincipals.some((s) => s.id === selectedPrinId)) {
+      setSelectedPrinId('manual');
+      setPrinCard(createBlankPrinCard());
+      return;
+    }
+    if (selectedPrinRecord) {
+      setPrinCard({
+        staffCode: selectedPrinRecord.staffCode,
+        name: selectedPrinRecord.name,
+        nameHi: selectedPrinRecord.nameHi || '',
+        designation: selectedPrinRecord.designation || 'Pradhanaadhyapak (Principal)',
+        subject: selectedPrinRecord.subject || 'Administration & Academics',
+        teacherType: 'Principal',
+        joiningYear: selectedPrinRecord.joiningYear || '2016',
+        dateOfJoining: formatAnyDateToDdMmYyyy(
+          selectedPrinRecord.dateOfJoining,
+          selectedPrinRecord.joiningYear || '2016'
+        ),
+        dob: selectedPrinRecord.dob || '',
+        pranNumber: selectedPrinRecord.pranNumber || '',
+        bloodGroup: selectedPrinRecord.bloodGroup || '',
+        mobile: selectedPrinRecord.mobileForIdCard || '',
+        alternateMobile: selectedPrinRecord.alternateMobile || '',
+        email: selectedPrinRecord.email || '',
+        correspondenceAddress: selectedPrinRecord.correspondenceAddress || settings.address,
+        photoDataUrl: selectedPrinRecord.photoDataUrl || SCHOOL_IMAGES.principal,
+      });
+    }
+  }, [selectedPrinId, selectedPrinRecord, selectablePrincipals, settings.address]);
 
   // ---------------------------------------------------------------------------
   // 5. FORMS & EXAM SCHEDULES PRINT STATE (starts blank)
@@ -1126,6 +1244,124 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     );
   };
 
+  const validatePrinCardFields = (): boolean => {
+    setDocError('');
+    if (!prinCard.name.trim()) {
+      setDocError('Please enter Principal Full Name.');
+      return false;
+    }
+    if (!prinCard.pranNumber.trim() || prinCard.pranNumber.trim().length < 4) {
+      setDocError('Mandatory PRAN Number is required for Principal I-Card.');
+      return false;
+    }
+    if (!isValidDateDdMmYyyy(prinCard.dateOfJoining)) {
+      setDocError('Date of Joining must be in mandatory DD/MM/YYYY format (e.g. 12/07/2016).');
+      return false;
+    }
+    if (!isValidMobile10(prinCard.mobile)) {
+      setDocError('Please enter a valid 10-digit mandatory Mobile Number.');
+      return false;
+    }
+    if (!isValidOptionalMobile(prinCard.alternateMobile)) {
+      setDocError('Alternate Mobile Number must be 10 digits (or leave blank).');
+      return false;
+    }
+    if (!isValidOptionalEmail(prinCard.email)) {
+      setDocError('Please enter a valid Email ID (or leave blank).');
+      return false;
+    }
+    return true;
+  };
+
+  const handleSubmitAndSavePrinCard = async () => {
+    if (!validatePrinCardFields()) return;
+    setSavingDoc(true);
+    try {
+      const cleanBlood = (prinCard.bloodGroup || '').trim();
+      const cleanDesignation = prinCard.designation.trim() || 'Pradhanaadhyapak (Principal)';
+
+      if (isAdmin && selectedPrinRecord && onUpdateStaff) {
+        await onUpdateStaff({
+          ...selectedPrinRecord,
+          staffCode: prinCard.staffCode.trim() || selectedPrinRecord.staffCode,
+          name: prinCard.name.trim(),
+          nameHi: prinCard.nameHi.trim(),
+          designation: cleanDesignation,
+          subject: prinCard.subject.trim() || 'Administration & Academics',
+          teacherType: 'Principal',
+          dateOfJoining: prinCard.dateOfJoining.trim(),
+          joiningYear: extractYearFromDdMmYyyy(
+            prinCard.dateOfJoining,
+            prinCard.joiningYear || selectedPrinRecord.joiningYear || '2016'
+          ),
+          dob: prinCard.dob.trim(),
+          pranNumber: prinCard.pranNumber.trim(),
+          mobileForIdCard: prinCard.mobile.trim(),
+          alternateMobile: prinCard.alternateMobile.trim(),
+          bloodGroup: cleanBlood,
+          email: prinCard.email.trim(),
+          correspondenceAddress:
+            prinCard.correspondenceAddress.trim() || selectedPrinRecord.correspondenceAddress,
+          photoDataUrl: prinCard.photoDataUrl || selectedPrinRecord.photoDataUrl,
+        });
+        notifyDocSuccess(`Updated Principal Registration & I-Card for ${prinCard.name.trim()}.`);
+        return;
+      }
+
+      const submittedName = prinCard.name.trim();
+      const submittedCode = prinCard.staffCode;
+      const submittedPran = prinCard.pranNumber;
+      const submittedMob = prinCard.mobile.trim();
+
+      await onSubmitStaffCardRequest({
+        staffCode: prinCard.staffCode,
+        name: prinCard.name,
+        nameHi: prinCard.nameHi,
+        designation: cleanDesignation,
+        subject: prinCard.subject || 'Administration & Academics',
+        teacherType: 'Principal',
+        dateOfJoining: prinCard.dateOfJoining,
+        joiningYear: prinCard.joiningYear,
+        dob: prinCard.dob.trim(),
+        pranNumber: prinCard.pranNumber,
+        mobile: prinCard.mobile,
+        alternateMobile: prinCard.alternateMobile,
+        bloodGroup: cleanBlood,
+        email: prinCard.email,
+        correspondenceAddress: prinCard.correspondenceAddress,
+        photoDataUrl: prinCard.photoDataUrl || SCHOOL_IMAGES.principal,
+      });
+      onTriggerPendingPopup({
+        docType: 'Principal Registration & I-Card (प्रधानाध्यापक पंजीकरण व पहचान पत्र)',
+        applicantName: submittedName,
+        referenceNo: `${submittedCode} · PRAN: ${submittedPran}`,
+        mobile: submittedMob,
+      });
+      setSelectedPrinId('manual');
+      setPrinCard(createBlankPrinCard(staffList.filter(isPrincipalMember).length + 1));
+      notifyDocSuccess('Principal Registration & I-Card submitted for Admin approval and form reset.');
+    } catch {
+      setDocError('Could not save Principal I-Card. Please try again.');
+    } finally {
+      setSavingDoc(false);
+    }
+  };
+
+  const validateAndPrintPrinCard = (format: 'jpg' | 'pdf' | 'print') => {
+    if (!validatePrinCardFields()) return;
+    onRequestDownload(
+      `Principal I-Card (${format.toUpperCase()}) — ${prinCard.name}`,
+      isPrinCardApproved,
+      () => {
+        const base = `principal-icard-${prinCard.staffCode || 'card'}-${prinCard.name}`;
+        if (format === 'jpg') return downloadElementAsJpg(prinCardPairRef.current, base);
+        if (format === 'pdf') return downloadElementAsPdf(prinCardPairRef.current, base);
+        window.print();
+      },
+      prinCardStatus
+    );
+  };
+
   const validateAdmFormFields = (requireNamesForSave: boolean): boolean => {
     setDocError('');
     if (requireNamesForSave && (!admPrintDraft.studentName.trim() || !admPrintDraft.fatherName.trim())) {
@@ -1308,6 +1544,11 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
             icon: UserCheck,
           },
           {
+            id: 'principal-id' as PrintDocTab,
+            label: t('Principal Registration & I-Card', 'प्रधानाध्यापक पंजीकरण व I-Card'),
+            icon: UserCheck,
+          },
+          {
             id: 'forms' as PrintDocTab,
             label: t('Admission Form & Exam Schedule', 'नामांकन फॉर्म व परीक्षा कार्यक्रम'),
             icon: Printer,
@@ -1333,6 +1574,8 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   setStuCard(createBlankStuCard());
                   setSelectedStfId('manual');
                   setStfCard(createBlankStfCard());
+                  setSelectedPrinId('manual');
+                  setPrinCard(createBlankPrinCard());
                   setSelectedFormAdmId('manual');
                   setAdmPrintDraft(createBlankAdmPrintDraft());
                 }
@@ -2113,7 +2356,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 className="flex-1 min-w-[220px] px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-white"
               >
                 <option value="manual">-- Manual Entry (नया स्टाफ नाम स्वयं लिखें) --</option>
-                {selectableStaff.map((s) => (
+                {selectableNonPrincipalStaff.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name} ({s.designation})
                   </option>
@@ -2353,6 +2596,304 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
               logoUrl={logoUrl}
               isApproved={isStfCardApproved}
               cardPairRef={stfCardPairRef}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 4B: PRINCIPAL REGISTRATION & I-CARD (BEO TRILOKI NATH PANDEY)     */}
+      {/* ===================================================================== */}
+      {activeTab === 'principal-id' && (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSubmitAndSavePrinCard();
+            }}
+            className="no-print xl:col-span-5 bg-white border border-[#E5E0D8] rounded-xl p-6 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-xl font-bold text-[#1C1917]">
+                Principal Registration &amp; I-Card
+              </h2>
+              {renderApprovalBadge(prinCardStatus)}
+            </div>
+
+            <div className="p-3 rounded-lg bg-[#FBF9F5] border border-[#D6CEBE] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#9A3412]">
+                  {DEFAULT_BEO_ISSUING_AUTHORITY_ROLE}
+                </p>
+                <p className="text-sm font-bold text-[#1C1917] mt-0.5">
+                  {DEFAULT_BEO_ISSUING_AUTHORITY_NAME}
+                </p>
+                <p className="text-[11px] text-[#57534E]">
+                  प्रखण्ड शिक्षा पदाधिकारी, सिमरी (बक्सर)
+                </p>
+              </div>
+              <div className="shrink-0 bg-white border border-[#E5E0D8] rounded-md px-2 py-1">
+                <img
+                  src={DEFAULT_BEO_STAMP_SIGNATURE_URL}
+                  alt="BEO Simri Buxar Official Stamp & Signature"
+                  className="h-12 w-auto object-contain mix-blend-multiply"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={selectedPrinId}
+                onChange={(e) => handleSelectPrinSource(e.target.value)}
+                className="flex-1 min-w-[220px] px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-white"
+              >
+                <option value="manual">
+                  -- New Principal Registration (नया प्रधानाध्यापक पंजीकरण) --
+                </option>
+                {selectablePrincipals.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.designation})
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => handleSelectPrinSource('manual')}
+                className="px-3 py-2 text-xs font-semibold text-[#9A3412] bg-[#FFF7ED] border border-[#FED7AA] rounded-lg hover:bg-[#FFEDD5]"
+              >
+                New Principal Registration
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#E5E0D8] text-xs">
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  Principal Full Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={prinCard.name}
+                  onChange={(e) => setPrinCard({ ...prinCard, name: e.target.value })}
+                  placeholder="Enter Principal Name"
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">Hindi Name</label>
+                <input
+                  type="text"
+                  value={prinCard.nameHi}
+                  onChange={(e) => setPrinCard({ ...prinCard, nameHi: e.target.value })}
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">Designation</label>
+                <input
+                  type="text"
+                  value={prinCard.designation}
+                  onChange={(e) => setPrinCard({ ...prinCard, designation: e.target.value })}
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  Subject / Department
+                </label>
+                <input
+                  type="text"
+                  value={prinCard.subject}
+                  onChange={(e) => setPrinCard({ ...prinCard, subject: e.target.value })}
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  Employee / Principal ID
+                </label>
+                <input
+                  type="text"
+                  value={prinCard.staffCode}
+                  onChange={(e) => setPrinCard({ ...prinCard, staffCode: e.target.value })}
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  PRAN Number *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={prinCard.pranNumber}
+                  onChange={(e) => setPrinCard({ ...prinCard, pranNumber: e.target.value })}
+                  placeholder="e.g. 110045829301"
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  Date of Joining (DD/MM/YYYY) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={prinCard.dateOfJoining}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setPrinCard({
+                      ...prinCard,
+                      dateOfJoining: val,
+                      joiningYear: extractYearFromDdMmYyyy(val, prinCard.joiningYear),
+                    });
+                  }}
+                  placeholder="DD/MM/YYYY"
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  Date of Birth (DD/MM/YYYY)
+                </label>
+                <input
+                  type="text"
+                  value={prinCard.dob}
+                  onChange={(e) => setPrinCard({ ...prinCard, dob: e.target.value })}
+                  placeholder="DD/MM/YYYY (Optional)"
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">Cadre Type</label>
+                <input
+                  type="text"
+                  readOnly
+                  value="Principal"
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg bg-[#F5F0E6] font-semibold text-[#1E3A8A]"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">Blood Group</label>
+                <BloodGroupField
+                  value={prinCard.bloodGroup}
+                  onChange={(next) => setPrinCard({ ...prinCard, bloodGroup: next })}
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg bg-white"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  Mobile Number *
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={prinCard.mobile}
+                  onChange={(e) => setPrinCard({ ...prinCard, mobile: e.target.value })}
+                  placeholder="10-digit mandatory mobile"
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  Alternate Mobile (Optional)
+                </label>
+                <input
+                  type="tel"
+                  value={prinCard.alternateMobile}
+                  onChange={(e) => setPrinCard({ ...prinCard, alternateMobile: e.target.value })}
+                  placeholder="Optional 10-digit mobile"
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  Principal Email ID (Optional · Back Side)
+                </label>
+                <input
+                  type="email"
+                  value={prinCard.email}
+                  onChange={(e) => setPrinCard({ ...prinCard, email: e.target.value })}
+                  placeholder="Optional email ID"
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  Correspondence Address (Back Side)
+                </label>
+                <input
+                  type="text"
+                  value={prinCard.correspondenceAddress}
+                  onChange={(e) =>
+                    setPrinCard({ ...prinCard, correspondenceAddress: e.target.value })
+                  }
+                  placeholder="At & PO - Gangauli, Block - Simri, Buxar, Bihar"
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg"
+                />
+              </div>
+              <div className="sm:col-span-2 p-2.5 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[11px] text-[#1E3A8A]">
+                <span className="font-bold">Employer Address (Back Side): </span>
+                <span className="text-[#1C1917]">{EMPLOYER_DEO_ADDRESS}</span>
+              </div>
+              <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-2">
+                <label className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#1C1917] bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg cursor-pointer hover:bg-[#F2EDE4]">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Upload Principal Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={async (e) => {
+                      const input = e.currentTarget;
+                      const f = input.files?.[0];
+                      input.value = '';
+                      if (!f) return;
+                      try {
+                        const url = await compressImageFile(f, 360, 360, 0.78);
+                        setPrinCard({ ...prinCard, photoDataUrl: url });
+                      } catch {
+                        setDocError('Unable to read selected image.');
+                      }
+                    }}
+                    className="hidden"
+                  />
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={savingDoc}
+                    onClick={handleSubmitAndSavePrinCard}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>
+                      {isAdmin && selectedPrinRecord
+                        ? 'Update Principal I-Card'
+                        : 'Register Principal & Save I-Card'}
+                    </span>
+                  </button>
+                  <DocumentExportButtons
+                    compact
+                    primaryTone="terracotta"
+                    locked={!isPrinCardApproved}
+                    onDownloadJpg={() => validateAndPrintPrinCard('jpg')}
+                    onDownloadPdf={() => validateAndPrintPrinCard('pdf')}
+                    onPrint={() => validateAndPrintPrinCard('print')}
+                  />
+                </div>
+              </div>
+            </div>
+          </form>
+
+          <div className="xl:col-span-7">
+            <StaffIdentityCardPair
+              card={prinCard}
+              settings={settings}
+              logoUrl={logoUrl}
+              isApproved={isPrinCardApproved}
+              isPrincipalCard
+              cardPairRef={prinCardPairRef}
             />
           </div>
         </div>

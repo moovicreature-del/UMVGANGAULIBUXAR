@@ -7,6 +7,11 @@ import { resolvePrincipalName } from './PrincipalSignStampBlock';
 import { IcardRibbonCutSlot, IcardSignStampBlock } from './IcardDesignElements';
 import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 import { DEFAULT_ICARD_LOGO } from '../data/logoDefaults';
+import {
+  DEFAULT_BEO_ISSUING_AUTHORITY_NAME,
+  DEFAULT_BEO_ISSUING_AUTHORITY_ROLE,
+  DEFAULT_BEO_STAMP_SIGNATURE_URL,
+} from '../data/vidyalayaData2';
 
 export const EMPLOYER_DEO_ADDRESS =
   'Office of the District Education Officer (DEO), Civil Lines, Buxar, Bihar - 802101';
@@ -37,6 +42,7 @@ interface StaffIdentityCardPairProps {
   isApproved: boolean;
   cardPairRef?: React.Ref<HTMLDivElement>;
   forceTwoColumn?: boolean;
+  isPrincipalCard?: boolean;
 }
 
 export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
@@ -46,9 +52,16 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
   isApproved,
   cardPairRef,
   forceTwoColumn = false,
+  isPrincipalCard = false,
 }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [showQrInspector, setShowQrInspector] = useState(false);
+
+  const isPrincipalIdentity =
+    Boolean(isPrincipalCard) ||
+    card.teacherType?.trim().toLowerCase() === 'principal' ||
+    card.designation?.trim().toLowerCase().includes('principal') ||
+    card.designation?.trim().toLowerCase().includes('pradhanaadhyapak');
 
   const staffCodeClean = card.staffCode.trim() || 'UMVG-STF-01';
   const emailClean = card.email.trim() || settings.email || '—';
@@ -62,7 +75,9 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
 
   const qrVerificationPayload = useMemo(() => {
     const lines = [
-      'VERIFIED BIHAR GOVT SCHOOL STAFF I-CARD',
+      isPrincipalIdentity
+        ? 'VERIFIED BIHAR GOVT SCHOOL PRINCIPAL I-CARD'
+        : 'VERIFIED BIHAR GOVT SCHOOL STAFF I-CARD',
       `Status: ${isApproved ? 'ADMIN APPROVED & VERIFIED' : 'PENDING ADMIN APPROVAL'}`,
       '--- FRONT DETAILS ---',
       `Name: ${card.name || 'Not Entered'}${card.nameHi ? ` (${card.nameHi})` : ''}`,
@@ -76,7 +91,11 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
       ...(altMobileClean ? [`Alternate Mobile: ${altMobileClean}`] : []),
       `School: ${settings.schoolNameEn} (${settings.schoolNameHi})`,
       `UDISE: ${settings.udiseCode} | BSEB Code: ${settings.bsebCode}`,
-      `Issuing Authority: ${principalName} (Principal)`,
+      `Issuing Authority: ${
+        isPrincipalIdentity
+          ? `${DEFAULT_BEO_ISSUING_AUTHORITY_NAME} — Block Education Officer (BEO), Simri (Buxar)`
+          : `${principalName} (Principal)`
+      }`,
       '--- BACK DETAILS ---',
       `PRAN No.: ${pranClean}`,
       `Correspondence Address: ${correspondenceClean}`,
@@ -86,6 +105,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
     ];
     return lines.join('\n');
   }, [
+    isPrincipalIdentity,
     isApproved,
     card.name,
     card.nameHi,
@@ -170,7 +190,11 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
 
               <div className="bg-[#1C1917] text-white text-center py-1 text-[10.5px] font-semibold tracking-wider uppercase flex items-center justify-center gap-1.5">
                 <UserCheck className="w-3.5 h-3.5 text-[#FDE68A]" />
-                <span>Official Staff Identity Card · Front</span>
+                <span>
+                  {isPrincipalIdentity
+                    ? 'Official Principal Identity Card · Front'
+                    : 'Official Staff Identity Card · Front'}
+                </span>
               </div>
 
               <div className="p-4 flex flex-col items-center space-y-2.5">
@@ -254,7 +278,16 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                 </p>
               </div>
 
-              <IcardSignStampBlock settings={settings} roleLabel="Issuing Authority · Principal" />
+              {isPrincipalIdentity ? (
+                <IcardSignStampBlock
+                  settings={settings}
+                  authorityNameOverride={DEFAULT_BEO_ISSUING_AUTHORITY_NAME}
+                  combinedStampSigUrlOverride={DEFAULT_BEO_STAMP_SIGNATURE_URL}
+                  roleLabel={DEFAULT_BEO_ISSUING_AUTHORITY_ROLE}
+                />
+              ) : (
+                <IcardSignStampBlock settings={settings} roleLabel="Issuing Authority · Principal" />
+              )}
             </div>
           </div>
 
@@ -278,7 +311,9 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                     Verification &amp; Address Record
                   </p>
                   <h3 className="text-[11px] font-bold leading-tight">
-                    STAFF IDENTITY CARD — BACK SIDE
+                    {isPrincipalIdentity
+                      ? 'PRINCIPAL IDENTITY CARD — BACK SIDE'
+                      : 'STAFF IDENTITY CARD — BACK SIDE'}
                   </h3>
                   <p className="text-[9.5px] font-medium text-[#E0E7FF]">
                     कार्यालय, पत्राचार एवं नियोक्ता विवरण

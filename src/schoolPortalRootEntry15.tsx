@@ -19,15 +19,30 @@ if (typeof window !== 'undefined') {
 }
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  try {
-    registerSW({
-      immediate: true,
-      onRegisterError() {
-        // Ignore SW registration error in restricted preview frames
-      },
-    });
-  } catch {
-    // ignore SW registration failure in restricted environments
+  if (import.meta.env.DEV) {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => {
+        for (const reg of regs) {
+          const scriptUrl =
+            reg.active?.scriptURL || reg.waiting?.scriptURL || reg.installing?.scriptURL || '';
+          if (scriptUrl.includes('dev-sw')) {
+            reg.unregister().catch(() => {});
+          }
+        }
+      })
+      .catch(() => {});
+  } else {
+    try {
+      registerSW({
+        immediate: true,
+        onRegisterError() {
+          // Ignore SW registration error in restricted preview frames
+        },
+      });
+    } catch {
+      // ignore SW registration failure in restricted environments
+    }
   }
 }
 
