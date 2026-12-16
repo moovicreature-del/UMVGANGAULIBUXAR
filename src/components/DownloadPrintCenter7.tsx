@@ -236,6 +236,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
 
   const isPrincipalMember = (s: StaffMember) =>
     s.id === 'staff-1' ||
+    s.id === 'staff-1797426061360-9qe79' ||
     s.teacherType?.trim().toLowerCase() === 'principal' ||
     s.designation?.trim().toLowerCase().includes('principal') ||
     s.designation?.trim().toLowerCase().includes('pradhanaadhyapak');

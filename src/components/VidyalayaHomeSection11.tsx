@@ -646,7 +646,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                 {isHi && staff.nameHi ? staff.nameHi : staff.name}
               </p>
               <p className="text-xs text-[#57534E] truncate">{staff.designation}</p>
-              <p className="text-xs text-[#9A3412] truncate mt-0.5">
+              <p className="text-xs text-[#9A3412] leading-snug mt-0.5">
                 {staff.isClassTeacher && staff.assignedClass
                   ? `${t('Class Teacher (कक्षाध्यापक)', 'कक्षाध्यापक (Class Teacher)')} · ${staff.assignedClass}`
                   : staff.subject}

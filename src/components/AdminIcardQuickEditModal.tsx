@@ -82,6 +82,7 @@ export const AdminIcardQuickEditModal: React.FC<AdminIcardQuickEditModalProps> =
     const s = target.kind === 'staff' ? target.record : null;
     const isPrincipal =
       s?.id === 'staff-1' ||
+      s?.id === 'staff-1797426061360-9qe79' ||
       s?.teacherType?.trim().toLowerCase() === 'principal' ||
       s?.designation?.trim().toLowerCase().includes('principal') ||
       s?.designation?.trim().toLowerCase().includes('pradhanaadhyapak');
@@ -282,6 +283,7 @@ export const AdminIcardQuickEditModal: React.FC<AdminIcardQuickEditModalProps> =
   const isStaffPrincipal =
     target.kind === 'staff' &&
     (target.record.id === 'staff-1' ||
+      target.record.id === 'staff-1797426061360-9qe79' ||
       stfDraft.designation.toLowerCase().includes('principal') ||
       stfDraft.designation.toLowerCase().includes('pradhanaadhyapak'));
 

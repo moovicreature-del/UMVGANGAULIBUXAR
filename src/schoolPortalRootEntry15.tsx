@@ -34,8 +34,28 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       .catch(() => {});
   } else {
     try {
+      let hasRefreshed = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hasRefreshed) return;
+        hasRefreshed = true;
+        window.location.reload();
+      });
+
       registerSW({
         immediate: true,
+        onRegisteredSW(_swUrl, registration) {
+          if (!registration) return;
+          const checkForUpdates = () => {
+            registration.update().catch(() => {});
+          };
+          setInterval(checkForUpdates, 60 * 1000);
+          window.addEventListener('online', checkForUpdates);
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+              checkForUpdates();
+            }
+          });
+        },
         onRegisterError() {
           // Ignore SW registration error in restricted preview frames
         },

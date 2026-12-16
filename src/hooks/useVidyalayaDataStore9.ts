@@ -4,6 +4,9 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
+  getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   query,
@@ -72,7 +75,6 @@ import {
   claimStaffPassword,
   clearStaffBearerToken,
   deleteStaffRecordOnServer,
-  fetchServerStaffDirectory,
   loginStaffWithCredentials,
   setStaffPasswordByAdmin,
   syncMobileChangesToServer,
@@ -139,8 +141,8 @@ export function resolveApprovalStatus(
 }
 
 const DEFAULT_CLASS_TEACHER_MAP: Record<string, string> = {
-  'staff-2': 'Class 10',
-  'staff-3': 'Class 9',
+  'staff-1797061081099-at5y8': 'Class 9',
+  'staff-1797425405138-7fzhn': 'Class 11',
 };
 
 const SEEDED_EXTRA_ADMISSIONS: AdmissionRecord[] = [
@@ -267,11 +269,27 @@ const LEADERSHIP_DELETED_KEY = 'umvg_leadership_deleted_v1';
 const LEADERSHIP_OVERRIDES_KEY = 'umvg_leadership_overrides_v1';
 const SETTINGS_CACHE_KEY = 'umvg_settings_cache_v1';
 const SETTINGS_PENDING_KEY = 'umvg_settings_pending_v1';
+const SETTINGS_UPDATED_AT_KEY = 'umvg_settings_updated_at_v1';
 const LOGOS_CACHE_KEY = 'umvg_logos_cache_v2';
 const LOGOS_OVERRIDES_KEY = 'umvg_logos_overrides_v1';
 const LEGACY_LOGO_CUTOFF_MS = Date.parse('2026-12-15T07:32:00Z');
 const ADMISSIONS_CACHE_KEY = 'umvg_admissions_cache_v1';
-const STAFF_CACHE_KEY = 'umvg_staff_cache_v1';
+const STAFF_CACHE_KEY = 'umvg_staff_cache_v2';
+const CANONICAL_STAFF_SEED_CUTOFF_MS = Date.parse('2026-12-16T14:30:00Z');
+const CANONICAL_STAFF_IDS = new Set<string>([
+  'staff-1797426061360-9qe79',
+  'staff-1797061081099-at5y8',
+  'staff-1797425405138-7fzhn',
+]);
+const LEGACY_OBSOLETE_STAFF_IDS = new Set<string>([
+  'staff-1',
+  'staff-2',
+  'staff-3',
+  'staff-4',
+  'staff-5',
+  'staff-1797423466489-9gat6',
+  'staff-1797420530197-tgvp7',
+]);
 const MARKSHEETS_CACHE_KEY = 'umvg_marksheets_cache_v1';
 const MARKSHEETS_OVERRIDES_KEY = 'umvg_marksheets_overrides_v1';
 const CERTIFICATES_CACHE_KEY = 'umvg_certificates_cache_v1';
@@ -295,7 +313,7 @@ const STAFF_OVERRIDES_KEY = 'umvg_staff_overrides_v1';
 const STAFF_DELETED_KEY = 'umvg_staff_deleted_v1';
 const ADM_OVERRIDES_KEY = 'umvg_adm_overrides_v1';
 const ADM_DELETED_KEY = 'umvg_adm_deleted_v1';
-const REG_MOBILES_CACHE_KEY = 'umvg_registered_mobiles_cache_v1';
+const REG_MOBILES_CACHE_KEY = 'umvg_registered_mobiles_cache_v2';
 const REG_MOBILES_OVERRIDES_KEY = 'umvg_registered_mobiles_overrides_v1';
 const REG_MOBILES_DELETED_KEY = 'umvg_registered_mobiles_deleted_v1';
 const REPLACED_MOBILES_KEY = 'umvg_replaced_mobiles_v1';
@@ -405,12 +423,86 @@ function writeFlag(key: string, value: boolean): void {
   }
 }
 
+function readNumber(key: string): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const val = Number(window.localStorage.getItem(key) || '0');
+    return Number.isFinite(val) ? val : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeNumber(key: string, value: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 function getEffectiveDeletedSet(extraKey?: string): Set<string> {
   const combined = readStringSet(PORTAL_DELETED_CACHE_KEY);
   if (extraKey) {
     readStringSet(extraKey).forEach((id) => combined.add(id));
   }
   return combined;
+}
+
+function getAllLocalDeletedIds(): Set<string> {
+  const combined = readStringSet(PORTAL_DELETED_CACHE_KEY);
+  [
+    STAFF_DELETED_KEY,
+    ADM_DELETED_KEY,
+    LEADERSHIP_DELETED_KEY,
+    OCCASIONS_DELETED_KEY,
+    REG_MOBILES_DELETED_KEY,
+  ].forEach((key) => {
+    readStringSet(key).forEach((id) => combined.add(id));
+  });
+  return combined;
+}
+
+function clearNonPendingOverrides(overridesKey: string): void {
+  const map = readOverridesMap<unknown>(overridesKey);
+  let changed = false;
+  for (const [id, loc] of Object.entries(map)) {
+    if (!loc?.pendingCloudSync) {
+      delete map[id];
+      changed = true;
+    }
+  }
+  if (changed) {
+    writeOverridesMap(overridesKey, map);
+  }
+}
+
+function countPendingOverrideEntries(): number {
+  const keys = [
+    STAFF_OVERRIDES_KEY,
+    ADM_OVERRIDES_KEY,
+    REG_MOBILES_OVERRIDES_KEY,
+    MARKSHEETS_OVERRIDES_KEY,
+    CERTIFICATES_OVERRIDES_KEY,
+    OCCASIONS_OVERRIDES_KEY,
+    NOTICES_OVERRIDES_KEY,
+    HOLIDAYS_OVERRIDES_KEY,
+    SYLLABUS_OVERRIDES_KEY,
+    EXAMS_OVERRIDES_KEY,
+    LEADERSHIP_OVERRIDES_KEY,
+    LOGOS_OVERRIDES_KEY,
+  ];
+  let count = 0;
+  for (const key of keys) {
+    const map = readOverridesMap<unknown>(key);
+    for (const entry of Object.values(map)) {
+      if (entry?.pendingCloudSync) count += 1;
+    }
+  }
+  if (readFlag(SETTINGS_PENDING_KEY)) count += 1;
+  if (readFlag(PORTAL_DELETED_PENDING_KEY)) count += 1;
+  return count;
 }
 
 function mergeGenericCollections<T extends { id: string }>(
@@ -435,12 +527,10 @@ function mergeGenericCollections<T extends { id: string }>(
     }
   }
 
+  // Only unsynced local edits (pendingCloudSync === true) overlay Cloud Firestore
   for (const [id, loc] of Object.entries(localOverrides)) {
-    if (deletedIds.has(id) || !loc?.data) continue;
-    const cur = map.get(id);
-    if (!cur || loc.pendingCloudSync || loc.updatedAtMs >= cur.updatedAtMs) {
-      map.set(id, { item: { ...loc.data, id }, updatedAtMs: loc.updatedAtMs });
-    }
+    if (deletedIds.has(id) || !loc?.data || !loc.pendingCloudSync) continue;
+    map.set(id, { item: { ...loc.data, id }, updatedAtMs: loc.updatedAtMs });
   }
 
   return Array.from(map.values()).map((x) => x.item);
@@ -455,6 +545,7 @@ function isPrincipalStaffRole(m: {
   const d = (m.designation || '').trim().toLowerCase();
   return (
     m.id === 'staff-1' ||
+    m.id === 'staff-1797426061360-9qe79' ||
     t === 'principal' ||
     d.includes('principal') ||
     d.includes('pradhanaadhyapak')
@@ -549,39 +640,48 @@ function normalizeAdmissionItem(raw: AdmissionRecord): AdmissionRecord {
 
 function mergeStaffCollections(
   baseItems: StaffMember[],
-  cloudItems: Array<{ member: StaffMember; updatedAtMs: number }>,
-  serverOverrides: Record<string, { data: StaffMember; updatedAtMs: number }>
+  cloudItems: Array<{ member: StaffMember; updatedAtMs: number }>
 ): StaffMember[] {
   const deletedIds = getEffectiveDeletedSet(STAFF_DELETED_KEY);
   const localOverrides = readOverridesMap<StaffMember>(STAFF_OVERRIDES_KEY);
   const map = new Map<string, { member: StaffMember; updatedAtMs: number }>();
 
   for (const item of baseItems) {
-    if (!deletedIds.has(item.id)) {
+    if (!deletedIds.has(item.id) && !LEGACY_OBSOLETE_STAFF_IDS.has(item.id)) {
       map.set(item.id, { member: normalizeStaffRecord(item), updatedAtMs: 0 });
     }
   }
 
   for (const c of cloudItems) {
-    if (!deletedIds.has(c.member.id)) {
-      map.set(c.member.id, { member: normalizeStaffRecord(c.member), updatedAtMs: c.updatedAtMs });
+    if (deletedIds.has(c.member.id)) continue;
+    // Ignore old placeholder defaults or pre-fix duplicate Anil drafts unless updated after cutoff
+    if (
+      LEGACY_OBSOLETE_STAFF_IDS.has(c.member.id) &&
+      c.updatedAtMs < CANONICAL_STAFF_SEED_CUTOFF_MS
+    ) {
+      continue;
     }
+    // Preserve clean canonical DEFAULT_STAFF fields when pre-fix Firestore snapshots are stale
+    if (
+      CANONICAL_STAFF_IDS.has(c.member.id) &&
+      map.has(c.member.id) &&
+      c.updatedAtMs < CANONICAL_STAFF_SEED_CUTOFF_MS
+    ) {
+      continue;
+    }
+    map.set(c.member.id, { member: normalizeStaffRecord(c.member), updatedAtMs: c.updatedAtMs });
   }
 
-  for (const [id, srv] of Object.entries(serverOverrides)) {
-    if (deletedIds.has(id) || !srv?.data) continue;
-    const cur = map.get(id);
-    if (!cur || srv.updatedAtMs >= cur.updatedAtMs) {
-      map.set(id, { member: normalizeStaffRecord({ ...srv.data, id }), updatedAtMs: srv.updatedAtMs });
-    }
-  }
-
+  // Only unsynced local edits overlay Cloud Firestore
   for (const [id, loc] of Object.entries(localOverrides)) {
-    if (deletedIds.has(id) || !loc?.data) continue;
-    const cur = map.get(id);
-    if (!cur || loc.pendingCloudSync || loc.updatedAtMs >= cur.updatedAtMs) {
-      map.set(id, { member: normalizeStaffRecord({ ...loc.data, id }), updatedAtMs: loc.updatedAtMs });
+    if (deletedIds.has(id) || !loc?.data || !loc.pendingCloudSync) continue;
+    if (
+      LEGACY_OBSOLETE_STAFF_IDS.has(id) &&
+      loc.updatedAtMs < CANONICAL_STAFF_SEED_CUTOFF_MS
+    ) {
+      continue;
     }
+    map.set(id, { member: normalizeStaffRecord({ ...loc.data, id }), updatedAtMs: loc.updatedAtMs });
   }
 
   return Array.from(map.values())
@@ -609,12 +709,10 @@ function mergeAdmissionsCollections(
     }
   }
 
+  // Only unsynced local edits overlay Cloud Firestore
   for (const [id, loc] of Object.entries(localOverrides)) {
-    if (deletedIds.has(id) || !loc?.data) continue;
-    const cur = map.get(id);
-    if (!cur || loc.pendingCloudSync || loc.updatedAtMs >= cur.updatedAtMs) {
-      map.set(id, { record: normalizeAdmissionItem({ ...loc.data, id }), updatedAtMs: loc.updatedAtMs });
-    }
+    if (deletedIds.has(id) || !loc?.data || !loc.pendingCloudSync) continue;
+    map.set(id, { record: normalizeAdmissionItem({ ...loc.data, id }), updatedAtMs: loc.updatedAtMs });
   }
 
   return Array.from(map.values()).map((x) => x.record);
@@ -640,12 +738,10 @@ function mergeRegisteredMobilesCollections(
     }
   }
 
+  // Only unsynced local edits overlay Cloud Firestore
   for (const [id, loc] of Object.entries(localOverrides)) {
-    if (deletedIds.has(id) || !loc?.data) continue;
-    const cur = map.get(id);
-    if (!cur || loc.pendingCloudSync || loc.updatedAtMs >= cur.updatedAtMs) {
-      map.set(id, { entry: { ...loc.data, id }, updatedAtMs: loc.updatedAtMs });
-    }
+    if (deletedIds.has(id) || !loc?.data || !loc.pendingCloudSync) continue;
+    map.set(id, { entry: { ...loc.data, id }, updatedAtMs: loc.updatedAtMs });
   }
 
   return Array.from(map.values()).map((x) => x.entry);
@@ -1041,7 +1137,7 @@ export function useSchoolData() {
   );
   const [staffList, setStaffList] = useState<StaffMember[]>(() => {
     const cached = readCachedArray<StaffMember>(STAFF_CACHE_KEY);
-    return mergeStaffCollections(cached ?? DEFAULT_STAFF, [], {});
+    return mergeStaffCollections(cached ?? DEFAULT_STAFF, []);
   });
   const [admissions, setAdmissions] = useState<AdmissionRecord[]>(() => {
     const cached = readCachedArray<AdmissionRecord>(ADMISSIONS_CACHE_KEY);
@@ -1127,16 +1223,6 @@ export function useSchoolData() {
     const cached = readCachedArray<RegisteredMobileUser>(REG_MOBILES_CACHE_KEY);
     return mergeRegisteredMobilesCollections(cached ?? DEFAULT_REGISTERED_MOBILES, []);
   });
-  const [serverStaffOverrides, setServerStaffOverrides] = useState<
-    Record<string, { data: StaffMember; updatedAtMs: number }>
-  >({});
-  const serverStaffOverridesRef = useRef<
-    Record<string, { data: StaffMember; updatedAtMs: number }>
-  >({});
-  useEffect(() => {
-    serverStaffOverridesRef.current = serverStaffOverrides;
-  }, [serverStaffOverrides]);
-
   const [verifiedDownloadUser, setVerifiedDownloadUser] = useState<{
     fullName: string;
     mobile: string;
@@ -1144,6 +1230,58 @@ export function useSchoolData() {
   } | null>(null);
 
   const [cloudNotice, setCloudNotice] = useState<string>('');
+  const [pendingCloudCount, setPendingCloudCount] = useState<number>(() =>
+    countPendingOverrideEntries()
+  );
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number>(0);
+
+  const recalculatePendingCount = useCallback(() => {
+    setPendingCloudCount(countPendingOverrideEntries());
+  }, []);
+
+  const staffListRef = useRef<StaffMember[]>(staffList);
+  const admissionsRef = useRef<AdmissionRecord[]>(admissions);
+  const registeredMobilesRef = useRef<RegisteredMobileUser[]>(registeredMobiles);
+  const certificatesRef = useRef<AppreciationCertificate[]>(certificates);
+  const marksheetsRef = useRef<MarksheetRecord[]>(marksheets);
+  const settingsRef = useRef<SchoolSettings>(settings);
+  const leadershipRef = useRef<LeadershipProfile[]>(leadershipList);
+  const occasionsRef = useRef<OccasionPhoto[]>(occasions);
+  const noticesRef = useRef<SchoolNotice[]>(notices);
+  const holidaysRef = useRef<HolidayEntry[]>(holidays);
+  const syllabusRef = useRef<SyllabusEntry[]>(syllabusList);
+  const examsRef = useRef<ExamSchedule[]>(examSchedules);
+  const logosRef = useRef<SchoolLogoEntry[]>(schoolLogos);
+
+  useEffect(() => {
+    staffListRef.current = staffList;
+    admissionsRef.current = admissions;
+    registeredMobilesRef.current = registeredMobiles;
+    certificatesRef.current = certificates;
+    marksheetsRef.current = marksheets;
+    settingsRef.current = settings;
+    leadershipRef.current = leadershipList;
+    occasionsRef.current = occasions;
+    noticesRef.current = notices;
+    holidaysRef.current = holidays;
+    syllabusRef.current = syllabusList;
+    examsRef.current = examSchedules;
+    logosRef.current = schoolLogos;
+  }, [
+    staffList,
+    admissions,
+    registeredMobiles,
+    certificates,
+    marksheets,
+    settings,
+    leadershipList,
+    occasions,
+    notices,
+    holidays,
+    syllabusList,
+    examSchedules,
+    schoolLogos,
+  ]);
 
   const loggedInStaff = useMemo(
     () => (loggedInStaffId ? staffList.find((s) => s.id === loggedInStaffId) || null : null),
@@ -1203,10 +1341,11 @@ export function useSchoolData() {
     async (ids: string[]) => {
       const cleanIds = ids.map((x) => String(x || '').trim()).filter(Boolean);
       if (cleanIds.length === 0) return;
-      const set = readStringSet(PORTAL_DELETED_CACHE_KEY);
+      const set = getAllLocalDeletedIds();
       cleanIds.forEach((id) => set.add(id));
       writeStringSet(PORTAL_DELETED_CACHE_KEY, set);
-      writeFlag(PORTAL_DELETED_PENDING_KEY, !hasFirestoreAdmin);
+      writeFlag(PORTAL_DELETED_PENDING_KEY, true);
+      recalculatePendingCount();
 
       if (hasFirestoreAdmin && user) {
         try {
@@ -1216,13 +1355,55 @@ export function useSchoolData() {
             updatedBy: user.uid,
           });
           writeFlag(PORTAL_DELETED_PENDING_KEY, false);
+          setLastCloudSyncAt(Date.now());
         } catch (err) {
           console.warn('Firestore delete registry sync note:', err);
           writeFlag(PORTAL_DELETED_PENDING_KEY, true);
+        } finally {
+          recalculatePendingCount();
         }
       }
     },
-    [hasFirestoreAdmin, user]
+    [hasFirestoreAdmin, user, recalculatePendingCount]
+  );
+
+  const unrecordDeletedIds = useCallback(
+    async (ids: string[], extraKey?: string) => {
+      const cleanIds = ids.map((x) => String(x || '').trim()).filter(Boolean);
+      if (cleanIds.length === 0) return;
+      const set = readStringSet(PORTAL_DELETED_CACHE_KEY);
+      let changed = false;
+      cleanIds.forEach((id) => {
+        if (set.delete(id)) changed = true;
+      });
+      if (changed) {
+        writeStringSet(PORTAL_DELETED_CACHE_KEY, set);
+      }
+      if (extraKey) {
+        const extra = readStringSet(extraKey);
+        let extraChanged = false;
+        cleanIds.forEach((id) => {
+          if (extra.delete(id)) extraChanged = true;
+        });
+        if (extraChanged) writeStringSet(extraKey, extra);
+      }
+      if (changed && hasFirestoreAdmin && user) {
+        try {
+          await setDoc(doc(db, 'portal_sync', 'deleted_records'), {
+            deletedIds: Array.from(set).slice(-300),
+            updatedAt: serverTimestamp(),
+            updatedBy: user.uid,
+          });
+          writeFlag(PORTAL_DELETED_PENDING_KEY, false);
+        } catch {
+          writeFlag(PORTAL_DELETED_PENDING_KEY, true);
+        }
+      } else if (changed) {
+        writeFlag(PORTAL_DELETED_PENDING_KEY, true);
+      }
+      recalculatePendingCount();
+    },
+    [hasFirestoreAdmin, user, recalculatePendingCount]
   );
 
   const syncMobilePassesForNumbers = useCallback(
@@ -1344,24 +1525,6 @@ export function useSchoolData() {
     [hasFirestoreAdmin, user, admissions, staffList, registeredMobiles, certificates, marksheets]
   );
 
-  // Hydrate durable public staff edits/deletions from backend server
-  useEffect(() => {
-    let active = true;
-    fetchServerStaffDirectory().then((dir) => {
-      if (!active || !dir) return;
-      if (dir.deletedIds.length > 0) {
-        const deleted = readStringSet(STAFF_DELETED_KEY);
-        dir.deletedIds.forEach((id) => deleted.add(id));
-        writeStringSet(STAFF_DELETED_KEY, deleted);
-      }
-      setServerStaffOverrides(dir.overrides);
-      setStaffList((prev) => mergeStaffCollections(prev, [], dir.overrides));
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   // Firebase Auth listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -1409,9 +1572,22 @@ export function useSchoolData() {
       onSnapshot(
         doc(db, 'school_settings', 'main'),
         (snap) => {
-          if (readFlag(SETTINGS_PENDING_KEY)) return;
           if (snap.exists()) {
-            const data = snap.data() as SchoolSettings;
+            const raw = snap.data() as SchoolSettings & {
+              updatedAt?: { toMillis?: () => number } | null;
+            };
+            const cloudUpdatedAtMs =
+              typeof raw.updatedAt?.toMillis === 'function' ? raw.updatedAt.toMillis() : 0;
+            const localUpdatedAtMs = readNumber(SETTINGS_UPDATED_AT_KEY);
+            if (readFlag(SETTINGS_PENDING_KEY)) {
+              if (cloudUpdatedAtMs > localUpdatedAtMs) {
+                writeFlag(SETTINGS_PENDING_KEY, false);
+                recalculatePendingCount();
+              } else {
+                return;
+              }
+            }
+            const data = raw as SchoolSettings;
             const resolvedSig =
               data.principalSignatureUrl === REMOVED_ASSET_SENTINEL
                 ? REMOVED_ASSET_SENTINEL
@@ -1444,8 +1620,9 @@ export function useSchoolData() {
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, 'staff_public'), limit(50)),
+        query(collection(db, 'staff_public'), limit(150)),
         (snap) => {
+          clearNonPendingOverrides(STAFF_OVERRIDES_KEY);
           const cloudItems: Array<{ member: StaffMember; updatedAtMs: number }> = snap.docs.map((d) => {
             const raw = d.data() as Omit<StaffMember, 'id'> & {
               updatedAt?: { toMillis?: () => number } | null;
@@ -1457,9 +1634,8 @@ export function useSchoolData() {
               updatedAtMs,
             };
           });
-          setStaffList(
-            mergeStaffCollections(DEFAULT_STAFF, cloudItems, serverStaffOverridesRef.current)
-          );
+          setStaffList(mergeStaffCollections(DEFAULT_STAFF, cloudItems));
+          recalculatePendingCount();
         },
         (err) => console.warn('Staff sync note:', err.message)
       )
@@ -1467,8 +1643,9 @@ export function useSchoolData() {
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, 'notices'), limit(50)),
+        query(collection(db, 'notices'), limit(100)),
         (snap) => {
+          clearNonPendingOverrides(NOTICES_OVERRIDES_KEY);
           const cloudItems = snap.docs.map((d) => {
             const raw = d.data() as Omit<SchoolNotice, 'id'> & {
               updatedAt?: { toMillis?: () => number } | null;
@@ -1486,8 +1663,9 @@ export function useSchoolData() {
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, 'holidays'), limit(60)),
+        query(collection(db, 'holidays'), limit(120)),
         (snap) => {
+          clearNonPendingOverrides(HOLIDAYS_OVERRIDES_KEY);
           const cloudItems = snap.docs.map((d) => {
             const raw = d.data() as Omit<HolidayEntry, 'id'> & {
               updatedAt?: { toMillis?: () => number } | null;
@@ -1511,8 +1689,9 @@ export function useSchoolData() {
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, 'syllabus'), limit(60)),
+        query(collection(db, 'syllabus'), limit(120)),
         (snap) => {
+          clearNonPendingOverrides(SYLLABUS_OVERRIDES_KEY);
           const cloudItems = snap.docs.map((d) => {
             const raw = d.data() as Omit<SyllabusEntry, 'id'> & {
               updatedAt?: { toMillis?: () => number } | null;
@@ -1532,8 +1711,9 @@ export function useSchoolData() {
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, 'exam_schedules'), limit(40)),
+        query(collection(db, 'exam_schedules'), limit(100)),
         (snap) => {
+          clearNonPendingOverrides(EXAMS_OVERRIDES_KEY);
           const cloudItems = snap.docs.map((d) => {
             const raw = d.data() as Omit<ExamSchedule, 'id'> & {
               updatedAt?: { toMillis?: () => number } | null;
@@ -1560,8 +1740,9 @@ export function useSchoolData() {
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, 'occasions'), limit(40)),
+        query(collection(db, 'occasions'), limit(100)),
         (snap) => {
+          clearNonPendingOverrides(OCCASIONS_OVERRIDES_KEY);
           const cloudItems = snap.docs.map((d) => {
             const raw = d.data() as Omit<OccasionPhoto, 'id'> & {
               updatedAt?: { toMillis?: () => number } | null;
@@ -1590,8 +1771,9 @@ export function useSchoolData() {
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, 'leadership'), limit(20)),
+        query(collection(db, 'leadership'), limit(30)),
         (snap) => {
+          clearNonPendingOverrides(LEADERSHIP_OVERRIDES_KEY);
           const cloudItems = snap.docs.map((d) => {
             const raw = d.data() as Omit<LeadershipProfile, 'id'> & {
               updatedAt?: { toMillis?: () => number } | null;
@@ -1628,8 +1810,9 @@ export function useSchoolData() {
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, 'school_logos'), limit(25)),
+        query(collection(db, 'school_logos'), limit(40)),
         (snap) => {
+          clearNonPendingOverrides(LOGOS_OVERRIDES_KEY);
           const logos: Array<{ item: SchoolLogoEntry; updatedAtMs: number }> = [];
           const staleIds: string[] = [];
           snap.docs.forEach((d) => {
@@ -1675,8 +1858,9 @@ export function useSchoolData() {
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, 'certificates'), limit(50)),
+        query(collection(db, 'certificates'), limit(150)),
         (snap) => {
+          clearNonPendingOverrides(CERTIFICATES_OVERRIDES_KEY);
           const cloudItems = snap.docs.map((d) => {
             const raw = d.data() as Omit<AppreciationCertificate, 'id'> & {
               updatedAt?: { toMillis?: () => number } | null;
@@ -1714,19 +1898,20 @@ export function useSchoolData() {
       clearTimeout(leadershipFallbackTimer);
       unsubs.forEach((fn) => fn());
     };
-  }, []);
+  }, [recalculatePendingCount]);
 
   // Auth-gated Firestore listeners
   useEffect(() => {
     if (!authReady) return;
 
     const marksheetsQ = hasFirestoreAdmin
-      ? query(collection(db, 'marksheets'), limit(50))
-      : query(collection(db, 'marksheets'), where('isPublished', '==', true), limit(50));
+      ? query(collection(db, 'marksheets'), limit(150))
+      : query(collection(db, 'marksheets'), where('isPublished', '==', true), limit(150));
 
     const unsubMarksheets = onSnapshot(
       marksheetsQ,
       (snap) => {
+        clearNonPendingOverrides(MARKSHEETS_OVERRIDES_KEY);
         const cloudItems = snap.docs.map((d) => {
           const raw = d.data() as Omit<MarksheetRecord, 'id'> & {
             updatedAt?: { toMillis?: () => number } | null;
@@ -1764,11 +1949,12 @@ export function useSchoolData() {
     let unsubAdmissions = () => {};
     if (user && user.emailVerified) {
       const admQ = hasFirestoreAdmin
-        ? query(collection(db, 'admissions'), limit(50))
-        : query(collection(db, 'admissions'), where('createdBy', '==', user.uid), limit(50));
+        ? query(collection(db, 'admissions'), limit(200))
+        : query(collection(db, 'admissions'), where('createdBy', '==', user.uid), limit(100));
       unsubAdmissions = onSnapshot(
         admQ,
         (snap) => {
+          clearNonPendingOverrides(ADM_OVERRIDES_KEY);
           const cloudItems = snap.docs.map((d) => {
             const raw = d.data() as Omit<AdmissionRecord, 'id'> & {
               updatedAt?: { toMillis?: () => number } | null;
@@ -1786,6 +1972,7 @@ export function useSchoolData() {
               : prev;
             return mergeAdmissionsCollections(base, cloudItems);
           });
+          recalculatePendingCount();
         },
         (err) => console.warn('Admissions sync note:', err.message)
       );
@@ -1794,8 +1981,9 @@ export function useSchoolData() {
     let unsubMobiles = () => {};
     if (hasFirestoreAdmin) {
       unsubMobiles = onSnapshot(
-        query(collection(db, 'registered_mobiles'), limit(100)),
+        query(collection(db, 'registered_mobiles'), limit(200)),
         (snap) => {
+          clearNonPendingOverrides(REG_MOBILES_OVERRIDES_KEY);
           const cloudItems = snap.docs.map((d) => {
             const raw = d.data() as Omit<RegisteredMobileUser, 'id'> & {
               updatedAt?: { toMillis?: () => number } | null;
@@ -1813,6 +2001,7 @@ export function useSchoolData() {
               cloudItems
             )
           );
+          recalculatePendingCount();
         },
         (err) => console.warn('Registered mobiles sync note:', err.message)
       );
@@ -1823,13 +2012,13 @@ export function useSchoolData() {
       unsubAdmissions();
       unsubMobiles();
     };
-  }, [authReady, user, hasFirestoreAdmin]);
+  }, [authReady, user, hasFirestoreAdmin, recalculatePendingCount]);
 
   // Retry any offline pending public submissions automatically when back online
   useEffect(() => {
     const flushPublicPending = async () => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      const creatorId = user?.uid || 'public-portal';
+      const creatorId = user?.emailVerified ? user.uid : 'public-portal';
 
       const pendingAdm = readOverridesMap<AdmissionRecord>(ADM_OVERRIDES_KEY);
       for (const [id, item] of Object.entries(pendingAdm)) {
@@ -1964,39 +2153,49 @@ export function useSchoolData() {
     };
   }, [user]);
 
-  // Flush ALL pending local/Admin-credential edits & sync mobile passes whenever Google Admin is active
-  useEffect(() => {
-    if (!hasFirestoreAdmin || !user) return;
-    let cancelled = false;
-
-    const flushPending = async () => {
+  const pushPendingChangesInternal = useCallback(
+    async (opts?: { includeAllVisibleRecords?: boolean }) => {
+      if (!hasFirestoreAdmin || !user) {
+        return {
+          success: false,
+          syncedCount: 0,
+          error: 'Google Admin (moovicreature@gmail.com) लॉगिन आवश्यक है।',
+        };
+      }
       let syncedCount = 0;
+      const allDeletedIds = getAllLocalDeletedIds();
 
-      if (readFlag(PORTAL_DELETED_PENDING_KEY)) {
+      if (readFlag(PORTAL_DELETED_PENDING_KEY) || allDeletedIds.size > 0) {
         try {
-          const set = readStringSet(PORTAL_DELETED_CACHE_KEY);
+          const cloudDeletedSnap = await getDoc(doc(db, 'portal_sync', 'deleted_records'));
+          const existingDeleted = cloudDeletedSnap.exists()
+            ? ((cloudDeletedSnap.data()?.deletedIds as unknown[]) || []).map(String)
+            : [];
+          const mergedDeleted = new Set<string>([...existingDeleted, ...Array.from(allDeletedIds)]);
+          writeStringSet(PORTAL_DELETED_CACHE_KEY, mergedDeleted);
           await setDoc(doc(db, 'portal_sync', 'deleted_records'), {
-            deletedIds: Array.from(set).slice(-300),
+            deletedIds: Array.from(mergedDeleted).slice(-300),
             updatedAt: serverTimestamp(),
             updatedBy: user.uid,
           });
           writeFlag(PORTAL_DELETED_PENDING_KEY, false);
-          syncedCount += 1;
+          if (allDeletedIds.size > 0) syncedCount += 1;
         } catch {
           // retry next session
         }
       }
 
-      if (readFlag(SETTINGS_PENDING_KEY)) {
-        const cachedS = readCachedSettings();
-        if (cachedS) {
+      if (readFlag(SETTINGS_PENDING_KEY) || opts?.includeAllVisibleRecords) {
+        const sourceS = readCachedSettings() ?? settingsRef.current;
+        if (sourceS) {
           try {
             await setDoc(doc(db, 'school_settings', 'main'), {
-              ...buildSettingsFirestoreFields(cachedS),
+              ...buildSettingsFirestoreFields(sourceS),
               updatedAt: serverTimestamp(),
               updatedBy: user.uid,
             });
             writeFlag(SETTINGS_PENDING_KEY, false);
+            writeNumber(SETTINGS_UPDATED_AT_KEY, Date.now());
             syncedCount += 1;
           } catch {
             // retry next session
@@ -2004,95 +2203,138 @@ export function useSchoolData() {
         }
       }
 
-      const upsertPendingCollection = async <T extends { id: string }>(
+      const upsertOne = async <T extends { id: string }>(
+        collectionName: string,
+        item: T,
+        buildFields: (it: T) => Record<string, any>
+      ) => {
+        const ref = doc(db, collectionName, item.id);
+        const snap = await getDoc(ref);
+        const fields = buildFields(item);
+        if (snap.exists()) {
+          await updateDoc(ref, {
+            ...fields,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(ref, {
+            ...fields,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            createdBy: user.uid,
+          });
+        }
+      };
+
+      const upsertPendingOrAll = async <T extends { id: string }>(
         overridesKey: string,
         collectionName: string,
         buildFields: (item: T) => Record<string, any>,
-        usesUpdatedByOnly = false
+        visibleItems: T[]
       ) => {
         const pendingMap = readOverridesMap<T>(overridesKey);
+        const handled = new Set<string>();
         for (const [id, entry] of Object.entries(pendingMap)) {
-          if (cancelled || !entry?.pendingCloudSync || !entry.data) continue;
+          if (!entry?.pendingCloudSync || !entry.data || allDeletedIds.has(id)) continue;
           try {
-            const ref = doc(db, collectionName, id);
-            const snap = await getDoc(ref);
-            const fields = buildFields(entry.data);
-            if (snap.exists()) {
-              await updateDoc(ref, {
-                ...fields,
-                updatedAt: serverTimestamp(),
-                ...(usesUpdatedByOnly ? { updatedBy: user.uid } : {}),
-              });
-            } else {
-              await setDoc(ref, {
-                ...fields,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-                ...(usesUpdatedByOnly ? { updatedBy: user.uid } : { createdBy: user.uid }),
-              });
-            }
+            await upsertOne(collectionName, entry.data, buildFields);
             saveOverrideRecord(overridesKey, id, entry.data, false, entry.updatedAtMs);
+            handled.add(id);
             syncedCount += 1;
           } catch {
             // keep pendingCloudSync true for retry
           }
         }
+        if (opts?.includeAllVisibleRecords) {
+          for (const item of visibleItems) {
+            if (handled.has(item.id) || allDeletedIds.has(item.id)) continue;
+            try {
+              await upsertOne(collectionName, item, buildFields);
+              saveOverrideRecord(overridesKey, item.id, item, false, Date.now());
+              syncedCount += 1;
+            } catch {
+              // ignore individual doc errors and continue
+            }
+          }
+        }
       };
 
-      await upsertPendingCollection<StaffMember>(
+      await upsertPendingOrAll<StaffMember>(
         STAFF_OVERRIDES_KEY,
         'staff_public',
-        buildStaffFirestoreFields
+        buildStaffFirestoreFields,
+        staffListRef.current
       );
-      await upsertPendingCollection<AdmissionRecord>(
+      if (opts?.includeAllVisibleRecords) {
+        const visibleStaffIds = new Set(staffListRef.current.map((s) => s.id));
+        for (const legacyId of LEGACY_OBSOLETE_STAFF_IDS) {
+          if (visibleStaffIds.has(legacyId)) continue;
+          try {
+            await deleteDoc(doc(db, 'staff_public', legacyId));
+          } catch {
+            // ignore if already absent
+          }
+        }
+      }
+      await upsertPendingOrAll<AdmissionRecord>(
         ADM_OVERRIDES_KEY,
         'admissions',
-        buildAdmissionFirestoreFields
+        buildAdmissionFirestoreFields,
+        admissionsRef.current
       );
-      await upsertPendingCollection<SchoolNotice>(
+      await upsertPendingOrAll<SchoolNotice>(
         NOTICES_OVERRIDES_KEY,
         'notices',
-        buildNoticeFirestoreFields
+        buildNoticeFirestoreFields,
+        noticesRef.current
       );
-      await upsertPendingCollection<HolidayEntry>(
+      await upsertPendingOrAll<HolidayEntry>(
         HOLIDAYS_OVERRIDES_KEY,
         'holidays',
-        buildHolidayFirestoreFields
+        buildHolidayFirestoreFields,
+        holidaysRef.current
       );
-      await upsertPendingCollection<SyllabusEntry>(
+      await upsertPendingOrAll<SyllabusEntry>(
         SYLLABUS_OVERRIDES_KEY,
         'syllabus',
-        buildSyllabusFirestoreFields
+        buildSyllabusFirestoreFields,
+        syllabusRef.current
       );
-      await upsertPendingCollection<ExamSchedule>(
+      await upsertPendingOrAll<ExamSchedule>(
         EXAMS_OVERRIDES_KEY,
         'exam_schedules',
-        buildExamFirestoreFields
+        buildExamFirestoreFields,
+        examsRef.current
       );
-      await upsertPendingCollection<MarksheetRecord>(
+      await upsertPendingOrAll<MarksheetRecord>(
         MARKSHEETS_OVERRIDES_KEY,
         'marksheets',
-        buildMarksheetFirestoreFields
+        buildMarksheetFirestoreFields,
+        marksheetsRef.current
       );
-      await upsertPendingCollection<AppreciationCertificate>(
+      await upsertPendingOrAll<AppreciationCertificate>(
         CERTIFICATES_OVERRIDES_KEY,
         'certificates',
-        buildCertificateFirestoreFields
+        buildCertificateFirestoreFields,
+        certificatesRef.current
       );
-      await upsertPendingCollection<OccasionPhoto>(
+      await upsertPendingOrAll<OccasionPhoto>(
         OCCASIONS_OVERRIDES_KEY,
         'occasions',
-        buildOccasionFirestoreFields
+        buildOccasionFirestoreFields,
+        occasionsRef.current
       );
-      await upsertPendingCollection<LeadershipProfile>(
+      await upsertPendingOrAll<LeadershipProfile>(
         LEADERSHIP_OVERRIDES_KEY,
         'leadership',
-        buildLeadershipFirestoreFields
+        buildLeadershipFirestoreFields,
+        leadershipRef.current
       );
 
       const pendingLogos = readOverridesMap<SchoolLogoEntry>(LOGOS_OVERRIDES_KEY);
+      const handledLogoIds = new Set<string>();
       for (const [id, entry] of Object.entries(pendingLogos)) {
-        if (cancelled || !entry?.pendingCloudSync || !entry.data) continue;
+        if (!entry?.pendingCloudSync || !entry.data || allDeletedIds.has(id)) continue;
         try {
           const ref = doc(db, 'school_logos', id);
           const snap = await getDoc(ref);
@@ -2112,90 +2354,144 @@ export function useSchoolData() {
             });
           }
           saveOverrideRecord(LOGOS_OVERRIDES_KEY, id, entry.data, false, entry.updatedAtMs);
+          handledLogoIds.add(id);
           syncedCount += 1;
         } catch {
           // keep pending
         }
       }
-
-      const deletedStaff = readStringSet(STAFF_DELETED_KEY);
-      for (const id of deletedStaff) {
-        if (cancelled) break;
-        try {
-          await deleteDoc(doc(db, 'staff_public', id));
-        } catch {
-          // ignore
-        }
-      }
-
-      const deletedAdm = readStringSet(ADM_DELETED_KEY);
-      for (const id of deletedAdm) {
-        if (cancelled) break;
-        try {
-          await deleteDoc(doc(db, 'admissions', id));
-        } catch {
-          // ignore
+      if (opts?.includeAllVisibleRecords) {
+        for (const logo of logosRef.current) {
+          if (handledLogoIds.has(logo.id) || allDeletedIds.has(logo.id)) continue;
+          try {
+            const ref = doc(db, 'school_logos', logo.id);
+            const snap = await getDoc(ref);
+            const logoFields = {
+              label: logo.label.slice(0, 100),
+              logoDataUrl: logo.logoDataUrl.slice(0, 250000),
+              isActive: Boolean(logo.isActive),
+            };
+            if (snap.exists()) {
+              await updateDoc(ref, { ...logoFields, updatedAt: serverTimestamp() });
+            } else {
+              await setDoc(ref, {
+                ...logoFields,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+                createdBy: user.uid,
+              });
+            }
+            syncedCount += 1;
+          } catch {
+            // continue
+          }
         }
       }
 
       const pendingMobs = readOverridesMap<RegisteredMobileUser>(REG_MOBILES_OVERRIDES_KEY);
+      const handledMobIds = new Set<string>();
+      const writeOneMob = async (m: RegisteredMobileUser) => {
+        await setDoc(doc(db, 'registered_mobiles', m.id), {
+          fullName: m.fullName.slice(0, 100),
+          mobile: normalizeMobileNumber(m.mobile).slice(0, 20),
+          alternateMobile: m.alternateMobile ? normalizeMobileNumber(m.alternateMobile).slice(0, 20) : '',
+          email: (m.email || '').slice(0, 120),
+          role: m.role,
+          referenceCode: (m.referenceCode || '').slice(0, 40),
+          isActive: Boolean(m.isActive),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          createdBy: user.uid,
+        });
+      };
       for (const [id, item] of Object.entries(pendingMobs)) {
-        if (cancelled || !item?.pendingCloudSync || !item.data) continue;
+        if (!item?.pendingCloudSync || !item.data || allDeletedIds.has(id)) continue;
         try {
-          const m = item.data;
-          await setDoc(doc(db, 'registered_mobiles', id), {
-            fullName: m.fullName.slice(0, 100),
-            mobile: normalizeMobileNumber(m.mobile).slice(0, 20),
-            alternateMobile: m.alternateMobile ? normalizeMobileNumber(m.alternateMobile).slice(0, 20) : '',
-            email: (m.email || '').slice(0, 120),
-            role: m.role,
-            referenceCode: (m.referenceCode || '').slice(0, 40),
-            isActive: Boolean(m.isActive),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            createdBy: user.uid,
-          });
-          saveOverrideRecord(REG_MOBILES_OVERRIDES_KEY, id, m, false, item.updatedAtMs);
+          await writeOneMob(item.data);
+          saveOverrideRecord(REG_MOBILES_OVERRIDES_KEY, id, item.data, false, item.updatedAtMs);
+          handledMobIds.add(id);
           syncedCount += 1;
         } catch {
           // keep pendingCloudSync true
         }
       }
-
-      const deletedMobs = readStringSet(REG_MOBILES_DELETED_KEY);
-      for (const id of deletedMobs) {
-        if (cancelled) break;
-        try {
-          await deleteDoc(doc(db, 'registered_mobiles', id));
-        } catch {
-          // ignore
+      if (opts?.includeAllVisibleRecords) {
+        for (const m of registeredMobilesRef.current) {
+          if (handledMobIds.has(m.id) || allDeletedIds.has(m.id)) continue;
+          try {
+            await writeOneMob(m);
+            syncedCount += 1;
+          } catch {
+            // continue
+          }
         }
       }
 
-      // Sync SHA-256 mobile verification passes for all approved students & registered mobiles
+      // Propagate local deletions across Firestore collections
+      const deleteCollections: Array<[string, string]> = [
+        [STAFF_DELETED_KEY, 'staff_public'],
+        [ADM_DELETED_KEY, 'admissions'],
+        [REG_MOBILES_DELETED_KEY, 'registered_mobiles'],
+        [LEADERSHIP_DELETED_KEY, 'leadership'],
+        [OCCASIONS_DELETED_KEY, 'occasions'],
+      ];
+      for (const [delKey, colName] of deleteCollections) {
+        const delSet = readStringSet(delKey);
+        for (const id of delSet) {
+          try {
+            await deleteDoc(doc(db, colName, id));
+          } catch {
+            // ignore
+          }
+        }
+      }
+
+      // Sync SHA-256 mobile verification passes
       const allNumbers = new Set<string>();
-      admissions.forEach((a) => {
+      admissionsRef.current.forEach((a) => {
         if (a.phone) allNumbers.add(a.phone);
         if (a.alternatePhone) allNumbers.add(a.alternatePhone);
       });
-      registeredMobiles.forEach((m) => {
+      registeredMobilesRef.current.forEach((m) => {
         if (m.mobile) allNumbers.add(m.mobile);
         if (m.alternateMobile) allNumbers.add(m.alternateMobile);
       });
-      await syncMobilePassesForNumbers(Array.from(allNumbers));
+      staffListRef.current.forEach((s) => {
+        if (s.mobileForIdCard) allNumbers.add(s.mobileForIdCard);
+        if (s.alternateMobile) allNumbers.add(s.alternateMobile);
+      });
+      await syncMobilePassesForNumbers(Array.from(allNumbers), {
+        staffSnapshot: staffListRef.current,
+        admSnapshot: admissionsRef.current,
+        mobSnapshot: registeredMobilesRef.current,
+        certSnapshot: certificatesRef.current,
+        msSnapshot: marksheetsRef.current,
+      });
 
-      if (!cancelled && syncedCount > 0) {
+      setLastCloudSyncAt(Date.now());
+      recalculatePendingCount();
+      return { success: true, syncedCount };
+    },
+    [hasFirestoreAdmin, user, recalculatePendingCount, syncMobilePassesForNumbers]
+  );
+
+  // Flush pending local/Admin-credential edits automatically whenever Google Admin is active
+  useEffect(() => {
+    if (!hasFirestoreAdmin || !user) return;
+    let cancelled = false;
+
+    pushPendingChangesInternal({ includeAllVisibleRecords: false }).then((res) => {
+      if (!cancelled && res.success && res.syncedCount > 0) {
         setCloudNotice(
-          `Synced ${syncedCount} pending change(s) to Cloud Firestore! सभी बदलाव क्लाउड पर सिंक हो गए हैं।`
+          `Synced ${res.syncedCount} pending change(s) to Cloud Firestore! सभी बदलाव क्लाउड पर सिंक हो गए हैं।`
         );
       }
-    };
+    });
 
-    flushPending();
     return () => {
       cancelled = true;
     };
-  }, [hasFirestoreAdmin, user]);
+  }, [hasFirestoreAdmin, user, pushPendingChangesInternal]);
 
   useEffect(() => {
     if (!hasFirestoreAdmin || legacyLogoIds.length === 0) return;
@@ -2204,15 +2500,503 @@ export function useSchoolData() {
     });
   }, [hasFirestoreAdmin, legacyLogoIds]);
 
+  const [authErrorInfo, setAuthErrorInfo] = useState<{
+    code: string;
+    domain?: string;
+    message: string;
+  } | null>(null);
+
+  const clearAuthErrorInfo = useCallback(() => setAuthErrorInfo(null), []);
+
   // Admin Auth methods
-  const loginWithGoogle = useCallback(async () => {
+  const loginWithGoogle = useCallback(async (): Promise<{
+    success: boolean;
+    error?: string;
+    errorCode?: string;
+    unauthorizedDomain?: string;
+  }> => {
     try {
+      setAuthErrorInfo(null);
       await signInWithGoogle();
-      setCloudNotice('Signed in with Google successfully.');
+      setCloudNotice('Signed in with Google successfully. Cloud Auto-Sync is active.');
+      return { success: true };
     } catch (err: any) {
-      setCloudNotice(err?.message || 'Google sign in failed.');
+      const code = String(err?.code || '');
+      const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+      if (code === 'auth/unauthorized-domain') {
+        const msg = `Firebase Authentication में यह डोमेन (${hostname}) Authorized Domain के रूप में जुड़ा नहीं है। Firebase Console → Authentication → Settings → Authorized domains में "${hostname}" जोड़ें।`;
+        setAuthErrorInfo({ code, domain: hostname, message: msg });
+        setCloudNotice(msg);
+        return { success: false, error: msg, errorCode: code, unauthorizedDomain: hostname };
+      }
+      if (code === 'auth/popup-closed-by-user') {
+        const msg = 'Google Sign-In popup was closed before completing.';
+        setCloudNotice(msg);
+        return { success: false, error: msg, errorCode: code };
+      }
+      const msg = err?.message || 'Google sign in failed.';
+      setAuthErrorInfo({ code: code || 'auth/error', message: msg });
+      setCloudNotice(msg);
+      return { success: false, error: msg, errorCode: code };
     }
   }, []);
+
+  const syncAllToCloud = useCallback(
+    async (options?: { includeVisibleRecords?: boolean }) => {
+      if (!hasFirestoreAdmin || !user) {
+        return {
+          success: false,
+          syncedCount: 0,
+          error:
+            'Cloud Sync के लिए पहले "Sign In with Google (moovicreature@gmail.com)" से लॉगिन करें।',
+        };
+      }
+      const res = await pushPendingChangesInternal({
+        includeAllVisibleRecords: options?.includeVisibleRecords ?? true,
+      });
+      if (res.success) {
+        setCloudNotice(
+          `Synced ${res.syncedCount} record(s) to Cloud Firestore! अब सभी URL, GitHub, AI Studio और App पर एक ही लाइव डेटा दिखेगा।`
+        );
+      }
+      return res;
+    },
+    [hasFirestoreAdmin, user, pushPendingChangesInternal]
+  );
+
+  const refreshFromCloud = useCallback(async () => {
+    try {
+      const overrideKeys = [
+        STAFF_OVERRIDES_KEY,
+        ADM_OVERRIDES_KEY,
+        REG_MOBILES_OVERRIDES_KEY,
+        MARKSHEETS_OVERRIDES_KEY,
+        CERTIFICATES_OVERRIDES_KEY,
+        OCCASIONS_OVERRIDES_KEY,
+        NOTICES_OVERRIDES_KEY,
+        HOLIDAYS_OVERRIDES_KEY,
+        SYLLABUS_OVERRIDES_KEY,
+        EXAMS_OVERRIDES_KEY,
+        LEADERSHIP_OVERRIDES_KEY,
+        LOGOS_OVERRIDES_KEY,
+      ];
+      overrideKeys.forEach((k) => writeOverridesMap(k, {}));
+      [
+        STAFF_DELETED_KEY,
+        ADM_DELETED_KEY,
+        LEADERSHIP_DELETED_KEY,
+        OCCASIONS_DELETED_KEY,
+        REG_MOBILES_DELETED_KEY,
+      ].forEach((k) => writeStringSet(k, new Set()));
+      writeFlag(SETTINGS_PENDING_KEY, false);
+      writeFlag(PORTAL_DELETED_PENDING_KEY, false);
+
+      const deletedSnap = await getDocFromServer(doc(db, 'portal_sync', 'deleted_records')).catch(
+        () => getDoc(doc(db, 'portal_sync', 'deleted_records'))
+      );
+      if (deletedSnap.exists()) {
+        const raw = deletedSnap.data() as { deletedIds?: unknown };
+        const cloudDeleted = Array.isArray(raw?.deletedIds) ? raw.deletedIds.map(String) : [];
+        writeStringSet(PORTAL_DELETED_CACHE_KEY, new Set(cloudDeleted));
+      } else {
+        writeStringSet(PORTAL_DELETED_CACHE_KEY, new Set());
+      }
+
+      const settingsSnap = await getDocFromServer(doc(db, 'school_settings', 'main')).catch(() =>
+        getDoc(doc(db, 'school_settings', 'main'))
+      );
+      if (settingsSnap.exists()) {
+        const data = settingsSnap.data() as SchoolSettings;
+        const resolvedSig =
+          data.principalSignatureUrl === REMOVED_ASSET_SENTINEL
+            ? REMOVED_ASSET_SENTINEL
+            : data.principalSignatureUrl?.trim() || DEFAULT_PRINCIPAL_SIGNATURE_URL;
+        const resolvedStamp =
+          data.principalStampUrl === REMOVED_ASSET_SENTINEL
+            ? REMOVED_ASSET_SENTINEL
+            : data.principalStampUrl?.trim() || DEFAULT_PRINCIPAL_STAMP_URL;
+        const normalizedSettings: SchoolSettings = normalizeDayShiftTimings({
+          ...DEFAULT_SCHOOL_SETTINGS,
+          ...data,
+          id: settingsSnap.id,
+          schoolNameEn: normalizeSchoolNameEn(data.schoolNameEn),
+          udiseCode: normalizeUdiseCode(data.udiseCode),
+          bsebCode: normalizeBsebCode(data.bsebCode),
+          phone: stripRemovedHelpline(data.phone) || DEFAULT_SCHOOL_SETTINGS.phone,
+          alternatePhone: stripRemovedHelpline(data.alternatePhone),
+          principalName: normalizePrincipalNameValue(data.principalName),
+          principalSignatureUrl: resolvedSig,
+          principalStampUrl: resolvedStamp,
+        });
+        setSettings(normalizedSettings);
+        saveCachedSettings(normalizedSettings);
+      }
+
+      const fetchCol = async (qRef: ReturnType<typeof query>) => {
+        try {
+          return await getDocsFromServer(qRef);
+        } catch {
+          return await getDocs(qRef);
+        }
+      };
+
+      const [staffSnap, noticesSnap, holSnap, sylSnap, examSnap, occSnap, leadSnap, certSnap, msSnap] =
+        await Promise.all([
+          fetchCol(query(collection(db, 'staff_public'), limit(150))),
+          fetchCol(query(collection(db, 'notices'), limit(100))),
+          fetchCol(query(collection(db, 'holidays'), limit(120))),
+          fetchCol(query(collection(db, 'syllabus'), limit(120))),
+          fetchCol(query(collection(db, 'exam_schedules'), limit(100))),
+          fetchCol(query(collection(db, 'occasions'), limit(100))),
+          fetchCol(query(collection(db, 'leadership'), limit(30))),
+          fetchCol(query(collection(db, 'certificates'), limit(150))),
+          fetchCol(
+            hasFirestoreAdmin
+              ? query(collection(db, 'marksheets'), limit(150))
+              : query(collection(db, 'marksheets'), where('isPublished', '==', true), limit(150))
+          ),
+        ]);
+
+      setStaffList(
+        mergeStaffCollections(
+          DEFAULT_STAFF,
+          staffSnap.docs.map((d) => {
+            const raw = d.data() as Omit<StaffMember, 'id'> & {
+              updatedAt?: { toMillis?: () => number } | null;
+            };
+            const updatedAtMs =
+              typeof raw.updatedAt?.toMillis === 'function' ? raw.updatedAt.toMillis() : 0;
+            return {
+              member: normalizeStaffRecord({ ...raw, id: d.id }),
+              updatedAtMs,
+            };
+          })
+        )
+      );
+      setNotices(
+        mergeGenericCollections(
+          DEFAULT_NOTICES,
+          noticesSnap.docs.map((d) => ({
+            item: { ...(d.data() as Omit<SchoolNotice, 'id'>), id: d.id },
+            updatedAtMs: Date.now(),
+          })),
+          NOTICES_OVERRIDES_KEY
+        )
+      );
+      setHolidays(
+        mergeGenericCollections(
+          DEFAULT_HOLIDAYS,
+          holSnap.docs.map((d) => ({
+            item: { ...(d.data() as Omit<HolidayEntry, 'id'>), id: d.id },
+            updatedAtMs: Date.now(),
+          })),
+          HOLIDAYS_OVERRIDES_KEY
+        ).sort((a, b) => a.startDate.localeCompare(b.startDate))
+      );
+      setSyllabusList(
+        mergeGenericCollections(
+          DEFAULT_SYLLABUS,
+          sylSnap.docs.map((d) => ({
+            item: { ...(d.data() as Omit<SyllabusEntry, 'id'>), id: d.id },
+            updatedAtMs: Date.now(),
+          })),
+          SYLLABUS_OVERRIDES_KEY
+        )
+      );
+      setExamSchedules(
+        mergeGenericCollections(
+          DEFAULT_EXAM_SCHEDULES,
+          examSnap.docs.map((d) => {
+            const raw = d.data() as Omit<ExamSchedule, 'id'>;
+            const approvalStatus = resolveApprovalStatus(
+              raw.approvalStatus,
+              raw.downloadApproved ?? true
+            );
+            return {
+              item: {
+                ...raw,
+                id: d.id,
+                downloadApproved: approvalStatus === 'Approved',
+                approvalStatus,
+              },
+              updatedAtMs: Date.now(),
+            };
+          }),
+          EXAMS_OVERRIDES_KEY
+        )
+      );
+      const nextOcc = mergeGenericCollections(
+        DEFAULT_OCCASIONS,
+        occSnap.docs.map((d) => ({
+          item: { ...(d.data() as Omit<OccasionPhoto, 'id'>), id: d.id },
+          updatedAtMs: Date.now(),
+        })),
+        OCCASIONS_OVERRIDES_KEY
+      ).sort((a, b) => b.eventDate.localeCompare(a.eventDate));
+      setOccasions(nextOcc);
+      saveCachedOccasions(nextOcc);
+
+      const nextLead = mergeGenericCollections(
+        DEFAULT_LEADERSHIP,
+        leadSnap.docs.map((d) => ({
+          item: { ...(d.data() as Omit<LeadershipProfile, 'id'>), id: d.id },
+          updatedAtMs: Date.now(),
+        })),
+        LEADERSHIP_OVERRIDES_KEY
+      ).sort((a, b) => a.seniorityRank - b.seniorityRank);
+      setLeadershipList(nextLead);
+      saveCachedLeadership(nextLead);
+
+      setCertificates(
+        mergeGenericCollections(
+          DEFAULT_CERTIFICATES.map((c) => ({
+            ...c,
+            downloadApproved: true,
+            approvalStatus: 'Approved' as ApprovalStatus,
+          })),
+          certSnap.docs.map((d) => {
+            const raw = d.data() as Omit<AppreciationCertificate, 'id'>;
+            const approvalStatus = resolveApprovalStatus(
+              raw.approvalStatus,
+              raw.downloadApproved ?? true
+            );
+            return {
+              item: {
+                ...raw,
+                id: d.id,
+                downloadApproved: approvalStatus === 'Approved',
+                approvalStatus,
+              },
+              updatedAtMs: Date.now(),
+            };
+          }),
+          CERTIFICATES_OVERRIDES_KEY
+        )
+      );
+
+      setMarksheets(
+        mergeGenericCollections(
+          [
+            ...DEFAULT_MARKSHEETS.map((m) => ({
+              ...m,
+              downloadApproved: m.downloadApproved ?? m.isPublished,
+              approvalStatus: resolveApprovalStatus(m.approvalStatus, m.downloadApproved ?? m.isPublished),
+            })),
+            ...SEEDED_EXTRA_MARKSHEETS,
+          ],
+          msSnap.docs.map((d) => {
+            const raw = d.data() as Omit<MarksheetRecord, 'id'>;
+            const approvalStatus = resolveApprovalStatus(
+              raw.approvalStatus,
+              raw.downloadApproved ?? raw.isPublished
+            );
+            return {
+              item: {
+                ...raw,
+                id: d.id,
+                downloadApproved: approvalStatus === 'Approved',
+                approvalStatus,
+              },
+              updatedAtMs: Date.now(),
+            };
+          }),
+          MARKSHEETS_OVERRIDES_KEY
+        )
+      );
+
+      if (hasFirestoreAdmin) {
+        const [admSnap, mobSnap] = await Promise.all([
+          fetchCol(query(collection(db, 'admissions'), limit(200))),
+          fetchCol(query(collection(db, 'registered_mobiles'), limit(200))),
+        ]);
+        setAdmissions(
+          mergeAdmissionsCollections(
+            [...DEFAULT_ADMISSIONS, ...SEEDED_EXTRA_ADMISSIONS],
+            admSnap.docs.map((d) => ({
+              record: normalizeAdmissionItem({
+                ...(d.data() as Omit<AdmissionRecord, 'id'>),
+                id: d.id,
+              }),
+              updatedAtMs: Date.now(),
+            }))
+          )
+        );
+        setRegisteredMobiles(
+          mergeRegisteredMobilesCollections(
+            DEFAULT_REGISTERED_MOBILES,
+            mobSnap.docs.map((d) => ({
+              entry: { ...(d.data() as Omit<RegisteredMobileUser, 'id'>), id: d.id },
+              updatedAtMs: Date.now(),
+            }))
+          )
+        );
+      }
+
+      setLastCloudSyncAt(Date.now());
+      recalculatePendingCount();
+      setCloudNotice('Latest live data pulled directly from Cloud Firestore! क्लाउड से ताज़ा डेटा अपडेट हो गया।');
+      return { success: true };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to pull latest data from Cloud.';
+      setCloudNotice(msg);
+      return { success: false, error: msg };
+    }
+  }, [hasFirestoreAdmin, recalculatePendingCount]);
+
+  const exportPortalSnapshot = useCallback(() => {
+    const payload = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      origin: typeof window !== 'undefined' ? window.location.origin : '',
+      settings: settingsRef.current,
+      staffList: staffListRef.current,
+      leadershipList: leadershipRef.current,
+      admissions: admissionsRef.current,
+      occasions: occasionsRef.current,
+      notices: noticesRef.current,
+      holidays: holidaysRef.current,
+      syllabusList: syllabusRef.current,
+      examSchedules: examsRef.current,
+      marksheets: marksheetsRef.current,
+      certificates: certificatesRef.current,
+      registeredMobiles: registeredMobilesRef.current,
+      schoolLogos: logosRef.current,
+      deletedIds: Array.from(getAllLocalDeletedIds()),
+    };
+    return JSON.stringify(payload, null, 2);
+  }, []);
+
+  const importAndSyncPortalSnapshot = useCallback(
+    async (rawJson: string) => {
+      if (!isAdmin) {
+        return { success: false, error: 'Admin permission required.' };
+      }
+      try {
+        const parsed = JSON.parse(rawJson);
+        if (!parsed || typeof parsed !== 'object') {
+          return { success: false, error: 'Invalid backup JSON format.' };
+        }
+        const nowMs = Date.now();
+
+        const importedDeleted = Array.isArray(parsed.deletedIds)
+          ? parsed.deletedIds.map(String)
+          : [];
+        const delSet = new Set<string>(importedDeleted);
+
+        // Remove any explicitly present IDs from deletion registry
+        const presentIds: string[] = [];
+        const collectIds = (arr: any) => {
+          if (Array.isArray(arr)) {
+            arr.forEach((x) => {
+              if (x && typeof x.id === 'string') {
+                presentIds.push(x.id);
+                delSet.delete(x.id);
+              }
+            });
+          }
+        };
+        [
+          parsed.staffList,
+          parsed.leadershipList,
+          parsed.admissions,
+          parsed.occasions,
+          parsed.notices,
+          parsed.holidays,
+          parsed.syllabusList,
+          parsed.examSchedules,
+          parsed.marksheets,
+          parsed.certificates,
+          parsed.registeredMobiles,
+          parsed.schoolLogos,
+        ].forEach(collectIds);
+
+        writeStringSet(PORTAL_DELETED_CACHE_KEY, delSet);
+        writeFlag(PORTAL_DELETED_PENDING_KEY, true);
+
+        if (parsed.settings && typeof parsed.settings === 'object') {
+          const normS = normalizeDayShiftTimings({
+            ...DEFAULT_SCHOOL_SETTINGS,
+            ...(parsed.settings as SchoolSettings),
+          });
+          setSettings(normS);
+          saveCachedSettings(normS);
+          writeFlag(SETTINGS_PENDING_KEY, true);
+          writeNumber(SETTINGS_UPDATED_AT_KEY, nowMs);
+        }
+
+        const stageCollection = <T extends { id: string }>(
+          arr: unknown,
+          overrideKey: string,
+          setter: (list: T[]) => void,
+          norm?: (x: T) => T
+        ) => {
+          if (!Array.isArray(arr)) return;
+          const items = (arr as T[])
+            .filter((x) => x && typeof x.id === 'string')
+            .map((x) => (norm ? norm(x) : x));
+          setter(items);
+          items.forEach((it) => saveOverrideRecord(overrideKey, it.id, it, true, nowMs));
+        };
+
+        stageCollection<StaffMember>(
+          parsed.staffList,
+          STAFF_OVERRIDES_KEY,
+          setStaffList,
+          normalizeStaffRecord
+        );
+        stageCollection<LeadershipProfile>(
+          parsed.leadershipList,
+          LEADERSHIP_OVERRIDES_KEY,
+          (list) => setLeadershipList([...list].sort((a, b) => a.seniorityRank - b.seniorityRank))
+        );
+        stageCollection<AdmissionRecord>(
+          parsed.admissions,
+          ADM_OVERRIDES_KEY,
+          setAdmissions,
+          normalizeAdmissionItem
+        );
+        stageCollection<OccasionPhoto>(parsed.occasions, OCCASIONS_OVERRIDES_KEY, setOccasions);
+        stageCollection<SchoolNotice>(parsed.notices, NOTICES_OVERRIDES_KEY, setNotices);
+        stageCollection<HolidayEntry>(parsed.holidays, HOLIDAYS_OVERRIDES_KEY, setHolidays);
+        stageCollection<SyllabusEntry>(parsed.syllabusList, SYLLABUS_OVERRIDES_KEY, setSyllabusList);
+        stageCollection<ExamSchedule>(parsed.examSchedules, EXAMS_OVERRIDES_KEY, setExamSchedules);
+        stageCollection<MarksheetRecord>(
+          parsed.marksheets,
+          MARKSHEETS_OVERRIDES_KEY,
+          setMarksheets
+        );
+        stageCollection<AppreciationCertificate>(
+          parsed.certificates,
+          CERTIFICATES_OVERRIDES_KEY,
+          setCertificates
+        );
+        stageCollection<RegisteredMobileUser>(
+          parsed.registeredMobiles,
+          REG_MOBILES_OVERRIDES_KEY,
+          setRegisteredMobiles
+        );
+        stageCollection<SchoolLogoEntry>(parsed.schoolLogos, LOGOS_OVERRIDES_KEY, setSchoolLogos);
+
+        recalculatePendingCount();
+
+        if (hasFirestoreAdmin && user) {
+          const res = await pushPendingChangesInternal({ includeAllVisibleRecords: true });
+          setCloudNotice(
+            `Imported ${presentIds.length} records & synced ${res.syncedCount} changes to Cloud Firestore!`
+          );
+          return { success: true, syncedToCloud: true, count: presentIds.length };
+        }
+
+        setCloudNotice(
+          `Imported ${presentIds.length} records locally. Sign in with Google Admin to push to all URLs.`
+        );
+        return { success: true, syncedToCloud: false, count: presentIds.length };
+      } catch (err: any) {
+        return { success: false, error: err?.message || 'Failed to parse backup JSON.' };
+      }
+    },
+    [isAdmin, hasFirestoreAdmin, user, pushPendingChangesInternal, recalculatePendingCount]
+  );
 
   const claimAdminCredentials = useCallback(async (userId: string, password: string) => {
     const res = await claimFirstRunAdmin(userId, password);
@@ -2406,9 +3190,7 @@ export function useSchoolData() {
       const seededMobId =
         params.entityId === 'adm-1'
           ? 'mob-student-demo'
-          : params.entityId === 'staff-2'
-          ? 'mob-teacher-demo'
-          : params.entityId === 'staff-1'
+          : params.entityId === 'staff-1' || params.entityId === 'staff-1797426061360-9qe79'
           ? 'mob-office'
           : '';
 
@@ -2851,10 +3633,19 @@ export function useSchoolData() {
           console.warn(`Firestore write note (registered_mobiles/${id}):`, err);
         }
       }
+      recalculatePendingCount();
       setCloudNotice(`Registered mobile ${cleanMobile} saved.`);
       return full;
     },
-    [isAdmin, hasFirestoreAdmin, user, registeredMobiles, isMobileUsedElsewhere, syncMobilePassesForNumbers]
+    [
+      isAdmin,
+      hasFirestoreAdmin,
+      user,
+      registeredMobiles,
+      isMobileUsedElsewhere,
+      syncMobilePassesForNumbers,
+      recalculatePendingCount,
+    ]
   );
 
   const deleteRegisteredMobile = useCallback(
@@ -2909,6 +3700,7 @@ export function useSchoolData() {
         }
         await syncMobilePassesForNumbers(removedDigits, { mobSnapshot: nextList });
       }
+      recalculatePendingCount();
       setCloudNotice('Registered mobile removed.');
     },
     [
@@ -2919,6 +3711,7 @@ export function useSchoolData() {
       verifiedDownloadUser,
       recordDeletedIds,
       syncMobilePassesForNumbers,
+      recalculatePendingCount,
     ]
   );
 
@@ -2975,7 +3768,6 @@ export function useSchoolData() {
       saveOverrideRecord(STAFF_OVERRIDES_KEY, id, newMember, !hasFirestoreAdmin, nowMs);
 
       if (isAdmin && !forcePending) {
-        setServerStaffOverrides((prev) => ({ ...prev, [id]: { data: newMember, updatedAtMs: nowMs } }));
         syncStaffProfileToServer(newMember, [], nowMs).catch(() => {});
         syncEntityMobileDirectory({
           entityType: 'staff',
@@ -2998,7 +3790,6 @@ export function useSchoolData() {
       const cloudIsActive = hasFirestoreAdmin && !forcePending;
       const creatorId = user?.emailVerified ? user.uid : 'public-portal';
 
-      // Save pending sync flag unless directly written by Firestore Admin
       saveOverrideRecord(STAFF_OVERRIDES_KEY, id, newMember, true, nowMs);
 
       let savedToCloud = false;
@@ -3039,9 +3830,18 @@ export function useSchoolData() {
             : 'Staff I-Card form saved locally.'
         );
       }
+      recalculatePendingCount();
       return { savedToCloud, member: newMember };
     },
-    [user, isAdmin, hasFirestoreAdmin, staffList, syncEntityMobileDirectory, syncMobilePassesForNumbers]
+    [
+      user,
+      isAdmin,
+      hasFirestoreAdmin,
+      staffList,
+      syncEntityMobileDirectory,
+      syncMobilePassesForNumbers,
+      recalculatePendingCount,
+    ]
   );
 
   const submitStaffCardRequest = useCallback(
@@ -3113,10 +3913,6 @@ export function useSchoolData() {
       deletedStaff.delete(updated.id);
       writeStringSet(STAFF_DELETED_KEY, deletedStaff);
       saveOverrideRecord(STAFF_OVERRIDES_KEY, updated.id, normalizedUpdated, !hasFirestoreAdmin, nowMs);
-      setServerStaffOverrides((prev) => ({
-        ...prev,
-        [updated.id]: { data: normalizedUpdated, updatedAtMs: nowMs },
-      }));
 
       const prevMobiles = [
         existing?.mobileForIdCard || '',
@@ -3160,11 +3956,20 @@ export function useSchoolData() {
           saveOverrideRecord(STAFF_OVERRIDES_KEY, updated.id, normalizedUpdated, false, nowMs);
         } catch (err) {
           console.warn(`Firestore update note (staff_public/${updated.id}):`, err);
+          saveOverrideRecord(STAFF_OVERRIDES_KEY, updated.id, normalizedUpdated, true, nowMs);
         }
       }
+      recalculatePendingCount();
       setCloudNotice(`Updated staff profile: ${normalizedUpdated.name}`);
     },
-    [isAdmin, hasFirestoreAdmin, user, staffList, syncEntityMobileDirectory]
+    [
+      isAdmin,
+      hasFirestoreAdmin,
+      user,
+      staffList,
+      syncEntityMobileDirectory,
+      recalculatePendingCount,
+    ]
   );
 
   const assignClassTeacher = useCallback(
@@ -3184,10 +3989,6 @@ export function useSchoolData() {
 
       const nowMs = Date.now();
       saveOverrideRecord(STAFF_OVERRIDES_KEY, staffId, updated, !hasFirestoreAdmin, nowMs);
-      setServerStaffOverrides((prev) => ({
-        ...prev,
-        [staffId]: { data: updated, updatedAtMs: nowMs },
-      }));
       syncStaffProfileToServer(updated, [], nowMs).catch(() => {});
 
       if (hasFirestoreAdmin && user) {
@@ -3212,15 +4013,17 @@ export function useSchoolData() {
           saveOverrideRecord(STAFF_OVERRIDES_KEY, staffId, updated, false, nowMs);
         } catch (err) {
           console.warn(`Firestore update note (staff_public/${staffId}):`, err);
+          saveOverrideRecord(STAFF_OVERRIDES_KEY, staffId, updated, true, nowMs);
         }
       }
+      recalculatePendingCount();
       setCloudNotice(
         isCt
           ? `${target.name} assigned as Class Teacher for ${cleanCls}.`
           : `Removed Class Teacher assignment from ${target.name}.`
       );
     },
-    [isAdmin, hasFirestoreAdmin, user, staffList]
+    [isAdmin, hasFirestoreAdmin, user, staffList, recalculatePendingCount]
   );
 
   const setStaffLoginPassword = useCallback(
@@ -3263,10 +4066,6 @@ export function useSchoolData() {
       const nowMs = Date.now();
       if (updatedMember) {
         saveOverrideRecord(STAFF_OVERRIDES_KEY, id, updatedMember, !hasFirestoreAdmin, nowMs);
-        setServerStaffOverrides((prev) => ({
-          ...prev,
-          [id]: { data: updatedMember, updatedAtMs: nowMs },
-        }));
         syncStaffProfileToServer(updatedMember, [], nowMs).catch(() => {});
         await syncEntityMobileDirectory({
           entityType: 'staff',
@@ -3309,8 +4108,12 @@ export function useSchoolData() {
           }
         } catch (err) {
           console.warn(`Firestore update note (staff_public/${id}):`, err);
+          if (updatedMember) {
+            saveOverrideRecord(STAFF_OVERRIDES_KEY, id, updatedMember, true, nowMs);
+          }
         }
       }
+      recalculatePendingCount();
       setCloudNotice(
         nextStatus === 'Approved'
           ? 'Staff I-Card approved for download.'
@@ -3319,7 +4122,7 @@ export function useSchoolData() {
           : 'Staff I-Card moved to Pending.'
       );
     },
-    [isAdmin, hasFirestoreAdmin, user, staffList, syncEntityMobileDirectory]
+    [isAdmin, hasFirestoreAdmin, user, staffList, syncEntityMobileDirectory, recalculatePendingCount]
   );
 
   const toggleStaffDownloadApproval = useCallback(
@@ -3341,12 +4144,6 @@ export function useSchoolData() {
       writeStringSet(STAFF_DELETED_KEY, deletedStaff);
       removeOverrideRecord(STAFF_OVERRIDES_KEY, id);
       await recordDeletedIds([id]);
-      setServerStaffOverrides((prev) => {
-        if (!(id in prev)) return prev;
-        const copy = { ...prev };
-        delete copy[id];
-        return copy;
-      });
 
       if (loggedInStaffId === id) {
         clearStaffBearerToken();
@@ -3379,9 +4176,18 @@ export function useSchoolData() {
           // local default
         }
       }
+      recalculatePendingCount();
       setCloudNotice('Staff profile / I-Card deleted.');
     },
-    [isAdmin, hasFirestoreAdmin, loggedInStaffId, staffList, syncEntityMobileDirectory, recordDeletedIds]
+    [
+      isAdmin,
+      hasFirestoreAdmin,
+      loggedInStaffId,
+      staffList,
+      syncEntityMobileDirectory,
+      recordDeletedIds,
+      recalculatePendingCount,
+    ]
   );
 
   // Student Admission & Student I-Card Request CRUD + 3-State Approval
@@ -3475,9 +4281,18 @@ export function useSchoolData() {
       } else {
         setCloudNotice('Student admission saved locally (Google Sign-In se Cloud Auto-Sync hoga).');
       }
+      recalculatePendingCount();
       return { savedToCloud, record: fullRecord };
     },
-    [user, isAdmin, hasFirestoreAdmin, admissions, syncEntityMobileDirectory, syncMobilePassesForNumbers]
+    [
+      user,
+      isAdmin,
+      hasFirestoreAdmin,
+      admissions,
+      syncEntityMobileDirectory,
+      syncMobilePassesForNumbers,
+      recalculatePendingCount,
+    ]
   );
 
   const submitStudentCardRequest = useCallback(
@@ -3571,11 +4386,13 @@ export function useSchoolData() {
           saveOverrideRecord(ADM_OVERRIDES_KEY, updated.id, normalizedUpdated, false, nowMs);
         } catch (err) {
           console.warn(`Firestore update note (admissions/${updated.id}):`, err);
+          saveOverrideRecord(ADM_OVERRIDES_KEY, updated.id, normalizedUpdated, true, nowMs);
         }
       }
+      recalculatePendingCount();
       setCloudNotice(`Updated student details: ${normalizedUpdated.studentName}`);
     },
-    [isAdmin, hasFirestoreAdmin, user, admissions, syncEntityMobileDirectory]
+    [isAdmin, hasFirestoreAdmin, user, admissions, syncEntityMobileDirectory, recalculatePendingCount]
   );
 
   const approveAdmission = useCallback(
@@ -3768,9 +4585,10 @@ export function useSchoolData() {
           // local default
         }
       }
+      recalculatePendingCount();
       setCloudNotice('Student admission / I-Card record deleted.');
     },
-    [isAdmin, hasFirestoreAdmin, admissions, syncEntityMobileDirectory, recordDeletedIds]
+    [isAdmin, hasFirestoreAdmin, admissions, syncEntityMobileDirectory, recordDeletedIds, recalculatePendingCount]
   );
 
   // Occasions / Photo Gallery CRUD
@@ -4057,7 +4875,9 @@ export function useSchoolData() {
       };
       setSettings(normalized);
       saveCachedSettings(normalized);
+      const settingsNowMs = Date.now();
       writeFlag(SETTINGS_PENDING_KEY, true);
+      writeNumber(SETTINGS_UPDATED_AT_KEY, settingsNowMs);
 
       let savedToCloud = false;
       if (hasFirestoreAdmin && user) {
@@ -4073,6 +4893,7 @@ export function useSchoolData() {
           console.warn('Firestore write note (school_settings/main):', err);
         }
       }
+      recalculatePendingCount();
       setCloudNotice(
         savedToCloud
           ? 'School profile, contact details, signatures & timings synced to Cloud.'
@@ -4080,7 +4901,7 @@ export function useSchoolData() {
       );
       return { savedToCloud };
     },
-    [hasFirestoreAdmin, user]
+    [hasFirestoreAdmin, user, recalculatePendingCount]
   );
 
   // Syllabus CRUD
@@ -4967,7 +5788,15 @@ export function useSchoolData() {
     adminSessionId,
     isAdmin,
     hasFirestoreAdmin,
+    pendingCloudCount,
+    lastCloudSyncAt,
+    authErrorInfo,
+    clearAuthErrorInfo,
     loginWithGoogle,
+    syncAllToCloud,
+    refreshFromCloud,
+    exportPortalSnapshot,
+    importAndSyncPortalSnapshot,
     claimAdminCredentials,
     loginWithAdminCredentials,
     logout,

@@ -1,7 +1,7 @@
 import { LeadershipProfile } from '../types';
 import ministerImg from '../assets/images/leadership_education_minister_1796962812348.jpg';
 import deoImg from '../assets/images/leadership_deo_buxar_1796962810064.jpg';
-import principalImg from '../assets/images/staff_principal_portrait_1796961208532.jpg';
+import { ANIL_PANDEY_PHOTO_DATA_URL } from './realStaffPhotos';
 
 export const DEFAULT_LEADERSHIP: LeadershipProfile[] = [
   {
@@ -32,6 +32,6 @@ export const DEFAULT_LEADERSHIP: LeadershipProfile[] = [
     nameHi: 'अनिल कुमार पाण्डेय',
     designation: 'Pradhanaadhyapak (Principal), UMV Gangauli',
     designationHi: 'प्रधानाध्यापक, उच्च माध्यमिक विद्यालय गंगौली',
-    photoDataUrl: principalImg,
+    photoDataUrl: ANIL_PANDEY_PHOTO_DATA_URL,
   },
 ];

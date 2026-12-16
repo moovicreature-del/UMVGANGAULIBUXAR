@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
   Ban,
   Calendar,
   CheckCircle2,
   Clock,
+  Cloud,
   CreditCard,
+  Download,
   Edit3,
   FileText,
   GraduationCap,
@@ -15,6 +18,7 @@ import {
   Newspaper,
   Phone,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -81,6 +85,7 @@ import {
 
 export type AdminCmsTab =
   | 'approvals-mobiles'
+  | 'cloud-sync'
   | 'bulk-icards'
   | 'signatures'
   | 'staff'
@@ -116,6 +121,28 @@ interface AdminControlCenterProps {
   onClose: () => void;
   initialTab?: AdminCmsTab;
   adminSessionId: string | null;
+  hasFirestoreAdmin: boolean;
+  adminGoogleEmail: string | null;
+  pendingCloudCount: number;
+  lastCloudSyncAt: number | null;
+  authErrorInfo: { code: string; domain?: string; message: string } | null;
+  onGoogleLogin: () => Promise<{
+    success: boolean;
+    error?: string;
+    errorCode?: string;
+    unauthorizedDomain?: string;
+  }>;
+  onSyncAllToCloud: (options?: {
+    includeVisibleRecords?: boolean;
+  }) => Promise<{ success: boolean; syncedCount: number; error?: string }>;
+  onRefreshFromCloud: () => Promise<{ success: boolean; error?: string }>;
+  onExportSnapshot: () => string;
+  onImportSnapshot: (rawJson: string) => Promise<{
+    success: boolean;
+    syncedToCloud?: boolean;
+    count?: number;
+    error?: string;
+  }>;
   settings: SchoolSettings;
   logoUrl: string;
   staffList: StaffMember[];
@@ -189,6 +216,7 @@ const TAB_ITEMS: Array<{
   icon: React.FC<{ className?: string }>;
 }> = [
   { id: 'approvals-mobiles', label: 'Approve / Reject / Delete & Mobiles', icon: ShieldCheck },
+  { id: 'cloud-sync', label: 'Cloud Sync & All-Link Backup · सभी लिंक सिंक', icon: Cloud },
   { id: 'bulk-icards', label: 'Bulk I-Card Download · थोक आई-कार्ड', icon: CreditCard },
   { id: 'signatures', label: 'Signatures & Official Stamp', icon: Edit3 },
   { id: 'staff', label: 'Staff, कक्षाध्यापक (Class Teacher) & Login', icon: Users },
@@ -230,6 +258,16 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
   onClose,
   initialTab,
   adminSessionId,
+  hasFirestoreAdmin,
+  adminGoogleEmail,
+  pendingCloudCount,
+  lastCloudSyncAt,
+  authErrorInfo,
+  onGoogleLogin,
+  onSyncAllToCloud,
+  onRefreshFromCloud,
+  onExportSnapshot,
+  onImportSnapshot,
   settings,
   logoUrl,
   staffList,
@@ -279,6 +317,9 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
   onDeleteCertificate,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminCmsTab>(initialTab || 'approvals-mobiles');
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [snapshotPasteText, setSnapshotPasteText] = useState('');
+  const [showSnapshotPaste, setShowSnapshotPaste] = useState(false);
   const [bulkInitialTarget, setBulkInitialTarget] = useState<'staff' | 'students'>('staff');
   const [approvalCategoryFilter, setApprovalCategoryFilter] =
     useState<ApprovalCategoryFilter>('all');
@@ -739,6 +780,11 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                 {tab.id === 'approvals-mobiles' && pendingCounts.total > 0 && (
                   <span className="ml-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-[#B45309] text-white">
                     {pendingCounts.total}
+                  </span>
+                )}
+                {tab.id === 'cloud-sync' && pendingCloudCount > 0 && (
+                  <span className="ml-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-[#DC2626] text-white">
+                    {pendingCloudCount}
                   </span>
                 )}
               </button>
@@ -3525,6 +3571,316 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
               admissions={admissions}
               initialTarget={bulkInitialTarget}
             />
+          )}
+
+          {/* TAB: CLOUD SYNC & ALL-LINK BACKUP */}
+          {activeTab === 'cloud-sync' && (
+            <div className="space-y-6">
+              <div className="bg-white border border-[#E5E0D8] rounded-xl p-5 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E0D8] pb-3">
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-[#1C1917]">
+                      All-URL &amp; App Live Cloud Sync (AI Studio · Vercel · GitHub · App)
+                    </h3>
+                    <p className="text-xs text-[#57534E]">
+                      एक जगह अपडेट किया गया डेटा अपने-आप Google AI Studio, Vercel Link, GitHub App और
+                      सभी मोबाइल App में तुरंत अपडेट रखने के लिए यहाँ से सिंक और बैकअप प्रबंधित करें।
+                    </p>
+                  </div>
+                  <div className="shrink-0">
+                    {hasFirestoreAdmin ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#DCFCE7] border border-[#86EFAC] text-[#166534] text-xs font-bold">
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Google Cloud Sync Connected ({adminGoogleEmail})</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-[#B45309] text-xs font-bold">
+                        <AlertTriangle className="w-4 h-4" />
+                        <span>Local Browser Mode (Google Sign-In बाकी है)</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Connection & Origin Diagnostics */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                  <div className="p-3.5 rounded-xl bg-[#FBF9F5] border border-[#E5E0D8] space-y-1">
+                    <p className="text-[10px] uppercase tracking-wider font-bold text-[#78716C]">
+                      Current URL / App Origin
+                    </p>
+                    <p className="font-mono-tabular font-bold text-[#1C1917] break-all">
+                      {typeof window !== 'undefined' ? window.location.origin : 'https://umvgangaulibuxar-psi.vercel.app'}
+                    </p>
+                    <p className="text-[11px] text-[#57534E]">
+                      Firebase Project: <span className="font-mono-tabular font-semibold">gen-lang-client-0584352717</span>
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-[#FBF9F5] border border-[#E5E0D8] space-y-1">
+                    <p className="text-[10px] uppercase tracking-wider font-bold text-[#78716C]">
+                      Pending Local Changes
+                    </p>
+                    <p className="font-mono-tabular text-lg font-bold text-[#1E3A8A]">
+                      {pendingCloudCount} record(s)
+                    </p>
+                    <p className="text-[11px] text-[#57534E]">
+                      {pendingCloudCount > 0
+                        ? 'Google Sign-In या Push बटन से ये बदलाव सभी जगह सिंक हो जाएँगे।'
+                        : 'सभी बदलाव Cloud Firestore के साथ सिंक हैं।'}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-[#FBF9F5] border border-[#E5E0D8] space-y-1">
+                    <p className="text-[10px] uppercase tracking-wider font-bold text-[#78716C]">
+                      Last Manual / Auto Sync
+                    </p>
+                    <p className="font-mono-tabular font-bold text-[#1C1917]">
+                      {lastCloudSyncAt
+                        ? new Date(lastCloudSyncAt).toLocaleString('en-IN')
+                        : 'Real-time Live Listener Active'}
+                    </p>
+                    <p className="text-[11px] text-[#57534E]">
+                      Staff: {staffList.length} · Students: {admissions.length} · Notices: {notices.length}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Auth Domain Warning if encountered on Vercel/Custom URL */}
+                {(authErrorInfo?.code === 'auth/unauthorized-domain' || !hasFirestoreAdmin) && (
+                  <div className="p-4 rounded-xl bg-[#FFFBEB] border border-[#F59E0B] text-xs text-[#92400E] space-y-2">
+                    <p className="font-bold flex items-center gap-1.5 text-[#B45309]">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>
+                        Important: Live Cloud Auto-Sync on Vercel / Custom URL (एक बार की सेटिंग)
+                      </span>
+                    </p>
+                    <p className="leading-relaxed">
+                      अगर <strong>umvgangaulibuxar-psi.vercel.app</strong> या किसी नए लिंक पर Google Sign-In करते समय{' '}
+                      <code className="px-1 py-0.5 bg-white rounded border border-[#FDE68A]">
+                        auth/unauthorized-domain
+                      </code>{' '}
+                      दिखे, तो Firebase Console (<strong>gen-lang-client-0584352717</strong>) →{' '}
+                      <strong>Authentication</strong> → <strong>Settings</strong> →{' '}
+                      <strong>Authorized domains</strong> → <strong>Add domain</strong> में अपना डोमेन{' '}
+                      <span className="font-mono-tabular font-bold">
+                        {authErrorInfo?.domain ||
+                          (typeof window !== 'undefined'
+                            ? window.location.hostname
+                            : 'umvgangaulibuxar-psi.vercel.app')}
+                      </span>{' '}
+                      जोड़ें।
+                    </p>
+                    {!hasFirestoreAdmin && (
+                      <button
+                        type="button"
+                        disabled={syncBusy}
+                        onClick={async () => {
+                          setSyncBusy(true);
+                          const res = await onGoogleLogin();
+                          setSyncBusy(false);
+                          if (res.success) {
+                            notify('Google Admin connected! Cloud Auto-Sync active.');
+                          } else if (res.error) {
+                            flagError(res.error);
+                          }
+                        }}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1E3A8A] text-white font-semibold hover:bg-[#172554] disabled:opacity-60"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-[#FDE68A]" />
+                        <span>Connect Google Cloud Admin (moovicreature@gmail.com)</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* 1-Click Sync Actions */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-4 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] space-y-3">
+                    <div className="space-y-1">
+                      <h4 className="font-display text-sm font-bold text-[#1E3A8A]">
+                        1. Push All Local &amp; Visible Data to Cloud
+                      </h4>
+                      <p className="text-xs text-[#1E40AF] leading-relaxed">
+                        इस लिंक/ब्राउज़र पर दिख रहा पूरा डेटा (Staff, Students, Class Teacher, Notices,
+                        Signatures, Gallery) सीधे Cloud Firestore में सेव करें ताकि हर URL और App पर वही दिखे।
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={syncBusy}
+                      onClick={async () => {
+                        setSyncBusy(true);
+                        const res = await onSyncAllToCloud({ includeVisibleRecords: true });
+                        setSyncBusy(false);
+                        if (res.success) {
+                          notify(
+                            `Synced ${res.syncedCount} record(s) to Cloud! अब सभी जगह एक ही डेटा दिखेगा।`
+                          );
+                        } else {
+                          flagError(res.error || 'Sync requires Google Admin login.');
+                        }
+                      }}
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#1E3A8A] text-white text-xs font-semibold hover:bg-[#172554] disabled:opacity-60"
+                    >
+                      <Upload className="w-4 h-4" />
+                      <span>
+                        {syncBusy ? 'Syncing to Cloud...' : 'Push All Data to Cloud Now · अभी सिंक करें'}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="p-4 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] space-y-3">
+                    <div className="space-y-1">
+                      <h4 className="font-display text-sm font-bold text-[#166534]">
+                        2. Force Pull Latest Live Data from Cloud
+                      </h4>
+                      <p className="text-xs text-[#15803D] leading-relaxed">
+                        इस ब्राउज़र/ऐप का पुराना लोकल कैश साफ़ करके सीधे Cloud Firestore से ताज़ा लाइव डेटा
+                        डाउनलोड करें (यदि इस लिंक पर पुराना डेटा अटका हो)।
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={syncBusy}
+                      onClick={async () => {
+                        setSyncBusy(true);
+                        const res = await onRefreshFromCloud();
+                        setSyncBusy(false);
+                        if (res.success) {
+                          notify('Pulled latest live data from Cloud Firestore!');
+                        } else {
+                          flagError(res.error || 'Failed to pull from Cloud.');
+                        }
+                      }}
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#15803D] text-white text-xs font-semibold hover:bg-[#166534] disabled:opacity-60"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                      <span>
+                        {syncBusy
+                          ? 'Refreshing from Cloud...'
+                          : 'Pull Latest Cloud Data (Clear Stale Cache)'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Export / Import Full Portal JSON Snapshot */}
+                <div className="p-4 rounded-xl border border-[#E5E0D8] bg-[#FBF9F5] space-y-3">
+                  <div className="space-y-1">
+                    <h4 className="font-display text-sm font-bold text-[#1C1917]">
+                      3. Full Portal JSON Snapshot Transfer (Vercel ↔ AI Studio ↔ App Backup)
+                    </h4>
+                    <p className="text-xs text-[#57534E] leading-relaxed">
+                      अगर आपका डेटा किसी पुराने ब्राउज़र या अलग लिंक (जैसे{' '}
+                      <span className="font-mono-tabular">umvgangaulibuxar-psi.vercel.app</span>) में
+                      अटका है और वहाँ Google Sign-In नहीं खुला था, तो वहाँ से <strong>Export Backup JSON</strong>{' '}
+                      डाउनलोड करें और यहाँ <strong>Import &amp; Sync</strong> कर दें।
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const json = onExportSnapshot();
+                        const blob = new Blob([json], { type: 'application/json' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `umv-gangauli-portal-backup-${new Date()
+                          .toISOString()
+                          .slice(0, 10)}.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        notify('Portal backup JSON downloaded.');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1C1917] text-white text-xs font-semibold hover:bg-[#292524]"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Export Backup JSON · बैकअप डाउनलोड करें</span>
+                    </button>
+
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-[#D6CEBE] text-[#1C1917] text-xs font-semibold hover:bg-[#F2EDE4] cursor-pointer">
+                      <Upload className="w-3.5 h-3.5 text-[#1E3A8A]" />
+                      <span>Import Backup JSON File &amp; Sync</span>
+                      <input
+                        type="file"
+                        accept=".json,application/json"
+                        className="sr-only"
+                        onChange={async (e) => {
+                          const input = e.currentTarget;
+                          const file = input.files?.[0];
+                          input.value = '';
+                          if (!file) return;
+                          setSyncBusy(true);
+                          try {
+                            const text = await file.text();
+                            const res = await onImportSnapshot(text);
+                            if (res.success) {
+                              notify(
+                                res.syncedToCloud
+                                  ? `Imported ${res.count} records & synced directly to Cloud!`
+                                  : `Imported ${res.count} records locally. Connect Google Admin to push to all URLs.`
+                              );
+                            } else {
+                              flagError(res.error || 'Invalid JSON file.');
+                            }
+                          } catch {
+                            flagError('Failed to read backup JSON file.');
+                          } finally {
+                            setSyncBusy(false);
+                          }
+                        }}
+                      />
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowSnapshotPaste((v) => !v)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-[#D6CEBE] text-[#57534E] text-xs font-semibold hover:bg-[#F2EDE4]"
+                    >
+                      <span>{showSnapshotPaste ? 'Hide Paste Box' : 'Or Paste JSON Text'}</span>
+                    </button>
+                  </div>
+
+                  {showSnapshotPaste && (
+                    <div className="space-y-2 pt-2">
+                      <textarea
+                        rows={4}
+                        value={snapshotPasteText}
+                        onChange={(e) => setSnapshotPasteText(e.target.value)}
+                        placeholder='Paste exported JSON backup content here...'
+                        className="w-full px-3 py-2 text-xs font-mono-tabular border border-[#D6CEBE] rounded-lg bg-white focus:outline-none focus:border-[#1E3A8A]"
+                      />
+                      <button
+                        type="button"
+                        disabled={syncBusy || !snapshotPasteText.trim()}
+                        onClick={async () => {
+                          setSyncBusy(true);
+                          const res = await onImportSnapshot(snapshotPasteText);
+                          setSyncBusy(false);
+                          if (res.success) {
+                            setSnapshotPasteText('');
+                            setShowSnapshotPaste(false);
+                            notify(
+                              res.syncedToCloud
+                                ? `Imported ${res.count} records & synced to Cloud!`
+                                : `Imported ${res.count} records locally.`
+                            );
+                          } else {
+                            flagError(res.error || 'Invalid JSON content.');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1E3A8A] text-white text-xs font-semibold hover:bg-[#172554] disabled:opacity-50"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Restore &amp; Sync Pasted JSON</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           )}
         </div>
       </div>

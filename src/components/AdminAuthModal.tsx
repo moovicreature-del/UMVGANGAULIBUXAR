@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { KeyRound, Lock, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, KeyRound, Lock, ShieldCheck, X } from 'lucide-react';
 import { fetchAdminAuthStatus } from '../utils/adminAuthClient';
+
+interface GoogleLoginResult {
+  success: boolean;
+  error?: string;
+  errorCode?: string;
+  unauthorizedDomain?: string;
+}
 
 interface AdminAuthModalProps {
   isOpen: boolean;
@@ -13,7 +20,7 @@ interface AdminAuthModalProps {
     userId: string,
     password: string
   ) => Promise<{ success: boolean; userId?: string; error?: string }>;
-  onGoogleLogin: () => Promise<void>;
+  onGoogleLogin: () => Promise<GoogleLoginResult>;
 }
 
 export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
@@ -30,17 +37,20 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [unauthorizedDomain, setUnauthorizedDomain] = useState('');
 
   useEffect(() => {
     if (!isOpen) {
       setUserId('');
       setPassword('');
       setError('');
+      setUnauthorizedDomain('');
       return;
     }
     let active = true;
     setLoadingStatus(true);
     setError('');
+    setUnauthorizedDomain('');
     fetchAdminAuthStatus()
       .then((status) => {
         if (!active) return;
@@ -63,6 +73,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setUnauthorizedDomain('');
     setSubmitting(true);
     try {
       const res = configured
@@ -84,7 +95,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
 
   return (
     <div className="no-print fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white border border-[#E5E0D8] rounded-xl max-w-md w-full p-6 space-y-5 shadow-lg">
+      <div className="bg-white border border-[#E5E0D8] rounded-xl max-w-md w-full p-6 space-y-5 shadow-lg max-h-[92vh] overflow-y-auto">
         <div className="flex items-start justify-between border-b border-[#E5E0D8] pb-3">
           <div className="space-y-1">
             <p className="text-xs uppercase tracking-widest text-[#9A3412] font-semibold">
@@ -110,7 +121,8 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
               Recommended · Cloud Auto-Sync Login
             </p>
             <p className="text-xs text-[#1E40AF]">
-              AI Studio, Shared Website Link और App पर सभी बदलाव तुरंत ऑटो-सिंक करने के लिए Google
+              AI Studio, Vercel Website Link, GitHub और App पर सभी बदलाव तुरंत ऑटो-सिंक करने के
+              लिए Google (<span className="font-mono-tabular font-semibold">moovicreature@gmail.com</span>)
               से लॉगिन करें:
             </p>
           </div>
@@ -119,12 +131,20 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
             disabled={submitting}
             onClick={async () => {
               setError('');
+              setUnauthorizedDomain('');
               setSubmitting(true);
               try {
-                await onGoogleLogin();
-                setUserId('');
-                setPassword('');
-                onClose();
+                const res = await onGoogleLogin();
+                if (res.success) {
+                  setUserId('');
+                  setPassword('');
+                  onClose();
+                } else {
+                  setError(res.error || 'Google sign-in could not be completed. Please try again.');
+                  if (res.errorCode === 'auth/unauthorized-domain' && res.unauthorizedDomain) {
+                    setUnauthorizedDomain(res.unauthorizedDomain);
+                  }
+                }
               } catch {
                 setError('Google sign-in could not be completed. Please try again.');
               } finally {
@@ -136,6 +156,27 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
             <ShieldCheck className="w-4 h-4 text-[#FDE68A]" />
             <span>Sign In with Google (Cloud Auto-Sync · सभी जगह सिंक)</span>
           </button>
+
+          {unauthorizedDomain && (
+            <div className="p-3 rounded-lg bg-[#FFFBEB] border border-[#F59E0B] text-[11px] text-[#92400E] space-y-1.5">
+              <p className="font-bold flex items-center gap-1.5 text-[#B45309]">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>Domain Authorization Required (एक बार की सेटिंग)</span>
+              </p>
+              <p>
+                इस लिंक से Google Sign-In चालू करने के लिए Firebase Console में यह डोमेन जोड़ें:
+              </p>
+              <p className="px-2 py-1 rounded bg-white border border-[#FDE68A] font-mono-tabular font-bold text-[#1C1917] select-all">
+                {unauthorizedDomain}
+              </p>
+              <p className="text-[10px] leading-relaxed">
+                Firebase Console (<strong>gen-lang-client-0584352717</strong>) →{' '}
+                <strong>Authentication</strong> → <strong>Settings</strong> →{' '}
+                <strong>Authorized domains</strong> → <strong>Add domain</strong> में{' '}
+                <span className="font-mono-tabular font-semibold">{unauthorizedDomain}</span> जोड़ें।
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="relative flex items-center py-0.5">
@@ -145,6 +186,11 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
           </span>
           <div className="flex-grow border-t border-[#E5E0D8]" />
         </div>
+
+        <p className="text-[11px] text-[#57534E] leading-relaxed -mt-2">
+          User ID &amp; Password से किए गए बदलाव पहले इसी ब्राउज़र में सेव होते हैं और Google Sign-In
+          कनेक्ट होते ही सभी लिंक व ऐप में ऑटोमैटिक सिंक हो जाते हैं।
+        </p>
 
         {loadingStatus ? (
           <div className="py-6 text-center text-xs text-[#57534E]">
@@ -195,7 +241,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
               />
             </div>
 
-            {error && (
+            {error && !unauthorizedDomain && (
               <div className="p-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B]">
                 {error}
               </div>

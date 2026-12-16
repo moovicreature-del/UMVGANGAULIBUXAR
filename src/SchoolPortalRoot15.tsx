@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import {
+  AlertTriangle,
   Award,
   Camera,
   CheckCircle2,
@@ -8,6 +9,7 @@ import {
   Edit3,
   ImagePlus,
   Printer,
+  RefreshCw,
   SlidersHorizontal,
   UserCheck,
   WifiOff,
@@ -72,7 +74,15 @@ function SchoolPortalContent() {
     adminSessionId,
     isAdmin,
     hasFirestoreAdmin,
+    pendingCloudCount,
+    lastCloudSyncAt,
+    authErrorInfo,
+    clearAuthErrorInfo,
     loginWithGoogle,
+    syncAllToCloud,
+    refreshFromCloud,
+    exportPortalSnapshot,
+    importAndSyncPortalSnapshot,
     claimAdminCredentials,
     loginWithAdminCredentials,
     logout,
@@ -244,7 +254,7 @@ function SchoolPortalContent() {
               {hasFirestoreAdmin ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#DCFCE7] border border-[#86EFAC] text-[#166534] text-[11px] font-semibold">
                   <Cloud className="w-3 h-3" />
-                  <span>{t('Cloud Auto-Sync Active (AI Studio · Link · App)', 'क्लाउड ऑटो-सिंक सक्रिय')}</span>
+                  <span>{t('Cloud Auto-Sync Active (AI Studio · Vercel · App)', 'क्लाउड ऑटो-सिंक सक्रिय')}</span>
                 </span>
               ) : (
                 <button
@@ -261,8 +271,25 @@ function SchoolPortalContent() {
                   </span>
                 </button>
               )}
+              {pendingCloudCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => openControlCenterAt('cloud-sync')}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#DC2626] text-white text-[11px] font-bold hover:bg-[#B91C1C] transition-colors"
+                >
+                  <span>{`${pendingCloudCount} Unsynced · सिंक बाकी`}</span>
+                </button>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openControlCenterAt('cloud-sync')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0369A1] rounded-lg hover:bg-[#075985] transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{t('All-Link Cloud Sync', 'सभी लिंक क्लाउड सिंक')}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => openControlCenterAt('approvals-mobiles')}
@@ -384,6 +411,36 @@ function SchoolPortalContent() {
             >
               {t('Switch Registered Mobile', 'पंजीकृत मोबाइल बदलें')}
             </button>
+          </div>
+        </div>
+      )}
+
+      {authErrorInfo && (
+        <div className="no-print bg-[#FEF2F2] border-b border-[#FECACA] text-[#991B1B] text-xs px-4 py-2.5">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2 font-medium">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#DC2626]" />
+              <span>{authErrorInfo.message}</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => openControlCenterAt('cloud-sync')}
+                  className="px-2.5 py-1 rounded bg-[#991B1B] text-white font-semibold hover:bg-[#7F1D1D]"
+                >
+                  Open Cloud Sync Help
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={clearAuthErrorInfo}
+                aria-label="Dismiss auth warning"
+                className="p-0.5 hover:bg-[#FEE2E2] rounded"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -603,6 +660,16 @@ function SchoolPortalContent() {
         onClose={() => setShowControlCenter(false)}
         initialTab={controlCenterTab}
         adminSessionId={adminSessionId}
+        hasFirestoreAdmin={hasFirestoreAdmin}
+        adminGoogleEmail={user?.email || null}
+        pendingCloudCount={pendingCloudCount}
+        lastCloudSyncAt={lastCloudSyncAt}
+        authErrorInfo={authErrorInfo}
+        onGoogleLogin={loginWithGoogle}
+        onSyncAllToCloud={syncAllToCloud}
+        onRefreshFromCloud={refreshFromCloud}
+        onExportSnapshot={exportPortalSnapshot}
+        onImportSnapshot={importAndSyncPortalSnapshot}
         settings={settings}
         logoUrl={activeLogoUrl}
         staffList={staffList}
