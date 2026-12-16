@@ -40,11 +40,16 @@ export interface SchoolSettings {
 export type ApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
 
 export type TeacherType =
+  | 'District'
   | 'Principal'
   | 'BPSC TRE'
   | 'BPSC TRE 1'
   | 'BPSC TRE 2'
   | 'BPSC TRE 3'
+  | 'BPSC TRE 4'
+  | 'NIYOJIT'
+  | 'EXCLUSIVE'
+  | 'REGULAR'
   | 'Niyojit'
   | 'Guest'
   | 'Non-Teaching'

@@ -572,7 +572,11 @@ app.post("/api/admin/staff-profile", requireAdminAuth, (req, res) => {
         id: `mob-staff-${id}-${nextNum}`,
         fullName: name,
         mobile: nextNum,
-        role: sanitizedMember.teacherType === "Principal" ? "Principal" : "Teacher",
+        role:
+          sanitizedMember.teacherType === "Principal" ||
+          /principal|pradhanaadhyapak/i.test(sanitizedMember.designation)
+            ? "Principal"
+            : "Teacher",
         isActive: true,
       });
     } else {

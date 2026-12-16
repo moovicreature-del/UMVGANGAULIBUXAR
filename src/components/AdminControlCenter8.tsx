@@ -44,7 +44,11 @@ import {
   SyllabusEntry,
   TeacherType,
 } from '../types';
-import { BloodGroupField, CadreTypeField } from './BloodGroupAndCadreFields';
+import {
+  BloodGroupField,
+  CadreTypeField,
+  StaffDesignationField,
+} from './BloodGroupAndCadreFields';
 import { BulkIcardDownloadPanel } from './BulkIcardDownloadPanel';
 import { compressImageFile, compressSignatureFile } from '../utils/imageCompress';
 import {
@@ -298,10 +302,10 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
     staffCode: '',
     name: '',
     nameHi: '',
-    designation: 'Secondary Teacher (TGT)',
+    designation: 'Secondary Teacher (TGT) (BPSC TRE 1)',
     subject: '',
     qualification: '',
-    teacherType: 'BPSC TRE' as TeacherType,
+    teacherType: 'District' as TeacherType,
     joiningYear: '2026',
     dateOfJoining: '',
     dob: '',
@@ -1505,6 +1509,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     await onUpdateStaff({
                       ...existingStaff,
                       ...staffForm,
+                      teacherType: staffForm.teacherType || 'District',
                       joiningYear: cleanYear,
                       isClassTeacher: isCt,
                       assignedClass: cleanAssignedCls,
@@ -1524,7 +1529,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                       designation: staffForm.designation,
                       subject: staffForm.subject || 'General',
                       qualification: staffForm.qualification,
-                      teacherType: staffForm.teacherType,
+                      teacherType: staffForm.teacherType || 'District',
                       joiningYear: cleanYear,
                       dateOfJoining: staffForm.dateOfJoining.trim(),
                       dob: staffForm.dob.trim(),
@@ -1551,10 +1556,10 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     staffCode: '',
                     name: '',
                     nameHi: '',
-                    designation: 'Secondary Teacher (TGT)',
+                    designation: 'Secondary Teacher (TGT) (BPSC TRE 1)',
                     subject: '',
                     qualification: '',
-                    teacherType: 'BPSC TRE',
+                    teacherType: 'District',
                     joiningYear: '2026',
                     dateOfJoining: '',
                     dob: '',
@@ -1594,10 +1599,10 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                           staffCode: '',
                           name: '',
                           nameHi: '',
-                          designation: 'Secondary Teacher (TGT)',
+                          designation: 'Secondary Teacher (TGT) (BPSC TRE 1)',
                           subject: '',
                           qualification: '',
-                          teacherType: 'BPSC TRE',
+                          teacherType: 'District',
                           joiningYear: '2026',
                           dateOfJoining: '',
                           dob: '',
@@ -1643,13 +1648,13 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     onChange={(e) => setStaffForm({ ...staffForm, staffCode: e.target.value })}
                     className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg font-mono-tabular"
                   />
-                  <input
-                    type="text"
+                  <StaffDesignationField
                     required
                     placeholder="Designation *"
                     value={staffForm.designation}
-                    onChange={(e) => setStaffForm({ ...staffForm, designation: e.target.value })}
-                    className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg"
+                    onChange={(next) => setStaffForm({ ...staffForm, designation: next })}
+                    className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-white"
+                    selectClassName="px-2 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-[#FBF9F5] shrink-0"
                   />
                   <input
                     type="text"
@@ -2004,7 +2009,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                                   designation: st.designation,
                                   subject: st.subject,
                                   qualification: st.qualification || '',
-                                  teacherType: st.teacherType || 'BPSC TRE',
+                                  teacherType: st.teacherType || 'District',
                                   joiningYear: st.joiningYear || '2024',
                                   dateOfJoining: formatAnyDateToDdMmYyyy(
                                     st.dateOfJoining,

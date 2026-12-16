@@ -60,7 +60,11 @@ import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignS
 import { PendingApprovalPayload } from './PendingApprovalModal';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
-import { BloodGroupField, CadreTypeField } from './BloodGroupAndCadreFields';
+import {
+  BloodGroupField,
+  CadreTypeField,
+  StaffDesignationField,
+} from './BloodGroupAndCadreFields';
 import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
 import { StudentIdentityCard } from './StudentIdentityCard';
 import { MarksheetA4Sheet } from './MarksheetA4Sheet';
@@ -221,9 +225,28 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     : [];
 
   const isPrincipalMember = (s: StaffMember) =>
+    s.id === 'staff-1' ||
     s.teacherType?.trim().toLowerCase() === 'principal' ||
     s.designation?.trim().toLowerCase().includes('principal') ||
     s.designation?.trim().toLowerCase().includes('pradhanaadhyapak');
+
+  const normalizePrincipalDesignationInput = (raw?: string): string => {
+    const trimmed = (raw || '').trim();
+    if (
+      !trimmed ||
+      /^pradhanaadhyapak\s*\(\s*principal\s*\)$/i.test(trimmed) ||
+      /^principal$/i.test(trimmed)
+    ) {
+      return 'Principal (BPSC)';
+    }
+    return /\(\s*bpsc\s*\)/i.test(trimmed) ? trimmed : `${trimmed} (BPSC)`;
+  };
+
+  const normalizePrincipalCadreInput = (raw?: string): StaffMember['teacherType'] => {
+    const trimmed = (raw || '').trim();
+    if (!trimmed || trimmed.toLowerCase() === 'principal') return 'District';
+    return trimmed;
+  };
 
   const selectableNonPrincipalStaff = selectableStaff.filter((s) => !isPrincipalMember(s));
   const selectablePrincipals = selectableStaff.filter(isPrincipalMember);
@@ -563,9 +586,9 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     staffCode: `UMVG-STF-${String(count + 1).padStart(2, '0')}`,
     name: '',
     nameHi: '',
-    designation: 'Secondary Teacher (TGT)',
+    designation: 'Secondary Teacher (TGT) (BPSC TRE 1)',
     subject: '',
-    teacherType: 'BPSC TRE' as StaffMember['teacherType'],
+    teacherType: 'District' as StaffMember['teacherType'],
     joiningYear: '2026',
     dateOfJoining: '',
     dob: '',
@@ -607,7 +630,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         nameHi: found.nameHi || '',
         designation: found.designation,
         subject: found.subject,
-        teacherType: found.teacherType || 'BPSC TRE',
+        teacherType: found.teacherType || 'District',
         joiningYear: found.joiningYear || '2024',
         dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2024'),
         dob: found.dob || '',
@@ -636,7 +659,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         nameHi: selectedStfRecord.nameHi || '',
         designation: selectedStfRecord.designation,
         subject: selectedStfRecord.subject,
-        teacherType: selectedStfRecord.teacherType || 'BPSC TRE',
+        teacherType: selectedStfRecord.teacherType || 'District',
         joiningYear: selectedStfRecord.joiningYear || '2024',
         dateOfJoining: formatAnyDateToDdMmYyyy(
           selectedStfRecord.dateOfJoining,
@@ -661,9 +684,9 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     staffCode: `UMVG-PRIN-${String(count + 1).padStart(2, '0')}`,
     name: '',
     nameHi: '',
-    designation: 'Pradhanaadhyapak (Principal)',
+    designation: 'Principal (BPSC)',
     subject: 'Administration & Academics',
-    teacherType: 'Principal' as StaffMember['teacherType'],
+    teacherType: 'District' as StaffMember['teacherType'],
     joiningYear: '2026',
     dateOfJoining: '',
     dob: '',
@@ -703,9 +726,9 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         staffCode: found.staffCode,
         name: found.name,
         nameHi: found.nameHi || '',
-        designation: found.designation || 'Pradhanaadhyapak (Principal)',
+        designation: normalizePrincipalDesignationInput(found.designation),
         subject: found.subject || 'Administration & Academics',
-        teacherType: 'Principal',
+        teacherType: normalizePrincipalCadreInput(found.teacherType),
         joiningYear: found.joiningYear || '2016',
         dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2016'),
         dob: found.dob || '',
@@ -732,9 +755,9 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         staffCode: selectedPrinRecord.staffCode,
         name: selectedPrinRecord.name,
         nameHi: selectedPrinRecord.nameHi || '',
-        designation: selectedPrinRecord.designation || 'Pradhanaadhyapak (Principal)',
+        designation: normalizePrincipalDesignationInput(selectedPrinRecord.designation),
         subject: selectedPrinRecord.subject || 'Administration & Academics',
-        teacherType: 'Principal',
+        teacherType: normalizePrincipalCadreInput(selectedPrinRecord.teacherType),
         joiningYear: selectedPrinRecord.joiningYear || '2016',
         dateOfJoining: formatAnyDateToDdMmYyyy(
           selectedPrinRecord.dateOfJoining,
@@ -1159,7 +1182,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     if (!validateStaffCardFields()) return;
     setSavingDoc(true);
     try {
-      const cleanCadre = (stfCard.teacherType || 'BPSC TRE').trim() || 'BPSC TRE';
+      const cleanCadre = (stfCard.teacherType || 'District').trim() || 'District';
       const cleanBlood = (stfCard.bloodGroup || '').trim();
 
       if (isAdmin && selectedStfRecord && onUpdateStaff) {
@@ -1278,7 +1301,8 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     setSavingDoc(true);
     try {
       const cleanBlood = (prinCard.bloodGroup || '').trim();
-      const cleanDesignation = prinCard.designation.trim() || 'Pradhanaadhyapak (Principal)';
+      const cleanDesignation = normalizePrincipalDesignationInput(prinCard.designation);
+      const cleanCadre = normalizePrincipalCadreInput(prinCard.teacherType);
 
       if (isAdmin && selectedPrinRecord && onUpdateStaff) {
         await onUpdateStaff({
@@ -1288,7 +1312,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
           nameHi: prinCard.nameHi.trim(),
           designation: cleanDesignation,
           subject: prinCard.subject.trim() || 'Administration & Academics',
-          teacherType: 'Principal',
+          teacherType: cleanCadre,
           dateOfJoining: prinCard.dateOfJoining.trim(),
           joiningYear: extractYearFromDdMmYyyy(
             prinCard.dateOfJoining,
@@ -1319,7 +1343,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         nameHi: prinCard.nameHi,
         designation: cleanDesignation,
         subject: prinCard.subject || 'Administration & Academics',
-        teacherType: 'Principal',
+        teacherType: cleanCadre,
         dateOfJoining: prinCard.dateOfJoining,
         joiningYear: prinCard.joiningYear,
         dob: prinCard.dob.trim(),
@@ -2395,12 +2419,14 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 />
               </div>
               <div>
-                <label className="block font-semibold text-[#44403C] mb-1">Designation</label>
-                <input
-                  type="text"
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  Designation &amp; Category
+                </label>
+                <StaffDesignationField
                   value={stfCard.designation}
-                  onChange={(e) => setStfCard({ ...stfCard, designation: e.target.value })}
-                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg"
+                  onChange={(next) => setStfCard({ ...stfCard, designation: next })}
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg bg-white"
+                  selectClassName="px-2 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-[#FBF9F5] shrink-0"
                 />
               </div>
               <div>
@@ -2690,11 +2716,14 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 />
               </div>
               <div>
-                <label className="block font-semibold text-[#44403C] mb-1">Designation</label>
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  Designation (with BPSC)
+                </label>
                 <input
                   type="text"
                   value={prinCard.designation}
                   onChange={(e) => setPrinCard({ ...prinCard, designation: e.target.value })}
+                  placeholder="Principal (BPSC)"
                   className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg"
                 />
               </div>
@@ -2767,11 +2796,11 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
               </div>
               <div>
                 <label className="block font-semibold text-[#44403C] mb-1">Cadre Type</label>
-                <input
-                  type="text"
-                  readOnly
-                  value="Principal"
-                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg bg-[#F5F0E6] font-semibold text-[#1E3A8A]"
+                <CadreTypeField
+                  value={prinCard.teacherType || 'District'}
+                  onChange={(next) => setPrinCard({ ...prinCard, teacherType: next })}
+                  className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg bg-white"
+                  selectClassName="px-2 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-[#FBF9F5] shrink-0"
                 />
               </div>
               <div>

@@ -73,6 +73,24 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
   const altMobileClean = card.alternateMobile?.trim() || '';
   const principalName = resolvePrincipalName(settings);
 
+  const rawDesignation = (card.designation || '').trim();
+  const displayDesignation = isPrincipalIdentity
+    ? !rawDesignation ||
+      rawDesignation.toLowerCase() === 'principal' ||
+      rawDesignation.toLowerCase() === 'pradhanaadhyapak (principal)'
+      ? 'Principal (BPSC)'
+      : /bpsc/i.test(rawDesignation)
+      ? rawDesignation
+      : `${rawDesignation} (BPSC)`
+    : rawDesignation || 'Staff Designation';
+
+  const rawCadre = (card.teacherType || '').trim();
+  const displayCadre = isPrincipalIdentity
+    ? !rawCadre || rawCadre.toLowerCase() === 'principal'
+      ? 'District'
+      : rawCadre
+    : rawCadre || 'District';
+
   const qrVerificationPayload = useMemo(() => {
     const lines = [
       isPrincipalIdentity
@@ -84,8 +102,8 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
       `Emp ID: ${staffCodeClean}`,
       `Date of Birth: ${dobClean}`,
       `Date of Joining: ${dojClean}`,
-      `Designation: ${card.designation || 'Staff'}`,
-      `Cadre: ${card.teacherType?.trim() || 'Teaching'} | Subject: ${card.subject || 'General'}`,
+      `Designation: ${displayDesignation}`,
+      `Cadre: ${displayCadre} | Subject: ${card.subject || 'General'}`,
       `Blood Group: ${card.bloodGroup?.trim() || 'Not Specified'}`,
       `Mobile: ${card.mobile || settings.phone}`,
       ...(altMobileClean ? [`Alternate Mobile: ${altMobileClean}`] : []),
@@ -113,8 +131,8 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
     pranClean,
     dobClean,
     dojClean,
-    card.designation,
-    card.teacherType,
+    displayDesignation,
+    displayCadre,
     card.subject,
     card.bloodGroup,
     card.mobile,
@@ -214,7 +232,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                     <p className="text-xs font-medium text-[#1E3A8A]">{card.nameHi}</p>
                   )}
                   <p className="text-xs font-semibold text-[#9A3412] mt-0.5">
-                    {card.designation || 'Staff Designation'}
+                    {displayDesignation}
                   </p>
                 </div>
 
@@ -235,7 +253,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                   </div>
                   <div className="flex justify-between gap-2">
                     <dt className="text-[#78716C]">Cadre:</dt>
-                    <dd className="font-medium text-[#1C1917]">{card.teacherType?.trim() || '—'}</dd>
+                    <dd className="font-medium text-[#1C1917]">{displayCadre}</dd>
                   </div>
                   <div className="flex justify-between gap-2">
                     <dt className="text-[#78716C]">Subject:</dt>

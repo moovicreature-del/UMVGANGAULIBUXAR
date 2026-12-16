@@ -445,9 +445,24 @@ function mergeGenericCollections<T extends { id: string }>(
   return Array.from(map.values()).map((x) => x.item);
 }
 
+function isPrincipalStaffRole(m: {
+  id?: string;
+  teacherType?: string;
+  designation?: string;
+}): boolean {
+  const t = (m.teacherType || '').trim().toLowerCase();
+  const d = (m.designation || '').trim().toLowerCase();
+  return (
+    m.id === 'staff-1' ||
+    t === 'principal' ||
+    d.includes('principal') ||
+    d.includes('pradhanaadhyapak')
+  );
+}
+
 function normalizeStaffRecord(raw: StaffMember): StaffMember {
   const defaultCls = DEFAULT_CLASS_TEACHER_MAP[raw.id] || '';
-  const isPrincipalRow = raw.id === 'staff-1' || raw.teacherType === 'Principal';
+  const isPrincipalRow = isPrincipalStaffRole(raw);
   const needsPrincipalFix = isPrincipalRow && raw.name === 'Smt. Sunita Kumari';
   const resolvedDoj = formatAnyDateToDdMmYyyy(raw.dateOfJoining, raw.joiningYear || '2024');
   const cleanedMobile =
@@ -474,14 +489,33 @@ function normalizeStaffRecord(raw: StaffMember): StaffMember {
     : true;
   const approvalStatus = resolveApprovalStatus(raw.approvalStatus, approved);
 
+  const rawDesig = (raw.designation || '').trim();
+  const normalizedDesignation = isPrincipalRow
+    ? !rawDesig ||
+      rawDesig.toLowerCase() === 'principal' ||
+      rawDesig.toLowerCase() === 'pradhanaadhyapak (principal)'
+      ? 'Principal (BPSC)'
+      : /bpsc/i.test(rawDesig)
+      ? rawDesig
+      : `${rawDesig} (BPSC)`
+    : rawDesig || 'Assistant Teacher';
+
+  const rawType = (raw.teacherType || '').trim();
+  const normalizedTeacherType = isPrincipalRow
+    ? !rawType || rawType.toLowerCase() === 'principal'
+      ? 'District'
+      : rawType.slice(0, 60)
+    : (rawType || 'District').slice(0, 60);
+
   return {
     ...raw,
     name: needsPrincipalFix ? DEFAULT_PRINCIPAL_NAME : raw.name,
     nameHi: needsPrincipalFix ? DEFAULT_PRINCIPAL_NAME_HI : raw.nameHi,
+    designation: normalizedDesignation,
     dateOfJoining: resolvedDoj,
     joiningYear: extractYearFromDdMmYyyy(resolvedDoj, raw.joiningYear || '2024'),
     dob: (raw.dob || '').trim().slice(0, 30),
-    teacherType: ((raw.teacherType || 'BPSC TRE').trim() || 'BPSC TRE').slice(0, 60),
+    teacherType: normalizedTeacherType,
     bloodGroup: (raw.bloodGroup || '').trim().slice(0, 10),
     pranNumber: (raw.pranNumber || '').trim(),
     mobileForIdCard: cleanedMobile,
@@ -1280,7 +1314,7 @@ export function useSchoolData() {
           const role: RegisteredMobileUser['role'] = matchingAdmissions.length
             ? 'Student'
             : matchingStaff
-            ? matchingStaff.teacherType === 'Principal'
+            ? isPrincipalStaffRole(matchingStaff)
               ? 'Principal'
               : 'Teacher'
             : matchingCert
@@ -2908,7 +2942,7 @@ export function useSchoolData() {
         : 'Pending';
       const approvedBool = nextStatus === 'Approved';
 
-      const cleanTeacherType = ((member.teacherType || 'BPSC TRE').trim() || 'BPSC TRE').slice(0, 60);
+      const cleanTeacherType = ((member.teacherType || 'District').trim() || 'District').slice(0, 60);
       const cleanBloodGroup = (member.bloodGroup || '').trim().slice(0, 10);
 
       const newMember: StaffMember = normalizeStaffRecord({
@@ -2947,7 +2981,7 @@ export function useSchoolData() {
           entityId: id,
           refCode: newMember.staffCode,
           fullName: newMember.name,
-          role: newMember.teacherType === 'Principal' ? 'Principal' : 'Teacher',
+          role: isPrincipalStaffRole(newMember) ? 'Principal' : 'Teacher',
           email: newMember.email,
           prevPrimary: '',
           prevAlt: '',
@@ -3020,7 +3054,7 @@ export function useSchoolData() {
           nameHi: (card.nameHi || '').trim(),
           designation: card.designation.trim() || 'Assistant Teacher',
           subject: card.subject.trim() || 'General',
-          teacherType: ((card.teacherType || 'BPSC TRE').trim() || 'BPSC TRE').slice(0, 60),
+          teacherType: ((card.teacherType || 'District').trim() || 'District').slice(0, 60),
           dateOfJoining: cleanDoj,
           joiningYear: derivedYear,
           dob: (card.dob || '').trim().slice(0, 30),
@@ -3047,7 +3081,7 @@ export function useSchoolData() {
       const assignedCls = (updated.assignedClass || '').trim();
       const isCt = Boolean(assignedCls);
       const nextStatus = resolveApprovalStatus(updated.approvalStatus, updated.downloadApproved ?? true);
-      const cleanTeacherType = ((updated.teacherType || 'BPSC TRE').trim() || 'BPSC TRE').slice(0, 60);
+      const cleanTeacherType = ((updated.teacherType || 'District').trim() || 'District').slice(0, 60);
       const cleanBloodGroup = (updated.bloodGroup || '').trim().slice(0, 10);
       const normalizedUpdated: StaffMember = normalizeStaffRecord({
         ...existing,
@@ -3093,7 +3127,7 @@ export function useSchoolData() {
         entityId: updated.id,
         refCode: normalizedUpdated.staffCode,
         fullName: normalizedUpdated.name,
-        role: normalizedUpdated.teacherType === 'Principal' ? 'Principal' : 'Teacher',
+        role: isPrincipalStaffRole(normalizedUpdated) ? 'Principal' : 'Teacher',
         email: normalizedUpdated.email,
         prevPrimary: existing?.mobileForIdCard || '',
         prevAlt: existing?.alternateMobile || '',
@@ -3237,7 +3271,7 @@ export function useSchoolData() {
           entityId: id,
           refCode: updatedMember.staffCode,
           fullName: updatedMember.name,
-          role: updatedMember.teacherType === 'Principal' ? 'Principal' : 'Teacher',
+          role: isPrincipalStaffRole(updatedMember) ? 'Principal' : 'Teacher',
           email: updatedMember.email,
           prevPrimary: updatedMember.mobileForIdCard || '',
           prevAlt: updatedMember.alternateMobile || '',
@@ -3324,7 +3358,7 @@ export function useSchoolData() {
           entityId: id,
           refCode: existing.staffCode,
           fullName: existing.name,
-          role: existing.teacherType === 'Principal' ? 'Principal' : 'Teacher',
+          role: isPrincipalStaffRole(existing) ? 'Principal' : 'Teacher',
           email: existing.email,
           prevPrimary: existing.mobileForIdCard || '',
           prevAlt: existing.alternateMobile || '',

@@ -45,7 +45,11 @@ import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignS
 import { PendingApprovalPayload } from './PendingApprovalModal';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
-import { BloodGroupField, CadreTypeField } from './BloodGroupAndCadreFields';
+import {
+  BloodGroupField,
+  CadreTypeField,
+  StaffDesignationField,
+} from './BloodGroupAndCadreFields';
 import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
 import { StudentIdentityCard } from './StudentIdentityCard';
 import { buildAdmissionFormQrPayload } from '../utils/documentQrPayloads';
@@ -186,9 +190,9 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     staffCode: `UMVG-STF-${String(count + 1).padStart(2, '0')}`,
     name: '',
     nameHi: '',
-    designation: 'Secondary Teacher (TGT)',
+    designation: 'Secondary Teacher (TGT) (BPSC TRE 1)',
     subject: '',
-    teacherType: 'BPSC TRE' as StaffMember['teacherType'],
+    teacherType: 'District' as StaffMember['teacherType'],
     joiningYear: '2026',
     dateOfJoining: '',
     dob: '',
@@ -202,9 +206,28 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
   });
 
   const isPrincipalStaffMember = (s: StaffMember) =>
+    s.id === 'staff-1' ||
     s.teacherType?.trim().toLowerCase() === 'principal' ||
     s.designation?.trim().toLowerCase().includes('principal') ||
     s.designation?.trim().toLowerCase().includes('pradhanaadhyapak');
+
+  const normalizePrincipalDesignationInput = (raw?: string): string => {
+    const trimmed = (raw || '').trim();
+    if (
+      !trimmed ||
+      /^pradhanaadhyapak\s*\(\s*principal\s*\)$/i.test(trimmed) ||
+      /^principal$/i.test(trimmed)
+    ) {
+      return 'Principal (BPSC)';
+    }
+    return /\(\s*bpsc\s*\)/i.test(trimmed) ? trimmed : `${trimmed} (BPSC)`;
+  };
+
+  const normalizePrincipalCadreInput = (raw?: string): StaffMember['teacherType'] => {
+    const trimmed = (raw || '').trim();
+    if (!trimmed || trimmed.toLowerCase() === 'principal') return 'District';
+    return trimmed;
+  };
 
   const createBlankPrincipalCard = (
     count = staffList.filter(isPrincipalStaffMember).length
@@ -212,9 +235,9 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     staffCode: `UMVG-PRIN-${String(count + 1).padStart(2, '0')}`,
     name: '',
     nameHi: '',
-    designation: 'Pradhanaadhyapak (Principal)',
+    designation: 'Principal (BPSC)',
     subject: 'Administration & Academics',
-    teacherType: 'Principal' as StaffMember['teacherType'],
+    teacherType: 'District' as StaffMember['teacherType'],
     joiningYear: '2026',
     dateOfJoining: '',
     dob: '',
@@ -397,7 +420,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         nameHi: found.nameHi || '',
         designation: found.designation,
         subject: found.subject,
-        teacherType: found.teacherType || 'BPSC TRE',
+        teacherType: found.teacherType || 'District',
         joiningYear: found.joiningYear || '2024',
         dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2024'),
         dob: found.dob || '',
@@ -452,9 +475,9 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         staffCode: found.staffCode,
         name: found.name,
         nameHi: found.nameHi || '',
-        designation: found.designation || 'Pradhanaadhyapak (Principal)',
+        designation: found.designation || 'Principal (BPSC)',
         subject: found.subject || 'Administration & Academics',
-        teacherType: 'Principal',
+        teacherType: normalizePrincipalCadreInput(found.teacherType),
         joiningYear: found.joiningYear || '2016',
         dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2016'),
         dob: found.dob || '',
@@ -466,6 +489,10 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         correspondenceAddress: found.correspondenceAddress || settings.address,
         photoDataUrl: found.photoDataUrl || SCHOOL_IMAGES.principal,
       });
+      setPrincipalCard((prev) => ({
+        ...prev,
+        designation: normalizePrincipalDesignationInput(found.designation),
+      }));
     }
   };
 
@@ -483,7 +510,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         nameHi: activeStaffRecord.nameHi || '',
         designation: activeStaffRecord.designation,
         subject: activeStaffRecord.subject,
-        teacherType: activeStaffRecord.teacherType || 'BPSC TRE',
+        teacherType: activeStaffRecord.teacherType || 'District',
         joiningYear: activeStaffRecord.joiningYear || '2024',
         dateOfJoining: formatAnyDateToDdMmYyyy(
           activeStaffRecord.dateOfJoining,
@@ -513,9 +540,9 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         staffCode: activePrincipalRecord.staffCode,
         name: activePrincipalRecord.name,
         nameHi: activePrincipalRecord.nameHi || '',
-        designation: activePrincipalRecord.designation || 'Pradhanaadhyapak (Principal)',
+        designation: normalizePrincipalDesignationInput(activePrincipalRecord.designation),
         subject: activePrincipalRecord.subject || 'Administration & Academics',
-        teacherType: 'Principal',
+        teacherType: normalizePrincipalCadreInput(activePrincipalRecord.teacherType),
         joiningYear: activePrincipalRecord.joiningYear || '2016',
         dateOfJoining: formatAnyDateToDdMmYyyy(
           activePrincipalRecord.dateOfJoining,
@@ -731,7 +758,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     setSavingStaffCard(true);
     setStaffCardSuccess('');
     try {
-      const cleanCadre = (staffCard.teacherType || 'BPSC TRE').trim() || 'BPSC TRE';
+      const cleanCadre = (staffCard.teacherType || 'District').trim() || 'District';
       const cleanBlood = (staffCard.bloodGroup || '').trim();
 
       if (isAdmin && activeStaffRecord && onUpdateStaff) {
@@ -857,8 +884,8 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     setPrincipalCardSuccess('');
     try {
       const cleanBlood = (principalCard.bloodGroup || '').trim();
-      const cleanDesignation =
-        principalCard.designation.trim() || 'Pradhanaadhyapak (Principal)';
+      const cleanDesignation = normalizePrincipalDesignationInput(principalCard.designation);
+      const cleanCadre = normalizePrincipalCadreInput(principalCard.teacherType);
 
       if (isAdmin && activePrincipalRecord && onUpdateStaff) {
         await onUpdateStaff({
@@ -868,7 +895,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
           nameHi: principalCard.nameHi.trim(),
           designation: cleanDesignation,
           subject: principalCard.subject.trim() || 'Administration & Academics',
-          teacherType: 'Principal',
+          teacherType: cleanCadre,
           dateOfJoining: principalCard.dateOfJoining.trim(),
           joiningYear: extractYearFromDdMmYyyy(
             principalCard.dateOfJoining,
@@ -901,7 +928,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         nameHi: principalCard.nameHi,
         designation: cleanDesignation,
         subject: principalCard.subject || 'Administration & Academics',
-        teacherType: 'Principal',
+        teacherType: cleanCadre,
         dateOfJoining: principalCard.dateOfJoining,
         joiningYear: principalCard.joiningYear,
         dob: principalCard.dob.trim(),
@@ -2154,13 +2181,11 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#44403C] mb-1">
-                  Designation
+                  Designation &amp; Category (BPSC TRE / NIYOJIT / EXCLUSIVE / REGULAR)
                 </label>
-                <input
-                  type="text"
+                <StaffDesignationField
                   value={staffCard.designation}
-                  onChange={(e) => setStaffCard({ ...staffCard, designation: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
+                  onChange={(next) => setStaffCard({ ...staffCard, designation: next })}
                 />
               </div>
               <div>
@@ -2503,7 +2528,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#44403C] mb-1">
-                  Designation
+                  Designation (with BPSC)
                 </label>
                 <input
                   type="text"
@@ -2511,6 +2536,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                   onChange={(e) =>
                     setPrincipalCard({ ...principalCard, designation: e.target.value })
                   }
+                  placeholder="Principal (BPSC)"
                   className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg"
                 />
               </div>
@@ -2591,11 +2617,9 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 <label className="block text-xs font-semibold text-[#44403C] mb-1">
                   Cadre Type
                 </label>
-                <input
-                  type="text"
-                  readOnly
-                  value="Principal"
-                  className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg bg-[#F5F0E6] font-semibold text-[#1E3A8A]"
+                <CadreTypeField
+                  value={principalCard.teacherType || 'District'}
+                  onChange={(next) => setPrincipalCard({ ...principalCard, teacherType: next })}
                 />
               </div>
               <div>

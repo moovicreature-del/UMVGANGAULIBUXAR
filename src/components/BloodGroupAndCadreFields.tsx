@@ -4,15 +4,61 @@ import { StaffMember } from '../types';
 export const STANDARD_BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] as const;
 
 export const STANDARD_CADRE_OPTIONS = [
+  'District',
+  'State',
+  'Division',
   'BPSC TRE',
   'BPSC TRE 1',
   'BPSC TRE 2',
   'BPSC TRE 3',
-  'Niyojit',
-  'Principal',
-  'Guest',
+  'BPSC TRE 4',
+  'NIYOJIT',
+  'EXCLUSIVE',
+  'REGULAR',
   'Non-Teaching',
 ] as const;
+
+export const STAFF_DESIGNATION_TAGS = [
+  'BPSC TRE 1',
+  'BPSC TRE 2',
+  'BPSC TRE 3',
+  'BPSC TRE 4',
+  'NIYOJIT',
+  'EXCLUSIVE',
+  'REGULAR',
+] as const;
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function extractTagFromDesignation(designation: string): string {
+  const upper = (designation || '').toUpperCase();
+  for (const tag of STAFF_DESIGNATION_TAGS) {
+    if (
+      upper.includes(`(${tag})`) ||
+      upper.endsWith(` ${tag}`) ||
+      upper === tag
+    ) {
+      return tag;
+    }
+  }
+  return '';
+}
+
+function applyTagToDesignation(currentDesignation: string, nextTag: string): string {
+  let base = (currentDesignation || '').trim();
+  for (const tag of STAFF_DESIGNATION_TAGS) {
+    const parenRegex = new RegExp(`\\s*\\(${escapeRegExp(tag)}\\)\\s*$`, 'i');
+    const bareRegex = new RegExp(`(?:\\s*[-—·]\\s*|\\s+)${escapeRegExp(tag)}\\s*$`, 'i');
+    base = base.replace(parenRegex, '').replace(bareRegex, '').trim();
+  }
+  if (!nextTag) {
+    return base;
+  }
+  const cleanBase = base || 'Teacher';
+  return `${cleanBase} (${nextTag})`;
+}
 
 interface BloodGroupFieldProps {
   value: string;
@@ -117,7 +163,7 @@ export const CadreTypeField: React.FC<CadreTypeFieldProps> = ({
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value as StaffMember['teacherType'])}
-        placeholder="e.g. BPSC TRE 1, BPSC TRE 2, Niyojit"
+        placeholder="District"
         aria-label={inputAriaLabel}
         maxLength={60}
         className={`${className} flex-1 min-w-0`}
@@ -139,6 +185,60 @@ export const CadreTypeField: React.FC<CadreTypeFieldProps> = ({
           </option>
         ))}
         <option value="__MANUAL__">Manual</option>
+      </select>
+    </div>
+  );
+};
+
+interface StaffDesignationFieldProps {
+  value: string;
+  onChange: (next: string) => void;
+  required?: boolean;
+  placeholder?: string;
+  className?: string;
+  selectClassName?: string;
+  inputAriaLabel?: string;
+  selectAriaLabel?: string;
+}
+
+export const StaffDesignationField: React.FC<StaffDesignationFieldProps> = ({
+  value,
+  onChange,
+  required = false,
+  placeholder = 'e.g. Secondary Teacher (TGT)',
+  className = 'w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg bg-white',
+  selectClassName = 'px-2.5 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-[#FBF9F5] shrink-0',
+  inputAriaLabel = 'Staff Designation',
+  selectAriaLabel = 'Select Designation Category',
+}) => {
+  const activeTag = extractTagFromDesignation(value);
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <input
+        type="text"
+        required={required}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={inputAriaLabel}
+        maxLength={100}
+        className={`${className} flex-1 min-w-0`}
+      />
+      <select
+        aria-label={selectAriaLabel}
+        value={activeTag}
+        onChange={(e) => {
+          onChange(applyTagToDesignation(value, e.target.value));
+        }}
+        className={selectClassName}
+      >
+        <option value="">-- Category --</option>
+        {STAFF_DESIGNATION_TAGS.map((tag) => (
+          <option key={tag} value={tag}>
+            {tag}
+          </option>
+        ))}
       </select>
     </div>
   );
