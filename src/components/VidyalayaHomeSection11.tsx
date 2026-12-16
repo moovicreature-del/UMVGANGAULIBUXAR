@@ -218,7 +218,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                         ? loggedInStaff.isClassTeacher && loggedInStaff.assignedClass
                           ? t(
                               `Class Teacher Portal (${loggedInStaff.assignedClass})`,
-                              `वर्ग शिक्षक पोर्टल (${loggedInStaff.assignedClass})`
+                              `कक्षाध्यापक (Class Teacher) पोर्टल (${loggedInStaff.assignedClass})`
                             )
                           : t(
                               `Staff Portal (${loggedInStaff.name.split(' ')[0]})`,
@@ -226,7 +226,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                             )
                         : t(
                             'Staff Login (I-Card & Class Teacher)',
-                            'शिक्षक लॉगिन (पहचान-पत्र व वर्ग शिक्षक)'
+                            'शिक्षक लॉगिन (पहचान-पत्र व कक्षाध्यापक)'
                           )}
                     </span>
                   </button>
@@ -384,8 +384,8 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
           <div className="space-y-1">
             <p className="text-xs uppercase tracking-widest text-[#15803D] font-bold">
               {t(
-                'Registered Staff & Class Teacher Tab · शिक्षक एवं वर्ग शिक्षक लॉगिन',
-                'पंजीकृत शिक्षक एवं वर्ग शिक्षक टैब'
+                'Registered Staff & Class Teacher Tab · शिक्षक एवं कक्षाध्यापक लॉगिन',
+                'पंजीकृत शिक्षक एवं कक्षाध्यापक (Class Teacher) टैब'
               )}
             </p>
             <h2 className="font-display text-lg sm:text-xl font-bold text-[#1C1917]">
@@ -398,7 +398,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                     }`,
                     `स्वागत है, ${loggedInStaff.nameHi || loggedInStaff.name}${
                       loggedInStaff.isClassTeacher && loggedInStaff.assignedClass
-                        ? ` — वर्ग शिक्षक (${loggedInStaff.assignedClass})`
+                        ? ` — कक्षाध्यापक (Class Teacher) (${loggedInStaff.assignedClass})`
                         : ''
                     }`
                   )
@@ -410,7 +410,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
             <p className="text-xs sm:text-sm text-[#57534E]">
               {t(
                 'Registered staff can log in to download their official Staff I-Card. Assigned Class Teachers can download their class admission forms, student I-cards, and enter, publish, or download class marksheets.',
-                'पंजीकृत शिक्षक लॉगिन कर अपना आधिकारिक स्टाफ आई-कार्ड डाउनलोड कर सकते हैं। नामित वर्ग शिक्षक अपनी कक्षा के छात्रों के नामांकन फॉर्म, छात्र आई-कार्ड डाउनलोड तथा अंकपत्र मार्क एंट्री, डाउनलोड व प्रकाशित कर सकते हैं।'
+                'पंजीकृत शिक्षक लॉगिन कर अपना आधिकारिक स्टाफ आई-कार्ड डाउनलोड कर सकते हैं। नामित कक्षाध्यापक (Class Teacher) अपनी कक्षा के छात्रों के नामांकन फॉर्म, छात्र आई-कार्ड डाउनलोड तथा अंकपत्र मार्क एंट्री, डाउनलोड व प्रकाशित कर सकते हैं।'
               )}
             </p>
           </div>
@@ -514,7 +514,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                         <>
                           {' '}·{' '}
                           <span className="font-semibold text-[#15803D]">
-                            {t('Class Teacher', 'वर्ग शिक्षक')} ({currentStaff.assignedClass})
+                            {t('Class Teacher (कक्षाध्यापक)', 'कक्षाध्यापक (Class Teacher)')} ({currentStaff.assignedClass})
                           </span>
                         </>
                       )}
@@ -648,7 +648,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
               <p className="text-xs text-[#57534E] truncate">{staff.designation}</p>
               <p className="text-xs text-[#9A3412] truncate mt-0.5">
                 {staff.isClassTeacher && staff.assignedClass
-                  ? `${t('Class Teacher', 'वर्ग शिक्षक')} · ${staff.assignedClass}`
+                  ? `${t('Class Teacher (कक्षाध्यापक)', 'कक्षाध्यापक (Class Teacher)')} · ${staff.assignedClass}`
                   : staff.subject}
               </p>
             </button>
@@ -718,11 +718,11 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
               icon: LogIn,
               title: t(
                 'Staff Login & Class Teacher Portal',
-                'शिक्षक लॉगिन व वर्ग शिक्षक पोर्टल'
+                'शिक्षक लॉगिन व कक्षाध्यापक (Class Teacher) पोर्टल'
               ),
               desc: t(
                 'Registered staff log in to download self I-cards; Class Teachers manage class admission forms, student I-cards, marks entry & result publishing.',
-                'पंजीकृत शिक्षक लॉगिन कर अपना आई-कार्ड डाउनलोड करें; वर्ग शिक्षक अपनी कक्षा के नामांकन, छात्र आई-कार्ड, अंक एंट्री व रिजल्ट संभालें।'
+                'पंजीकृत शिक्षक लॉगिन कर अपना आई-कार्ड डाउनलोड करें; कक्षाध्यापक (Class Teacher) अपनी कक्षा के नामांकन, छात्र आई-कार्ड, अंक एंट्री व रिजल्ट संभालें।'
               ),
               target: 'staff-portal' as PortalSection,
             },

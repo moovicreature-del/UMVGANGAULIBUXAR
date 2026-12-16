@@ -107,7 +107,7 @@ export const SchoolFooter: React.FC<SchoolFooterProps> = ({
               >
                 {t(
                   'Staff Login & Class Teacher Portal',
-                  'शिक्षक लॉगिन व वर्ग शिक्षक पोर्टल'
+                  'शिक्षक लॉगिन व कक्षाध्यापक (Class Teacher) पोर्टल'
                 )}
               </button>
             </li>

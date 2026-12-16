@@ -390,7 +390,7 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
           <p className="text-sm text-[#57534E]">
             {t(
               'Horizontal ceremonial certificate with raised 3D Government Official Seal & Class Teacher / Principal signatures & stamp for Student, Principal, Teacher & Clerk.',
-              'छात्र, प्रधानाध्यापक, शिक्षक व लिपिक हेतु 3D राजकीय मुहर, वर्ग शिक्षक/प्रधानाध्यापक हस्ताक्षर व विद्यालय मुहर युक्त प्रशंसा प्रमाण-पत्र।'
+              'छात्र, प्रधानाध्यापक, शिक्षक व लिपिक हेतु 3D राजकीय मुहर, कक्षाध्यापक (Class Teacher)/प्रधानाध्यापक हस्ताक्षर व विद्यालय मुहर युक्त प्रशंसा प्रमाण-पत्र।'
             )}
           </p>
         </div>

@@ -93,6 +93,16 @@ interface AdmissionAndIdSectionProps {
 
 type SubTab = 'admission' | 'student-id' | 'staff-id' | 'principal-id';
 
+const CLASS_TEACHER_CLASS_OPTIONS = [
+  'Class 6',
+  'Class 7',
+  'Class 8',
+  'Class 9',
+  'Class 10',
+  'Class 11',
+  'Class 12',
+];
+
 function renderStatusPill(status: ApprovalStatus) {
   if (status === 'Approved') {
     return (
@@ -203,6 +213,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     email: '',
     correspondenceAddress: '',
     photoDataUrl: '',
+    assignedClass: '',
   });
 
   const isPrincipalStaffMember = (s: StaffMember) =>
@@ -431,6 +442,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         email: found.email || '',
         correspondenceAddress: found.correspondenceAddress || settings.address,
         photoDataUrl: found.photoDataUrl || SCHOOL_IMAGES.teacherMale,
+        assignedClass: found.isClassTeacher && found.assignedClass ? found.assignedClass : '',
       });
     }
   };
@@ -524,6 +536,10 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         email: activeStaffRecord.email || '',
         correspondenceAddress: activeStaffRecord.correspondenceAddress || settings.address,
         photoDataUrl: activeStaffRecord.photoDataUrl || SCHOOL_IMAGES.teacherMale,
+        assignedClass:
+          activeStaffRecord.isClassTeacher && activeStaffRecord.assignedClass
+            ? activeStaffRecord.assignedClass
+            : '',
       });
     }
   }, [selectedStaffId, activeStaffRecord, selectableStaff, settings.address]);
@@ -784,6 +800,8 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
           correspondenceAddress:
             staffCard.correspondenceAddress.trim() || activeStaffRecord.correspondenceAddress,
           photoDataUrl: staffCard.photoDataUrl || activeStaffRecord.photoDataUrl,
+          isClassTeacher: Boolean(staffCard.assignedClass.trim()),
+          assignedClass: staffCard.assignedClass.trim(),
         });
         setStaffCardSuccess(`Updated Staff I-Card for ${staffCard.name.trim()} (${cleanCadre}).`);
         setTimeout(() => setStaffCardSuccess(''), 6000);
@@ -810,6 +828,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         email: staffCard.email,
         correspondenceAddress: staffCard.correspondenceAddress,
         photoDataUrl: staffCard.photoDataUrl,
+        assignedClass: staffCard.assignedClass.trim(),
       });
       onTriggerPendingPopup({
         docType: 'Staff I-Card (स्टाफ पहचान पत्र)',
@@ -2270,6 +2289,24 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                   value={staffCard.bloodGroup}
                   onChange={(next) => setStaffCard({ ...staffCard, bloodGroup: next })}
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#44403C] mb-1">
+                  कक्षाध्यापक (Class Teacher · Optional)
+                </label>
+                <select
+                  aria-label="कक्षाध्यापक (Class Teacher)"
+                  value={staffCard.assignedClass}
+                  onChange={(e) => setStaffCard({ ...staffCard, assignedClass: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#15803D] rounded-lg bg-[#F0FDF4] font-semibold text-[#166534]"
+                >
+                  <option value="">Not Assigned (कक्षाध्यापक नहीं)</option>
+                  {CLASS_TEACHER_CLASS_OPTIONS.map((cls) => (
+                    <option key={cls} value={cls}>
+                      कक्षाध्यापक (Class Teacher): {cls}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#44403C] mb-1">

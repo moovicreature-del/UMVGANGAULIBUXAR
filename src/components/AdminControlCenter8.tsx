@@ -191,7 +191,7 @@ const TAB_ITEMS: Array<{
   { id: 'approvals-mobiles', label: 'Approve / Reject / Delete & Mobiles', icon: ShieldCheck },
   { id: 'bulk-icards', label: 'Bulk I-Card Download · थोक आई-कार्ड', icon: CreditCard },
   { id: 'signatures', label: 'Signatures & Official Stamp', icon: Edit3 },
-  { id: 'staff', label: 'Staff, Class Teacher & Login', icon: Users },
+  { id: 'staff', label: 'Staff, कक्षाध्यापक (Class Teacher) & Login', icon: Users },
   { id: 'leadership', label: 'Leadership Profiles', icon: GraduationCap },
   { id: 'students', label: 'Students & IDs', icon: FileText },
   { id: 'occasions', label: 'Photo Gallery · फोटो गैलरी', icon: ImageIcon },
@@ -1158,10 +1158,10 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
             <div className="space-y-6">
               <div className="bg-white border border-[#E5E0D8] rounded-xl p-5 space-y-2">
                 <p className="text-xs uppercase tracking-widest text-[#9A3412] font-bold">
-                  Authorized Digital Signatures &amp; Official Seal · प्रधानाध्यापक हस्ताक्षर, मुहर एवं वर्ग शिक्षक हस्ताक्षर
+                  Authorized Digital Signatures &amp; Official Seal · प्रधानाध्यापक हस्ताक्षर, मुहर एवं कक्षाध्यापक हस्ताक्षर
                 </p>
                 <h3 className="font-display text-xl font-bold text-[#1C1917]">
-                  Manage Principal Signature, Official Stamp &amp; Class Teacher Signature
+                  Manage Principal Signature, Official Stamp &amp; Class Teacher (कक्षाध्यापक) Signature
                 </h3>
                 <p className="text-xs text-[#57534E] leading-relaxed">
                   Attached Principal Signature (<span className="font-semibold">Anil Kumar Pandey</span>)
@@ -1382,7 +1382,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                         <h4 className="font-display text-lg font-bold text-[#1C1917]">
                           Class Teacher Signature
                         </h4>
-                        <p className="text-[11px] text-[#78716C]">वर्ग शिक्षक हस्ताक्षर</p>
+                        <p className="text-[11px] text-[#78716C]">कक्षाध्यापक (Class Teacher) हस्ताक्षर</p>
                       </div>
                       {activeClassTeacherSigUrl && (
                         <button
@@ -1603,11 +1603,11 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   <div>
                     <h3 className="font-display text-lg font-bold text-[#1C1917]">
                       {staffEditId
-                        ? 'Edit Staff, Class Teacher & Login Access'
-                        : 'Add New Staff & Assign Class Teacher (PRAN & DOJ Mandatory)'}
+                        ? 'Edit Staff, कक्षाध्यापक (Class Teacher) & Login Access'
+                        : 'Add New Staff & Assign कक्षाध्यापक (Class Teacher) (PRAN & DOJ Mandatory)'}
                     </h3>
                     <p className="text-[11px] text-[#57534E]">
-                      Assign any registered teacher as Class Teacher for Class 6–12 so they can manage
+                      Assign any registered teacher as कक्षाध्यापक (Class Teacher) for Class 6–12 so they can manage
                       admissions, student I-cards, and marksheet entry/publishing for their class.
                     </p>
                   </div>
@@ -1764,13 +1764,13 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     onChange={(e) =>
                       setStaffForm({ ...staffForm, assignedClass: e.target.value })
                     }
-                    aria-label="Assign Class Teacher"
+                    aria-label="Assign कक्षाध्यापक (Class Teacher)"
                     className="px-3 py-2 text-xs border border-[#15803D] rounded-lg bg-[#F0FDF4] font-semibold text-[#166534]"
                   >
-                    <option value="">Class Teacher: Not Assigned</option>
+                    <option value="">कक्षाध्यापक (Class Teacher): Not Assigned</option>
                     {CLASS_OPTIONS.map((cls) => (
                       <option key={cls} value={cls}>
-                        Assign Class Teacher: {cls}
+                        Assign कक्षाध्यापक (Class Teacher): {cls}
                       </option>
                     ))}
                   </select>
@@ -1915,7 +1915,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     <tr className="border-b border-[#E5E0D8] uppercase text-[#78716C]">
                       <th className="py-2 pr-3">Photo &amp; Name</th>
                       <th className="py-2 pr-3">Code / PRAN / DOJ</th>
-                      <th className="py-2 pr-3">Class Teacher Assignment</th>
+                      <th className="py-2 pr-3">कक्षाध्यापक (Class Teacher)</th>
                       <th className="py-2 pr-3">I-Card Approval</th>
                       <th className="py-2 text-right">Actions</th>
                     </tr>
@@ -1958,14 +1958,14 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                           </td>
                           <td className="py-2.5 pr-3">
                             <select
-                              aria-label={`Assign Class Teacher for ${st.name}`}
+                              aria-label={`Assign कक्षाध्यापक (Class Teacher) for ${st.name}`}
                               value={st.isClassTeacher && st.assignedClass ? st.assignedClass : ''}
                               onChange={async (e) => {
                                 await onAssignClassTeacher(st.id, e.target.value);
                                 notify(
                                   e.target.value
-                                    ? `${st.name} assigned as Class Teacher (${e.target.value}).`
-                                    : `Removed Class Teacher role from ${st.name}.`
+                                    ? `${st.name} assigned as कक्षाध्यापक (Class Teacher) (${e.target.value}).`
+                                    : `Removed कक्षाध्यापक (Class Teacher) role from ${st.name}.`
                                 );
                               }}
                               className={`px-2.5 py-1.5 text-xs border rounded-lg font-semibold ${
@@ -1974,10 +1974,10 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                                   : 'bg-white text-[#57534E] border-[#D6CEBE]'
                               }`}
                             >
-                              <option value="">Not Class Teacher</option>
+                              <option value="">Not Assigned (कक्षाध्यापक नहीं)</option>
                               {CLASS_OPTIONS.map((cls) => (
                                 <option key={cls} value={cls}>
-                                  Class Teacher: {cls}
+                                  कक्षाध्यापक (Class Teacher): {cls}
                                 </option>
                               ))}
                             </select>

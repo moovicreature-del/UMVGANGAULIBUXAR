@@ -441,17 +441,17 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
         <div className="border-b border-[#E5E0D8] pb-5 space-y-2">
           <p className="text-xs uppercase tracking-widest text-[#15803D] font-bold">
             {t(
-              'Registered Faculty & Class Teacher Portal · शिक्षक एवं वर्ग शिक्षक लॉगिन',
-              'पंजीकृत शिक्षक एवं वर्ग शिक्षक पोर्टल'
+              'Registered Faculty & Class Teacher Portal · शिक्षक एवं कक्षाध्यापक लॉगिन',
+              'पंजीकृत शिक्षक एवं कक्षाध्यापक (Class Teacher) पोर्टल'
             )}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1C1917]">
-            {t('Staff Login & Class Teacher Portal', 'शिक्षक लॉगिन व वर्ग शिक्षक पोर्टल')}
+            {t('Staff Login & Class Teacher Portal', 'शिक्षक लॉगिन व कक्षाध्यापक (Class Teacher) पोर्टल')}
           </h1>
           <p className="text-sm text-[#57534E]">
             {t(
               'Registered school staff can sign in to download their official Staff I-Card. Assigned Class Teachers also unlock Admission Form submit & download, Student I-Card submit & download, and Marksheet Mark Entry, Publishing & Download for their assigned class.',
-              'पंजीकृत शिक्षक लॉगिन कर अपना आधिकारिक स्टाफ आई-कार्ड डाउनलोड कर सकते हैं। नामित वर्ग शिक्षक अपनी कक्षा के नामांकन फॉर्म, छात्र आई-कार्ड तथा अंकपत्र मार्क एंट्री, प्रकाशन व डाउनलोड कर सकते हैं।'
+              'पंजीकृत शिक्षक लॉगिन कर अपना आधिकारिक स्टाफ आई-कार्ड डाउनलोड कर सकते हैं। नामित कक्षाध्यापक (Class Teacher) अपनी कक्षा के नामांकन फॉर्म, छात्र आई-कार्ड तथा अंकपत्र मार्क एंट्री, प्रकाशन व डाउनलोड कर सकते हैं।'
             )}
           </p>
         </div>

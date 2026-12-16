@@ -318,7 +318,7 @@ export const ClassTeacherSignBlock: React.FC<ClassTeacherSignBlockProps> = ({
         </div>
         <div className={`${m.lineClass} text-center px-3`}>
           <p className={m.nameClass}>{displayName}</p>
-          <p className={m.roleClass}>{roleLabel || 'Class Teacher Signature (वर्ग शिक्षक)'}</p>
+          <p className={m.roleClass}>{roleLabel || 'Class Teacher Signature (कक्षाध्यापक)'}</p>
           {subLabel && <p className={m.subClass}>{subLabel}</p>}
         </div>
       </div>

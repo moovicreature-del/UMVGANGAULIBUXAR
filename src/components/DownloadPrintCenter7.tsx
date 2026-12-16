@@ -74,6 +74,16 @@ import {
 } from '../utils/documentQrPayloads';
 import { useLanguage } from '../contexts/LanguageContext';
 
+const CLASS_TEACHER_CLASS_OPTIONS = [
+  'Class 6',
+  'Class 7',
+  'Class 8',
+  'Class 9',
+  'Class 10',
+  'Class 11',
+  'Class 12',
+];
+
 interface DownloadPrintCenterProps {
   settings: SchoolSettings;
   logoUrl: string;
@@ -599,6 +609,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     email: '',
     correspondenceAddress: '',
     photoDataUrl: '',
+    assignedClass: '',
   });
 
   const [selectedStfId, setSelectedStfId] = useState<string>('manual');
@@ -641,6 +652,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         email: found.email || '',
         correspondenceAddress: found.correspondenceAddress || settings.address,
         photoDataUrl: found.photoDataUrl || SCHOOL_IMAGES.teacherMale,
+        assignedClass: found.isClassTeacher && found.assignedClass ? found.assignedClass : '',
       });
     }
   };
@@ -673,6 +685,10 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         email: selectedStfRecord.email || '',
         correspondenceAddress: selectedStfRecord.correspondenceAddress || settings.address,
         photoDataUrl: selectedStfRecord.photoDataUrl || SCHOOL_IMAGES.teacherMale,
+        assignedClass:
+          selectedStfRecord.isClassTeacher && selectedStfRecord.assignedClass
+            ? selectedStfRecord.assignedClass
+            : '',
       });
     }
   }, [selectedStfId, selectedStfRecord, selectableStaff, settings.address]);
@@ -1208,6 +1224,8 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
           correspondenceAddress:
             stfCard.correspondenceAddress.trim() || selectedStfRecord.correspondenceAddress,
           photoDataUrl: stfCard.photoDataUrl || selectedStfRecord.photoDataUrl,
+          isClassTeacher: Boolean(stfCard.assignedClass.trim()),
+          assignedClass: stfCard.assignedClass.trim(),
         });
         notifyDocSuccess(`Updated Staff I-Card for ${stfCard.name.trim()} (${cleanCadre}).`);
         return;
@@ -1235,6 +1253,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         email: stfCard.email,
         correspondenceAddress: stfCard.correspondenceAddress,
         photoDataUrl: stfCard.photoDataUrl,
+        assignedClass: stfCard.assignedClass.trim(),
       });
       onTriggerPendingPopup({
         docType: 'Staff I-Card (स्टाफ पहचान पत्र)',
@@ -2512,6 +2531,24 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   onChange={(next) => setStfCard({ ...stfCard, bloodGroup: next })}
                   className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg bg-white"
                 />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#44403C] mb-1">
+                  कक्षाध्यापक (Class Teacher · Optional)
+                </label>
+                <select
+                  aria-label="कक्षाध्यापक (Class Teacher)"
+                  value={stfCard.assignedClass}
+                  onChange={(e) => setStfCard({ ...stfCard, assignedClass: e.target.value })}
+                  className="w-full px-3 py-2 border border-[#15803D] rounded-lg bg-[#F0FDF4] font-semibold text-[#166534]"
+                >
+                  <option value="">Not Assigned (कक्षाध्यापक नहीं)</option>
+                  {CLASS_TEACHER_CLASS_OPTIONS.map((cls) => (
+                    <option key={cls} value={cls}>
+                      कक्षाध्यापक (Class Teacher): {cls}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="block font-semibold text-[#44403C] mb-1">

@@ -593,6 +593,26 @@ export const AdminIcardQuickEditModal: React.FC<AdminIcardQuickEditModalProps> =
                   className="w-full px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg bg-white"
                 />
               </div>
+              {!isStaffPrincipal && (
+                <div>
+                  <label className="block font-semibold text-[#44403C] mb-1">
+                    कक्षाध्यापक (Class Teacher Assign)
+                  </label>
+                  <select
+                    aria-label="कक्षाध्यापक (Class Teacher)"
+                    value={stfDraft.assignedClass}
+                    onChange={(e) => setStfDraft({ ...stfDraft, assignedClass: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border border-[#15803D] rounded-lg bg-[#F0FDF4] font-semibold text-[#166534]"
+                  >
+                    <option value="">Not Assigned (कक्षाध्यापक नहीं)</option>
+                    {CLASS_OPTIONS.map((cls) => (
+                      <option key={cls} value={cls}>
+                        कक्षाध्यापक (Class Teacher): {cls}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="block font-semibold text-[#44403C] mb-1">Mobile Number *</label>
                 <input

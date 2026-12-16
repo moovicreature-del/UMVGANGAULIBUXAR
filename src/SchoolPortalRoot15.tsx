@@ -285,7 +285,7 @@ function SchoolPortalContent() {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0F766E] rounded-lg hover:bg-[#115E59] transition-colors"
               >
                 <UserCheck className="w-3.5 h-3.5" />
-                <span>{t('Assign Class Teacher', 'वर्ग शिक्षक नियुक्ति')}</span>
+                <span>{t('Assign Class Teacher (कक्षाध्यापक)', 'कक्षाध्यापक (Class Teacher) नियुक्ति')}</span>
               </button>
               <button
                 type="button"
@@ -340,7 +340,7 @@ function SchoolPortalContent() {
               <span>
                 {t('Staff Logged In', 'स्टाफ लॉगिन')}: {loggedInStaff.name} ({loggedInStaff.staffCode})
                 {loggedInStaff.isClassTeacher && loggedInStaff.assignedClass
-                  ? ` · ${t('Class Teacher', 'वर्ग शिक्षक')} (${loggedInStaff.assignedClass})`
+                  ? ` · ${t('Class Teacher (कक्षाध्यापक)', 'कक्षाध्यापक (Class Teacher)')} (${loggedInStaff.assignedClass})`
                   : ''}
               </span>
             </span>
@@ -351,7 +351,7 @@ function SchoolPortalContent() {
                   onClick={() => setActiveSection('staff-portal')}
                   className="font-semibold underline hover:text-[#14532D]"
                 >
-                  {t('Open Staff / Class Teacher Portal', 'स्टाफ / वर्ग शिक्षक पोर्टल खोलें')}
+                  {t('Open Staff / Class Teacher Portal', 'स्टाफ / कक्षाध्यापक (Class Teacher) पोर्टल खोलें')}
                 </button>
               )}
               <button

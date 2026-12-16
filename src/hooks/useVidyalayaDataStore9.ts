@@ -125,6 +125,7 @@ export interface StaffCardRequestInput {
   email?: string;
   correspondenceAddress?: string;
   photoDataUrl?: string;
+  assignedClass?: string;
 }
 
 export function resolveApprovalStatus(
@@ -3065,6 +3066,7 @@ export function useSchoolData() {
           correspondenceAddress: (card.correspondenceAddress || '').trim(),
           email: (card.email || '').trim(),
           photoDataUrl: card.photoDataUrl || '',
+          assignedClass: (card.assignedClass || '').trim(),
         },
         { forcePending: true }
       );

@@ -25,7 +25,7 @@ export const MarksheetA4Sheet: React.FC<MarksheetA4SheetProps> = ({
   logoUrl,
   sheetRef,
   classTeacherNameOverride,
-  classTeacherRoleLabel = 'Class Teacher Signature (वर्ग शिक्षक)',
+  classTeacherRoleLabel = 'Class Teacher Signature (कक्षाध्यापक)',
   qrInspectorTitle = 'Marksheet Verification QR Embedded (All Subjects, Marks & Student Details)',
 }) => {
   const qrPayload = useMemo(
