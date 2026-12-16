@@ -4,6 +4,7 @@ import {
   triggerBlobDownload,
   triggerDataUrlDownload,
 } from './pdfPosterBuilder';
+import { getDarkenedInkDataUrl, InkDarkenMode } from './inkDarkener';
 
 export type DocumentExportFormat = 'jpg' | 'pdf';
 
@@ -171,18 +172,21 @@ async function collectDocumentCssText(): Promise<string> {
     `body { margin: 0; font-family: var(--font-sans); color: #1C1917; }`,
     `h1, h2, h3, .font-display { font-family: var(--font-display); }`,
     `.font-mono-tabular { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }`,
-    /* Crisp high-contrast ink & border rendering for zoomed JPG/PDF exports */
+    /* Crisp Ultra-HD high-contrast ink & border rendering for zoomed JPG/PDF exports */
     `.export-crisp-surface {
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
-      color: #111827;
+      color: #0F172A;
+      text-rendering: geometricPrecision;
     }`,
-    `.export-crisp-surface .text-\\[\\#78716C\\] { color: #44403C !important; }`,
-    `.export-crisp-surface .text-\\[\\#57534E\\] { color: #292524 !important; }`,
-    `.export-crisp-surface .border-\\[\\#E5E0D8\\] { border-color: #C7BFB2 !important; }`,
-    `.export-crisp-surface .border-\\[\\#D6CEBE\\] { border-color: #AFA492 !important; }`,
+    `.export-crisp-surface .text-\\[\\#78716C\\] { color: #3F3A36 !important; }`,
+    `.export-crisp-surface .text-\\[\\#57534E\\] { color: #1C1917 !important; }`,
+    `.export-crisp-surface .text-\\[\\#1C1917\\] { color: #0F172A !important; }`,
+    `.export-crisp-surface .border-\\[\\#E5E0D8\\] { border-color: #BDB4A6 !important; }`,
+    `.export-crisp-surface .border-\\[\\#D6CEBE\\] { border-color: #9E9382 !important; }`,
     `.export-crisp-surface .overflow-x-auto { overflow: visible !important; }`,
     `.export-crisp-surface img { image-rendering: auto; }`,
+    `.export-crisp-surface svg { shape-rendering: geometricPrecision; }`,
   ];
 
   const sheets = Array.from(document.styleSheets);
@@ -257,13 +261,27 @@ export async function captureElementToJpegDataUrl(
   clone.style.boxShadow = 'none';
   clone.style.backdropFilter = 'none';
 
-  // Inline every <img> inside the clone so Canvas export is never CORS-tainted
+  // Inline every <img> inside the clone so Canvas export is never CORS-tainted,
+  // and ensure stamp/signature assets always receive Ultra-HD dark ink processing.
   const clonedImages = Array.from(clone.querySelectorAll('img'));
   await Promise.all(
     clonedImages.map(async (img) => {
+      const inkMode = img.getAttribute('data-ink-darken') as InkDarkenMode | null;
+      const rawInkSrc = img.getAttribute('data-ink-raw') || '';
       const srcAttr = img.getAttribute('src') || '';
-      if (!srcAttr) return;
-      const inlined = await resolveImageToDataUrl(srcAttr);
+      if (!srcAttr && !rawInkSrc) return;
+
+      if (inkMode && rawInkSrc) {
+        const darkened = await getDarkenedInkDataUrl(rawInkSrc, inkMode);
+        if (darkened && darkened.startsWith('data:')) {
+          img.setAttribute('src', darkened);
+          img.style.filter = 'contrast(1.18) brightness(0.92)';
+          img.removeAttribute('srcset');
+          return;
+        }
+      }
+
+      const inlined = await resolveImageToDataUrl(srcAttr || rawInkSrc);
       if (inlined) {
         img.setAttribute('src', inlined);
       } else {
@@ -305,12 +323,14 @@ export async function captureElementToJpegDataUrl(
 
   const serializedBody = new XMLSerializer().serializeToString(xhtmlWrapper);
 
-  // Compute ultra-sharp high-DPI scale (1900px+ for single I-Cards, 3400px+ for Marksheets/Certificates/Forms)
-  const targetMinWidth = width < 520 ? 1900 : 3400;
-  const desiredScale = Math.min(5.2, Math.max(3.2, targetMinWidth / width));
-  const areaLimitScale = Math.sqrt(22_000_000 / Math.max(1, width * height));
-  const dimLimitScale = 11500 / Math.max(width, height, 1);
-  const scale = Math.max(2.2, Math.min(desiredScale, areaLimitScale, dimLimitScale));
+  // Compute Ultra-HD 4K-grade high-DPI scale:
+  // 2560px+ for single I-Cards, 3840px for Front+Back I-Card pairs, 4096px for Print Sheets/Marksheets
+  const targetMinWidth = width < 520 ? 2560 : width < 960 ? 3840 : 4096;
+  const maxDesiredScale = width < 520 ? 7.5 : 6.0;
+  const desiredScale = Math.min(maxDesiredScale, Math.max(3.5, targetMinWidth / width));
+  const areaLimitScale = Math.sqrt(28_000_000 / Math.max(1, width * height));
+  const dimLimitScale = 12000 / Math.max(width, height, 1);
+  const scale = Math.max(2.4, Math.min(desiredScale, areaLimitScale, dimLimitScale));
   const canvasWidth = Math.round(width * scale);
   const canvasHeight = Math.round(height * scale);
 
@@ -353,7 +373,7 @@ export async function captureElementToJpegDataUrl(
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(renderedImg, 0, 0, canvasWidth, canvasHeight);
 
-  const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.98);
+  const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.995);
   return {
     dataUrl: jpegDataUrl,
     widthPx: canvasWidth,

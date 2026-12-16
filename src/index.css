@@ -25,6 +25,12 @@
 
 /* Print Styles for Marksheets, Admission Forms, and ID Cards */
 @media print {
+  * {
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+    text-rendering: geometricPrecision;
+  }
+
   body {
     background: #FFFFFF !important;
     color: #000000 !important;

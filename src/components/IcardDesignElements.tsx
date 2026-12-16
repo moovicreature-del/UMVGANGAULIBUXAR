@@ -9,6 +9,8 @@ import {
   resolvePrincipalStampUrl,
 } from './PrincipalSignStampBlock';
 
+import { useDarkenedInkSrc } from '../utils/inkDarkener';
+
 /**
  * Top center lanyard / ribbon punch-cut slot guide for printable & laminated I-Cards.
  */
@@ -21,14 +23,14 @@ export const IcardRibbonCutSlot: React.FC<{ accentBorderColor?: string }> = ({
       style={{ borderColor: accentBorderColor }}
     >
       <div className="flex items-center justify-center gap-2">
-        <span className="w-2.5 h-px bg-[#A8A29E]" aria-hidden="true" />
+        <span className="w-2.5 h-px bg-[#78716C]" aria-hidden="true" />
         <div
-          className="w-14 h-2.5 rounded-full border-[1.5px] border-dashed border-[#44403C] bg-[#EAE4D8] shadow-inner"
+          className="w-14 h-2.5 rounded-full border-[1.5px] border-dashed border-[#1C1917] bg-[#EAE4D8] shadow-inner"
           title="Ribbon / Lanyard Cut Space"
         />
-        <span className="w-2.5 h-px bg-[#A8A29E]" aria-hidden="true" />
+        <span className="w-2.5 h-px bg-[#78716C]" aria-hidden="true" />
       </div>
-      <span className="text-[6.5px] font-mono-tabular font-semibold tracking-[0.14em] uppercase text-[#78716C] mt-0.5 leading-none">
+      <span className="text-[6.5px] font-mono-tabular font-semibold tracking-[0.14em] uppercase text-[#44403C] mt-0.5 leading-none">
         ✂ Ribbon / Lanyard Cut Space
       </span>
     </div>
@@ -54,35 +56,44 @@ export const IcardSignStampBlock: React.FC<{
   const authorityName = authorityNameOverride?.trim() || resolvePrincipalName(settings);
   const sigUrl = resolvePrincipalSignatureUrl(settings);
   const stampUrl = resolvePrincipalStampUrl(settings);
+  const darkenedCombinedUrl = useDarkenedInkSrc(combinedStampSigUrlOverride || '', 'combined');
+  const isCombinedDarkened =
+    Boolean(combinedStampSigUrlOverride) && darkenedCombinedUrl !== combinedStampSigUrlOverride;
 
   return (
     <div className="flex flex-col items-end text-right shrink-0">
-      <div className="inline-flex flex-col items-center min-w-[130px]">
-        <div className="h-[60px] flex flex-col items-center justify-end pb-0.5">
+      <div className="inline-flex flex-col items-center min-w-[138px]">
+        <div className="h-[64px] flex flex-col items-center justify-end pb-0.5">
           {combinedStampSigUrlOverride ? (
             <img
-              src={combinedStampSigUrlOverride}
+              src={darkenedCombinedUrl}
+              data-ink-darken="combined"
+              data-ink-raw={combinedStampSigUrlOverride}
               alt={`${authorityName} Stamp & Signature`}
               referrerPolicy="no-referrer"
-              style={{ filter: 'contrast(1.22) brightness(0.94)' }}
-              className="max-h-[56px] max-w-[138px] w-auto object-contain mix-blend-multiply select-none opacity-100"
+              style={{
+                filter: isCombinedDarkened
+                  ? 'contrast(1.2) brightness(0.92)'
+                  : 'brightness(0.74) contrast(2.45) saturate(1.25)',
+              }}
+              className="max-h-[60px] max-w-[148px] w-auto object-contain mix-blend-multiply select-none opacity-100"
             />
           ) : (
             <>
               {sigUrl && (
                 <div className="-mb-2 z-10">
-                  <PrincipalSignatureImg src={sigUrl} boxClassName="w-[100px] h-[26px]" />
+                  <PrincipalSignatureImg src={sigUrl} boxClassName="w-[106px] h-[28px]" />
                 </div>
               )}
               {stampUrl && (
-                <PrincipalStampImg src={stampUrl} className="w-[122px] h-[42px]" />
+                <PrincipalStampImg src={stampUrl} className="w-[130px] h-[44px]" />
               )}
             </>
           )}
         </div>
-        <div className="w-full pt-0.5 border-t border-dashed border-[#A8A29E] text-center px-1">
-          <p className="text-[8.5px] font-bold text-[#1C1917] leading-tight">{authorityName}</p>
-          <p className="text-[7px] font-semibold text-[#44403C] leading-tight">{roleLabel}</p>
+        <div className="w-full pt-0.5 border-t border-dashed border-[#78716C] text-center px-1">
+          <p className="text-[8.5px] font-bold text-[#0F172A] leading-tight">{authorityName}</p>
+          <p className="text-[7px] font-semibold text-[#292524] leading-tight">{roleLabel}</p>
         </div>
       </div>
     </div>
@@ -99,25 +110,33 @@ export const IcardClassTeacherSignBlock: React.FC<{
   roleLabel?: string;
 }> = ({ settings, nameOverride, roleLabel = 'Class Teacher Sign.' }) => {
   const sigUrl = resolveClassTeacherSignatureUrl(settings);
+  const darkenedSigUrl = useDarkenedInkSrc(sigUrl, 'signature');
+  const isSigDarkened = Boolean(sigUrl) && darkenedSigUrl !== sigUrl;
   const displayName = nameOverride?.trim() || settings.classTeacherName?.trim() || 'Class Teacher';
 
   return (
     <div className="flex flex-col items-start text-left shrink-0">
-      <div className="inline-flex flex-col items-center min-w-[90px]">
-        <div className="h-[58px] flex items-end justify-center pb-0.5">
+      <div className="inline-flex flex-col items-center min-w-[92px]">
+        <div className="h-[64px] flex items-end justify-center pb-0.5">
           {sigUrl && (
             <img
-              src={sigUrl}
+              src={darkenedSigUrl}
+              data-ink-darken="signature"
+              data-ink-raw={sigUrl}
               alt="Class Teacher Signature"
               referrerPolicy="no-referrer"
-              style={{ filter: 'contrast(1.35) brightness(0.8)' }}
-              className="max-h-[34px] max-w-[90px] object-contain mix-blend-multiply select-none opacity-100"
+              style={{
+                filter: isSigDarkened
+                  ? 'contrast(1.18) brightness(0.92)'
+                  : 'brightness(0.74) contrast(2.5) saturate(1.2)',
+              }}
+              className="max-h-[38px] max-w-[96px] object-contain mix-blend-multiply select-none opacity-100"
             />
           )}
         </div>
-        <div className="w-full pt-0.5 border-t border-dashed border-[#A8A29E] text-center px-1">
-          <p className="text-[8.5px] font-bold text-[#1C1917] leading-tight">{displayName}</p>
-          <p className="text-[7px] font-semibold text-[#44403C] leading-tight">{roleLabel}</p>
+        <div className="w-full pt-0.5 border-t border-dashed border-[#78716C] text-center px-1">
+          <p className="text-[8.5px] font-bold text-[#0F172A] leading-tight">{displayName}</p>
+          <p className="text-[7px] font-semibold text-[#292524] leading-tight">{roleLabel}</p>
         </div>
       </div>
     </div>

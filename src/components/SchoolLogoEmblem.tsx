@@ -58,6 +58,7 @@ export const SchoolLogoEmblem: React.FC<SchoolLogoEmblemProps> = ({
         src={resolvedSrc}
         alt={alt}
         referrerPolicy="no-referrer"
+        style={isIcardVariant ? { filter: 'contrast(1.06) saturate(1.08)' } : undefined}
         onError={(e) => {
           const img = e.currentTarget;
           if (img.dataset.logoFallbackApplied) return;
