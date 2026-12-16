@@ -49,6 +49,10 @@ import {
   CadreTypeField,
   StaffDesignationField,
 } from './BloodGroupAndCadreFields';
+import {
+  AdminIcardQuickEditModal,
+  AdminIcardQuickEditTarget,
+} from './AdminIcardQuickEditModal';
 import { BulkIcardDownloadPanel } from './BulkIcardDownloadPanel';
 import { compressImageFile, compressSignatureFile } from '../utils/imageCompress';
 import {
@@ -280,6 +284,8 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
     useState<ApprovalCategoryFilter>('all');
   const [approvalStatusFilter, setApprovalStatusFilter] =
     useState<ApprovalStatusFilter>('all');
+  const [icardQuickEditTarget, setIcardQuickEditTarget] =
+    useState<AdminIcardQuickEditTarget | null>(null);
 
   // Registered Mobile Form State
   const [mobEditId, setMobEditId] = useState<string | undefined>(undefined);
@@ -411,6 +417,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
       }
       setSettingsDraft(settings);
       setErrorBanner('');
+      setIcardQuickEditTarget(null);
     }
   }, [isOpen, initialTab, settings]);
 
@@ -428,6 +435,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
       onApprove: () => void;
       onReject: () => void;
       onDelete: () => void;
+      onEdit?: () => void;
     };
 
     const items: UnifiedItem[] = [
@@ -446,6 +454,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
         onApprove: () => onSetAdmissionApproval(a.id, 'Approved'),
         onReject: () => onSetAdmissionApproval(a.id, 'Rejected'),
         onDelete: () => onDeleteAdmission(a.id),
+        onEdit: () => setIcardQuickEditTarget({ kind: 'student', record: a }),
       })),
       ...staffList.map((s) => ({
         key: `stf-${s.id}`,
@@ -459,6 +468,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
         onApprove: () => onSetStaffApproval(s.id, 'Approved'),
         onReject: () => onSetStaffApproval(s.id, 'Rejected'),
         onDelete: () => onDeleteStaff(s.id),
+        onEdit: () => setIcardQuickEditTarget({ kind: 'staff', record: s }),
       })),
       ...certificates.map((c) => ({
         key: `cert-${c.id}`,
@@ -612,9 +622,20 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
     onApprove: () => void,
     onReject: () => void,
     onDelete: () => void,
-    label: string
+    label: string,
+    onEdit?: () => void
   ) => (
     <div className="inline-flex flex-wrap items-center gap-1.5">
+      {onEdit && (
+        <button
+          type="button"
+          onClick={onEdit}
+          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded border border-[#BFDBFE] bg-[#EFF6FF] text-[#1E3A8A] hover:bg-[#DBEAFE]"
+        >
+          <Edit3 className="w-3 h-3" />
+          <span>Edit</span>
+        </button>
+      )}
       <button
         type="button"
         disabled={status === 'Approved'}
@@ -872,7 +893,8 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                                 item.onApprove,
                                 item.onReject,
                                 item.onDelete,
-                                `${item.categoryLabel} — ${item.title}`
+                                `${item.categoryLabel} — ${item.title}`,
+                                item.onEdit
                               )}
                             </td>
                           </tr>
@@ -3506,6 +3528,17 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
           )}
         </div>
       </div>
+
+      {icardQuickEditTarget && (
+        <AdminIcardQuickEditModal
+          target={icardQuickEditTarget}
+          schoolAddress={settings.address}
+          onClose={() => setIcardQuickEditTarget(null)}
+          onSaveStudent={onUpdateAdmission}
+          onSaveStaff={onUpdateStaff}
+          onNotifySuccess={notify}
+        />
+      )}
     </div>
   );
 };
