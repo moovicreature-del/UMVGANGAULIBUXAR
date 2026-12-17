@@ -4,6 +4,11 @@ import { Download, Globe, Languages, Menu, Share2, X } from 'lucide-react';
 import { PortalSection, StaffMember } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import {
+  PendingApprovalBell,
+  PendingApprovalCategory,
+  PendingApprovalNotificationItem,
+} from './PendingApprovalBell';
 
 interface SchoolHeaderProps {
   activeSection: PortalSection;
@@ -12,6 +17,8 @@ interface SchoolHeaderProps {
   adminSessionId: string | null;
   isAdmin: boolean;
   loggedInStaff: StaffMember | null;
+  pendingApprovalItems: PendingApprovalNotificationItem[];
+  onOpenApprovalsFromBell: (category?: PendingApprovalCategory | 'all') => void;
   onLogin: () => void;
   onLogout: () => void;
   onOpenDownloadWebsite: () => void;
@@ -25,6 +32,8 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
   adminSessionId,
   isAdmin,
   loggedInStaff,
+  pendingApprovalItems,
+  onOpenApprovalsFromBell,
   onLogin,
   onLogout,
   onOpenDownloadWebsite,
@@ -146,7 +155,7 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
       </div>
 
       {/* Main Navigation Row */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 xl:gap-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 xl:gap-4 relative">
         <button
           onClick={() => handleSelect('home')}
           className="font-display text-sm xl:text-base font-bold tracking-tight text-[#1C1917] whitespace-nowrap shrink-0 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A]"
@@ -177,7 +186,15 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
           })}
         </nav>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <PendingApprovalBell
+            items={pendingApprovalItems}
+            isAdmin={isAdmin}
+            onOpenApprovalCenter={onOpenApprovalsFromBell}
+            onAdminLogin={onLogin}
+            onNavigateSection={handleSelect}
+          />
+
           {isSignedIn ? (
             <button
               onClick={onLogout}

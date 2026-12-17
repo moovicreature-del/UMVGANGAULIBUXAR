@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   AlertTriangle,
   Award,
@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { ApprovalStatus, PortalSection } from './types';
-import { useSchoolData } from './hooks/useVidyalayaDataStore9';
+import { resolveApprovalStatus, useSchoolData } from './hooks/useVidyalayaDataStore9';
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -33,7 +33,16 @@ import { MotivationalQuotesPortal } from './components/MotivationalQuotesPortal'
 import { SchoolFooter } from './components/SchoolFooter8';
 import { LogoManagerModal } from './components/LogoManagerModal';
 import { AdminAuthModal } from './components/AdminAuthModal';
-import { AdminCmsTab, AdminControlCenter } from './components/AdminControlCenter8';
+import {
+  AdminCmsTab,
+  AdminControlCenter,
+  ApprovalCategoryFilter,
+  ApprovalStatusFilter,
+} from './components/AdminControlCenter8';
+import {
+  PendingApprovalCategory,
+  PendingApprovalNotificationItem,
+} from './components/PendingApprovalBell';
 import { MobileDownloadGateModal } from './components/MobileDownloadGateModal';
 import {
   PendingApprovalModal,
@@ -41,6 +50,17 @@ import {
 } from './components/PendingApprovalModal';
 import { WebsiteDownloadModal } from './components/WebsiteDownloadModal';
 import { WebsiteShareModal } from './components/WebsiteShareModal';
+import {
+  DEFAULT_BEO_STAMP_SIGNATURE_URL,
+  DEFAULT_PRINCIPAL_SIGNATURE_URL,
+  DEFAULT_PRINCIPAL_STAMP_URL,
+} from './data/vidyalayaData2';
+import {
+  resolveClassTeacherSignatureUrl,
+  resolvePrincipalSignatureUrl,
+  resolvePrincipalStampUrl,
+} from './components/PrincipalSignStampBlock';
+import { preloadDarkenedInks } from './utils/inkDarkener';
 
 interface PendingDownloadRequest {
   title: string;
@@ -57,6 +77,10 @@ function SchoolPortalContent() {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showControlCenter, setShowControlCenter] = useState(false);
   const [controlCenterTab, setControlCenterTab] = useState<AdminCmsTab>('approvals-mobiles');
+  const [approvalCategoryPreset, setApprovalCategoryPreset] =
+    useState<ApprovalCategoryFilter>('all');
+  const [approvalStatusPreset, setApprovalStatusPreset] =
+    useState<ApprovalStatusFilter>('all');
   const [downloadGate, setDownloadGate] = useState<PendingDownloadRequest | null>(null);
   const [pendingPopup, setPendingPopup] = useState<PendingApprovalPayload | null>(null);
   const [showDownloadWebsite, setShowDownloadWebsite] = useState(false);
@@ -154,6 +178,21 @@ function SchoolPortalContent() {
     deleteSchoolLogo,
   } = useSchoolData();
 
+  useEffect(() => {
+    preloadDarkenedInks([
+      { src: DEFAULT_PRINCIPAL_SIGNATURE_URL, mode: 'signature' },
+      { src: DEFAULT_PRINCIPAL_STAMP_URL, mode: 'stamp' },
+      { src: DEFAULT_BEO_STAMP_SIGNATURE_URL, mode: 'combined' },
+      { src: resolvePrincipalSignatureUrl(settings), mode: 'signature' },
+      { src: resolvePrincipalStampUrl(settings), mode: 'stamp' },
+      { src: resolveClassTeacherSignatureUrl(settings), mode: 'signature' },
+    ]);
+  }, [
+    settings.principalSignatureUrl,
+    settings.principalStampUrl,
+    settings.classTeacherSignatureUrl,
+  ]);
+
   const requestGuardedDownload = useCallback(
     (
       documentTitle: string,
@@ -193,8 +232,125 @@ function SchoolPortalContent() {
 
   const openControlCenterAt = (tab: AdminCmsTab) => {
     setControlCenterTab(tab);
+    setApprovalCategoryPreset('all');
+    setApprovalStatusPreset('all');
     setShowControlCenter(true);
   };
+
+  const openApprovalsFromBell = useCallback(
+    (category?: PendingApprovalCategory | 'all') => {
+      setControlCenterTab('approvals-mobiles');
+      setApprovalCategoryPreset(category || 'all');
+      setApprovalStatusPreset('Pending');
+      setShowControlCenter(true);
+    },
+    []
+  );
+
+  const pendingApprovalItems = useMemo<PendingApprovalNotificationItem[]>(() => {
+    const staffPending: PendingApprovalNotificationItem[] = staffList
+      .filter((s) => resolveApprovalStatus(s.approvalStatus, s.downloadApproved ?? true) === 'Pending')
+      .map((s) => ({
+        key: `stf-${s.id}`,
+        id: s.id,
+        category: 'staff-id',
+        categoryLabelEn: 'Staff / Principal I-Card',
+        categoryLabelHi: 'स्टाफ / प्राचार्य आई-कार्ड',
+        title: s.nameHi ? `${s.name} (${s.nameHi})` : s.name,
+        subtitle: `${s.staffCode} · ${s.designation}${s.teacherType ? ` · ${s.teacherType}` : ''}`,
+        mobile: s.mobileForIdCard,
+        sectionTarget: 'admission-id',
+        onQuickApprove: isAdmin ? () => setStaffApprovalStatus(s.id, 'Approved') : undefined,
+      }));
+
+    const admissionPending: PendingApprovalNotificationItem[] = admissions
+      .filter(
+        (a) =>
+          resolveApprovalStatus(
+            a.approvalStatus || a.status,
+            a.downloadApproved ?? a.status === 'Approved'
+          ) === 'Pending'
+      )
+      .map((a) => ({
+        key: `adm-${a.id}`,
+        id: a.id,
+        category: 'admission-student-id',
+        categoryLabelEn: 'Admission / Student I-Card',
+        categoryLabelHi: 'नामांकन / छात्र आई-कार्ड',
+        title: a.studentName,
+        subtitle: `${a.admissionNo} · ${a.className}${a.rollNo ? ` · Roll ${a.rollNo}` : ''} · S/o ${a.fatherName}`,
+        mobile: a.phone,
+        sectionTarget: 'admission-id',
+        onQuickApprove: isAdmin ? () => setAdmissionApprovalStatus(a.id, 'Approved') : undefined,
+      }));
+
+    const certPending: PendingApprovalNotificationItem[] = certificates
+      .filter((c) => resolveApprovalStatus(c.approvalStatus, c.downloadApproved ?? true) === 'Pending')
+      .map((c) => ({
+        key: `cert-${c.id}`,
+        id: c.id,
+        category: 'certificate',
+        categoryLabelEn: 'Appreciation Certificate',
+        categoryLabelHi: 'प्रशंसा प्रमाण-पत्र',
+        title: c.recipientName,
+        subtitle: `${c.certificateNo} · ${c.recipientRole} · ${c.awardTitle}`,
+        mobile: c.mobile,
+        sectionTarget: 'certificates',
+        onQuickApprove: isAdmin ? () => setCertificateApprovalStatus(c.id, 'Approved') : undefined,
+      }));
+
+    const marksheetPending: PendingApprovalNotificationItem[] = marksheets
+      .filter(
+        (m) =>
+          resolveApprovalStatus(m.approvalStatus, m.downloadApproved ?? m.isPublished) === 'Pending'
+      )
+      .map((m) => ({
+        key: `ms-${m.id}`,
+        id: m.id,
+        category: 'marksheet',
+        categoryLabelEn: 'Marksheet',
+        categoryLabelHi: 'अंकपत्र (Marksheet)',
+        title: `${m.studentName} (Roll ${m.rollNo})`,
+        subtitle: `${m.className} · ${m.examName} · ${m.percentage}%`,
+        mobile: m.mobile,
+        sectionTarget: 'exam-marksheet',
+        onQuickApprove: isAdmin ? () => setMarksheetApprovalStatus(m.id, 'Approved') : undefined,
+      }));
+
+    const examPending: PendingApprovalNotificationItem[] = examSchedules
+      .filter((e) => resolveApprovalStatus(e.approvalStatus, e.downloadApproved ?? true) === 'Pending')
+      .map((e) => ({
+        key: `exam-${e.id}`,
+        id: e.id,
+        category: 'exam-schedule',
+        categoryLabelEn: 'Exam Schedule',
+        categoryLabelHi: 'परीक्षा कार्यक्रम',
+        title: e.title,
+        subtitle: `${e.examType} · ${e.className} · ${e.session}`,
+        sectionTarget: 'exam-marksheet',
+        onQuickApprove: isAdmin ? () => setExamApprovalStatus(e.id, 'Approved') : undefined,
+      }));
+
+    return [
+      ...staffPending,
+      ...admissionPending,
+      ...certPending,
+      ...marksheetPending,
+      ...examPending,
+    ];
+  }, [
+    staffList,
+    admissions,
+    certificates,
+    marksheets,
+    examSchedules,
+    isAdmin,
+    setStaffApprovalStatus,
+    setAdmissionApprovalStatus,
+    setCertificateApprovalStatus,
+    setMarksheetApprovalStatus,
+    setExamApprovalStatus,
+  ]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917]">
@@ -221,6 +377,8 @@ function SchoolPortalContent() {
         adminSessionId={adminSessionId}
         isAdmin={isAdmin}
         loggedInStaff={loggedInStaff}
+        pendingApprovalItems={pendingApprovalItems}
+        onOpenApprovalsFromBell={openApprovalsFromBell}
         onLogin={() => setShowAuthModal(true)}
         onLogout={logout}
         onOpenDownloadWebsite={() => setShowDownloadWebsite(true)}
@@ -659,6 +817,8 @@ function SchoolPortalContent() {
         isOpen={showControlCenter}
         onClose={() => setShowControlCenter(false)}
         initialTab={controlCenterTab}
+        initialApprovalCategoryFilter={approvalCategoryPreset}
+        initialApprovalStatusFilter={approvalStatusPreset}
         adminSessionId={adminSessionId}
         hasFirestoreAdmin={hasFirestoreAdmin}
         adminGoogleEmail={user?.email || null}

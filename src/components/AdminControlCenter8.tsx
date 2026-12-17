@@ -75,6 +75,7 @@ import {
 } from '../data/vidyalayaData2';
 import { resolveApprovalStatus } from '../hooks/useVidyalayaDataStore9';
 import {
+  InkDarkenImg,
   PrincipalSignatureImg,
   PrincipalStampImg,
   REMOVED_ASSET_SENTINEL,
@@ -96,7 +97,7 @@ export type AdminCmsTab =
   | 'calendar-settings'
   | 'certs-exams';
 
-type ApprovalCategoryFilter =
+export type ApprovalCategoryFilter =
   | 'all'
   | 'admission-student-id'
   | 'staff-id'
@@ -104,7 +105,7 @@ type ApprovalCategoryFilter =
   | 'marksheet'
   | 'exam-schedule';
 
-type ApprovalStatusFilter = 'all' | ApprovalStatus;
+export type ApprovalStatusFilter = 'all' | ApprovalStatus;
 
 const CLASS_OPTIONS = [
   'Class 6',
@@ -120,6 +121,8 @@ interface AdminControlCenterProps {
   isOpen: boolean;
   onClose: () => void;
   initialTab?: AdminCmsTab;
+  initialApprovalCategoryFilter?: ApprovalCategoryFilter;
+  initialApprovalStatusFilter?: ApprovalStatusFilter;
   adminSessionId: string | null;
   hasFirestoreAdmin: boolean;
   adminGoogleEmail: string | null;
@@ -257,6 +260,8 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
   isOpen,
   onClose,
   initialTab,
+  initialApprovalCategoryFilter,
+  initialApprovalStatusFilter,
   adminSessionId,
   hasFirestoreAdmin,
   adminGoogleEmail,
@@ -456,11 +461,23 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
       if (initialTab) {
         setActiveTab(initialTab);
       }
+      if (initialApprovalCategoryFilter) {
+        setApprovalCategoryFilter(initialApprovalCategoryFilter);
+      }
+      if (initialApprovalStatusFilter) {
+        setApprovalStatusFilter(initialApprovalStatusFilter);
+      }
       setSettingsDraft(settings);
       setErrorBanner('');
       setIcardQuickEditTarget(null);
     }
-  }, [isOpen, initialTab, settings]);
+  }, [
+    isOpen,
+    initialTab,
+    initialApprovalCategoryFilter,
+    initialApprovalStatusFilter,
+    settings,
+  ]);
 
   // Build unified approval queue across ALL document types
   const unifiedApprovalItems = useMemo(() => {
@@ -1287,7 +1304,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                         onChange={async (e) => {
                           const file = e.target.files?.[0];
                           if (!file) return;
-                          const sigUrl = await compressSignatureFile(file, 360, 130);
+                          const sigUrl = await compressSignatureFile(file, 1200, 460);
                           const next = buildMergedSettings({ principalSignatureUrl: sigUrl });
                           setSettingsDraft(next);
                           await onUpdateSettings(next);
@@ -1387,7 +1404,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                         onChange={async (e) => {
                           const file = e.target.files?.[0];
                           if (!file) return;
-                          const stampUrl = await compressSignatureFile(file, 420, 170);
+                          const stampUrl = await compressSignatureFile(file, 1200, 460);
                           const next = buildMergedSettings({ principalStampUrl: stampUrl });
                           setSettingsDraft(next);
                           await onUpdateSettings(next);
@@ -1466,10 +1483,11 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
 
                     <div className="h-28 rounded-lg border border-dashed border-[#D6CEBE] bg-[#FBF9F5] flex flex-col items-center justify-center p-3">
                       {activeClassTeacherSigUrl ? (
-                        <img
+                        <InkDarkenImg
                           src={activeClassTeacherSigUrl}
+                          mode="signature"
                           alt="Class Teacher Signature"
-                          className="max-h-20 max-w-full object-contain mix-blend-multiply"
+                          className="max-h-20 max-w-full"
                         />
                       ) : (
                         <p className="text-xs text-[#78716C] text-center">
@@ -1491,7 +1509,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                         onChange={async (e) => {
                           const file = e.target.files?.[0];
                           if (!file) return;
-                          const sigUrl = await compressSignatureFile(file, 360, 130);
+                          const sigUrl = await compressSignatureFile(file, 1200, 460);
                           const next = buildMergedSettings({ classTeacherSignatureUrl: sigUrl });
                           setSettingsDraft(next);
                           await onUpdateSettings(next);

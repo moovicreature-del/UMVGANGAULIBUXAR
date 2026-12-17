@@ -375,6 +375,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
         staffList={staffList}
         certificates={certificates}
         marksheets={marksheets}
+        isAdmin={isAdmin}
         onVerifyMobile={onVerifyMobile}
       />
 

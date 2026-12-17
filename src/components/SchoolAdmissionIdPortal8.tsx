@@ -41,7 +41,12 @@ import {
   resolveApprovalStatus,
 } from '../hooks/useVidyalayaDataStore9';
 import { EMPLOYER_DEO_ADDRESS, StaffIdentityCardPair } from './StaffIdentityCardPair4';
-import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
+import { ProtectedDocumentFrame } from './ProtectedDocumentFrame';
+import {
+  ClassTeacherSignBlock,
+  InkDarkenImg,
+  PrincipalSignStampBlock,
+} from './PrincipalSignStampBlock';
 import { PendingApprovalPayload } from './PendingApprovalModal';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
@@ -1060,10 +1065,18 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
       {activeTab === 'admission' && (
         <div className="space-y-10">
           {activeReceiptRecord ? (
-            <div
-              ref={receiptRef}
-              className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-6"
-            >
+            <div className="space-y-4 max-w-3xl mx-auto">
+              <ProtectedDocumentFrame
+                isApproved={isReceiptApproved}
+                isAdmin={isAdmin}
+                approvalStatus={receiptApprovalStatus}
+                documentLabel="Admission Form / Acknowledgement Slip (नामांकन प्रपत्र)"
+                referenceText={`${activeReceiptRecord.admissionNo} · ${activeReceiptRecord.studentName}`}
+              >
+                <div
+                  ref={receiptRef}
+                  className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-6"
+                >
               <div className="flex items-center gap-4 border-b border-[#E5E0D8] pb-4">
                 <SchoolLogoEmblem
                   src={logoUrl}
@@ -1188,8 +1201,10 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 })}
                 title="Admission Slip Verification QR Embedded (All Student & Application Details)"
               />
+            </div>
+              </ProtectedDocumentFrame>
 
-              <div className="no-print flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#E5E0D8]">
+              <div className="no-print flex flex-wrap items-center justify-between gap-3 pt-2 bg-white border border-[#E5E0D8] rounded-xl p-4">
                 <button
                   onClick={() => setSubmittedReceipt(null)}
                   className="px-4 py-2 text-xs font-semibold text-[#44403C] border border-[#D6CEBE] rounded-lg hover:bg-[#F5F0E6]"
@@ -1583,10 +1598,18 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
           )}
 
           {!activeReceiptRecord && showPrintableAdmissionForm && (
-            <div
-              ref={manualAdmFormRef}
-              className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-5"
-            >
+            <div className="space-y-4 max-w-3xl mx-auto">
+              <ProtectedDocumentFrame
+                isApproved={false}
+                isAdmin={isAdmin}
+                approvalStatus="Pending"
+                documentLabel="Admission Form (नामांकन प्रपत्र)"
+                referenceText={admForm.studentName ? `${admForm.admissionNo} · ${admForm.studentName}` : admForm.admissionNo}
+              >
+                <div
+                  ref={manualAdmFormRef}
+                  className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-5"
+                >
               <div className="flex items-center gap-4 border-b-2 border-[#1C1917] pb-4">
                 <SchoolLogoEmblem
                   src={logoUrl}
@@ -1700,8 +1723,10 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 })}
                 title="Admission Form Verification QR Embedded (All Filled Form Details)"
               />
+                </div>
+              </ProtectedDocumentFrame>
 
-              <div className="no-print flex justify-end pt-2">
+              <div className="no-print flex justify-end pt-1">
                 <DocumentExportButtons
                   locked={!isAdmin}
                   onDownloadJpg={() =>
@@ -2088,14 +2113,27 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
 
           {/* Printable Student ID Card Preview */}
           <div className="lg:col-span-6 flex justify-center">
-            <StudentIdentityCard
-              student={studentCard}
-              settings={settings}
-              logoUrl={logoUrl}
-              cardRef={studentCardRef}
+            <ProtectedDocumentFrame
+              isApproved={isStudentCardApproved}
+              isAdmin={isAdmin}
               approvalStatus={studentCardApprovalStatus}
-              showQrInspector
-            />
+              documentLabel="Student I-Card (छात्र पहचान-पत्र)"
+              referenceText={
+                studentCard.studentName
+                  ? `${studentCard.admissionNo} · ${studentCard.studentName}`
+                  : undefined
+              }
+              className="w-full max-w-[440px]"
+            >
+              <StudentIdentityCard
+                student={studentCard}
+                settings={settings}
+                logoUrl={logoUrl}
+                cardRef={studentCardRef}
+                approvalStatus={studentCardApprovalStatus}
+                showQrInspector
+              />
+            </ProtectedDocumentFrame>
           </div>
         </div>
       )}
@@ -2422,13 +2460,21 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
 
           {/* Printable Staff Front + Back ID Card Preview */}
           <div className="xl:col-span-7">
-            <StaffIdentityCardPair
-              card={staffCard}
-              settings={settings}
-              logoUrl={logoUrl}
+            <ProtectedDocumentFrame
               isApproved={isStaffCardApproved}
-              cardPairRef={staffCardPairRef}
-            />
+              isAdmin={isAdmin}
+              approvalStatus={staffCardApprovalStatus}
+              documentLabel="Staff I-Card (स्टाफ पहचान-पत्र)"
+              referenceText={staffCard.name ? `${staffCard.staffCode} · ${staffCard.name}` : undefined}
+            >
+              <StaffIdentityCardPair
+                card={staffCard}
+                settings={settings}
+                logoUrl={logoUrl}
+                isApproved={isStaffCardApproved}
+                cardPairRef={staffCardPairRef}
+              />
+            </ProtectedDocumentFrame>
           </div>
         </div>
       )}
@@ -2501,10 +2547,11 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 </p>
               </div>
               <div className="shrink-0 bg-white border border-[#E5E0D8] rounded-md px-2 py-1">
-                <img
+                <InkDarkenImg
                   src={DEFAULT_BEO_STAMP_SIGNATURE_URL}
+                  mode="combined"
                   alt="BEO Simri Buxar Official Stamp & Signature"
-                  className="h-12 w-auto object-contain mix-blend-multiply"
+                  className="h-12 w-auto"
                 />
               </div>
             </div>
@@ -2785,14 +2832,24 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
 
           {/* Printable Principal Front + Back ID Card Preview */}
           <div className="xl:col-span-7">
-            <StaffIdentityCardPair
-              card={principalCard}
-              settings={settings}
-              logoUrl={logoUrl}
+            <ProtectedDocumentFrame
               isApproved={isPrincipalCardApproved}
-              isPrincipalCard
-              cardPairRef={principalCardPairRef}
-            />
+              isAdmin={isAdmin}
+              approvalStatus={principalCardApprovalStatus}
+              documentLabel="Principal I-Card (प्राचार्य पहचान-पत्र)"
+              referenceText={
+                principalCard.name ? `${principalCard.staffCode} · ${principalCard.name}` : undefined
+              }
+            >
+              <StaffIdentityCardPair
+                card={principalCard}
+                settings={settings}
+                logoUrl={logoUrl}
+                isApproved={isPrincipalCardApproved}
+                isPrincipalCard
+                cardPairRef={principalCardPairRef}
+              />
+            </ProtectedDocumentFrame>
           </div>
         </div>
       )}

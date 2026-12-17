@@ -52,6 +52,7 @@ import { StudentIdentityCard } from './StudentIdentityCard';
 import { MarksheetA4Sheet } from './MarksheetA4Sheet';
 import { buildAdmissionFormQrPayload } from '../utils/documentQrPayloads';
 import { useLanguage } from '../contexts/LanguageContext';
+import { ProtectedDocumentFrame } from './ProtectedDocumentFrame';
 
 interface StaffPortalSectionProps {
   settings: SchoolSettings;
@@ -1242,13 +1243,21 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
             </div>
           </div>
 
-          <StaffIdentityCardPair
-            card={myCardData}
-            settings={settings}
-            logoUrl={logoUrl}
+          <ProtectedDocumentFrame
             isApproved={myStaffApprovalStatus === 'Approved'}
-            cardPairRef={myStaffCardPairRef}
-          />
+            isAdmin={false}
+            approvalStatus={myStaffApprovalStatus}
+            documentLabel="Staff I-Card (स्टाफ पहचान-पत्र)"
+            referenceText={`${myCardData.staffCode} · ${myCardData.name}`}
+          >
+            <StaffIdentityCardPair
+              card={myCardData}
+              settings={settings}
+              logoUrl={logoUrl}
+              isApproved={myStaffApprovalStatus === 'Approved'}
+              cardPairRef={myStaffCardPairRef}
+            />
+          </ProtectedDocumentFrame>
         </div>
       )}
 

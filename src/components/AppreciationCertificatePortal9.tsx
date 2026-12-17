@@ -39,6 +39,7 @@ import { PendingApprovalPayload } from './PendingApprovalModal';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
 import { useLanguage } from '../contexts/LanguageContext';
+import { ProtectedDocumentFrame } from './ProtectedDocumentFrame';
 
 interface AppreciationCertificatePortalProps {
   settings: SchoolSettings;
@@ -501,13 +502,23 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
 
       {/* FULL-STAGE A4 LANDSCAPE CERTIFICATE PREVIEW */}
       <div className="space-y-3">
-        <CertificateLandscapeSheet
-          cert={draft}
-          settings={settings}
-          logoUrl={logoUrl}
-          showPhoto={showPhotoOnCert}
-          sheetRef={certSheetRef}
-        />
+        <ProtectedDocumentFrame
+          isApproved={isDraftApproved}
+          isAdmin={isAdmin}
+          approvalStatus={draftApprovalStatus}
+          documentLabel="Appreciation Certificate (प्रशंसा प्रमाण-पत्र)"
+          referenceText={
+            draft.recipientName ? `${draft.certificateNo} · ${draft.recipientName}` : draft.certificateNo
+          }
+        >
+          <CertificateLandscapeSheet
+            cert={draft}
+            settings={settings}
+            logoUrl={logoUrl}
+            showPhoto={showPhotoOnCert}
+            sheetRef={certSheetRef}
+          />
+        </ProtectedDocumentFrame>
 
         <p className="no-print text-xs text-[#57534E] text-center">
           Formatted in true A4 Landscape (297mm × 210mm) with 3D raised Bihar Govt. Official Seal,

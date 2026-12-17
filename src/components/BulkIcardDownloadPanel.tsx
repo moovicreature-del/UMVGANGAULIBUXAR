@@ -171,7 +171,11 @@ export const BulkIcardDownloadPanel: React.FC<BulkIcardDownloadPanelProps> = ({
         const el = stageRef.current;
         if (el && el.dataset.stageKey === targetKey) {
           const imgs = Array.from(el.querySelectorAll('img')) as HTMLImageElement[];
-          const allImgsLoaded = imgs.every((img) => img.complete);
+          const allImgsLoaded = imgs.every((img) => img.complete && img.naturalWidth > 0);
+          const inkImgs = Array.from(
+            el.querySelectorAll('img[data-ink-darken]')
+          ) as HTMLImageElement[];
+          const allInkReady = inkImgs.every((img) => img.dataset.inkReady === '1');
 
           let qrReady = true;
           if (expectedQrCount > 0) {
@@ -180,7 +184,7 @@ export const BulkIcardDownloadPanel: React.FC<BulkIcardDownloadPanelProps> = ({
             qrReady = qrImgs.length >= expectedQrCount && !hasPlaceholder;
           }
 
-          if (allImgsLoaded && qrReady) {
+          if (allImgsLoaded && allInkReady && qrReady) {
             await new Promise((r) => setTimeout(r, 70));
             break;
           }

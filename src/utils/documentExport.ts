@@ -186,6 +186,7 @@ async function collectDocumentCssText(): Promise<string> {
     `.export-crisp-surface .border-\\[\\#D6CEBE\\] { border-color: #9E9382 !important; }`,
     `.export-crisp-surface .overflow-x-auto { overflow: visible !important; }`,
     `.export-crisp-surface img { image-rendering: auto; }`,
+    `.export-crisp-surface img[data-ink-ready="1"] { filter: none !important; mix-blend-mode: normal !important; opacity: 1 !important; }`,
     `.export-crisp-surface svg { shape-rendering: geometricPrecision; }`,
   ];
 
@@ -262,7 +263,7 @@ export async function captureElementToJpegDataUrl(
   clone.style.backdropFilter = 'none';
 
   // Inline every <img> inside the clone so Canvas export is never CORS-tainted,
-  // and ensure stamp/signature assets always receive Ultra-HD dark ink processing.
+  // and bake Ultra-HD dark ink directly into pixels without CSS filter/blend blur.
   const clonedImages = Array.from(clone.querySelectorAll('img'));
   await Promise.all(
     clonedImages.map(async (img) => {
@@ -271,14 +272,23 @@ export async function captureElementToJpegDataUrl(
       const srcAttr = img.getAttribute('src') || '';
       if (!srcAttr && !rawInkSrc) return;
 
-      if (inkMode && rawInkSrc) {
-        const darkened = await getDarkenedInkDataUrl(rawInkSrc, inkMode);
+      if (inkMode && (rawInkSrc || srcAttr)) {
+        const darkened = await getDarkenedInkDataUrl(rawInkSrc || srcAttr, inkMode);
         if (darkened && darkened.startsWith('data:')) {
           img.setAttribute('src', darkened);
-          img.style.filter = 'contrast(1.18) brightness(0.92)';
+          img.setAttribute('data-ink-ready', '1');
+          img.style.filter = 'none';
+          img.style.mixBlendMode = 'normal';
+          img.style.opacity = '1';
+          img.classList.remove('mix-blend-multiply');
           img.removeAttribute('srcset');
           return;
         }
+      }
+
+      // Avoid Chrome SVG <foreignObject> 1x compositor downscaling on photo contrast filters
+      if (img.style.filter && img.style.filter.includes('contrast(1.0')) {
+        img.style.filter = 'none';
       }
 
       const inlined = await resolveImageToDataUrl(srcAttr || rawInkSrc);

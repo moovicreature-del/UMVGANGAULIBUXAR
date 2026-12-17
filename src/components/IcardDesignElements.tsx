@@ -9,7 +9,7 @@ import {
   resolvePrincipalStampUrl,
 } from './PrincipalSignStampBlock';
 
-import { useDarkenedInkSrc } from '../utils/inkDarkener';
+import { useDarkenedInkState } from '../utils/inkDarkener';
 
 /**
  * Top center lanyard / ribbon punch-cut slot guide for printable & laminated I-Cards.
@@ -56,9 +56,10 @@ export const IcardSignStampBlock: React.FC<{
   const authorityName = authorityNameOverride?.trim() || resolvePrincipalName(settings);
   const sigUrl = resolvePrincipalSignatureUrl(settings);
   const stampUrl = resolvePrincipalStampUrl(settings);
-  const darkenedCombinedUrl = useDarkenedInkSrc(combinedStampSigUrlOverride || '', 'combined');
-  const isCombinedDarkened =
-    Boolean(combinedStampSigUrlOverride) && darkenedCombinedUrl !== combinedStampSigUrlOverride;
+  const { src: darkenedCombinedUrl, isDarkened: isCombinedDarkened } = useDarkenedInkState(
+    combinedStampSigUrlOverride || '',
+    'combined'
+  );
 
   return (
     <div className="flex flex-col items-end text-right shrink-0">
@@ -69,14 +70,19 @@ export const IcardSignStampBlock: React.FC<{
               src={darkenedCombinedUrl}
               data-ink-darken="combined"
               data-ink-raw={combinedStampSigUrlOverride}
+              data-ink-ready={isCombinedDarkened ? '1' : '0'}
               alt={`${authorityName} Stamp & Signature`}
               referrerPolicy="no-referrer"
-              style={{
-                filter: isCombinedDarkened
-                  ? 'contrast(1.2) brightness(0.92)'
-                  : 'brightness(0.74) contrast(2.45) saturate(1.25)',
-              }}
-              className="max-h-[60px] max-w-[148px] w-auto object-contain mix-blend-multiply select-none opacity-100"
+              style={
+                isCombinedDarkened
+                  ? undefined
+                  : {
+                      filter: 'brightness(0.68) contrast(2.6) saturate(1.25)',
+                    }
+              }
+              className={`max-h-[60px] max-w-[148px] w-auto object-contain select-none opacity-100 ${
+                isCombinedDarkened ? '' : 'mix-blend-multiply'
+              }`}
             />
           ) : (
             <>
@@ -110,8 +116,10 @@ export const IcardClassTeacherSignBlock: React.FC<{
   roleLabel?: string;
 }> = ({ settings, nameOverride, roleLabel = 'Class Teacher Sign.' }) => {
   const sigUrl = resolveClassTeacherSignatureUrl(settings);
-  const darkenedSigUrl = useDarkenedInkSrc(sigUrl, 'signature');
-  const isSigDarkened = Boolean(sigUrl) && darkenedSigUrl !== sigUrl;
+  const { src: darkenedSigUrl, isDarkened: isSigDarkened } = useDarkenedInkState(
+    sigUrl,
+    'signature'
+  );
   const displayName = nameOverride?.trim() || settings.classTeacherName?.trim() || 'Class Teacher';
 
   return (
@@ -123,14 +131,19 @@ export const IcardClassTeacherSignBlock: React.FC<{
               src={darkenedSigUrl}
               data-ink-darken="signature"
               data-ink-raw={sigUrl}
+              data-ink-ready={isSigDarkened ? '1' : '0'}
               alt="Class Teacher Signature"
               referrerPolicy="no-referrer"
-              style={{
-                filter: isSigDarkened
-                  ? 'contrast(1.18) brightness(0.92)'
-                  : 'brightness(0.74) contrast(2.5) saturate(1.2)',
-              }}
-              className="max-h-[38px] max-w-[96px] object-contain mix-blend-multiply select-none opacity-100"
+              style={
+                isSigDarkened
+                  ? undefined
+                  : {
+                      filter: 'brightness(0.68) contrast(2.6) saturate(1.2)',
+                    }
+              }
+              className={`max-h-[38px] max-w-[96px] object-contain select-none opacity-100 ${
+                isSigDarkened ? '' : 'mix-blend-multiply'
+              }`}
             />
           )}
         </div>

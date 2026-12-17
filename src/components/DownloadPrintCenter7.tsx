@@ -56,7 +56,11 @@ import {
   CertificateLandscapeSheet,
 } from './CertificateLandscapeSheet3';
 import { EMPLOYER_DEO_ADDRESS, StaffIdentityCardPair } from './StaffIdentityCardPair4';
-import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
+import {
+  ClassTeacherSignBlock,
+  InkDarkenImg,
+  PrincipalSignStampBlock,
+} from './PrincipalSignStampBlock';
 import { PendingApprovalPayload } from './PendingApprovalModal';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
@@ -68,6 +72,7 @@ import {
 import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
 import { StudentIdentityCard } from './StudentIdentityCard';
 import { MarksheetA4Sheet } from './MarksheetA4Sheet';
+import { ProtectedDocumentFrame } from './ProtectedDocumentFrame';
 import {
   buildAdmissionFormQrPayload,
   buildExamScheduleQrPayload,
@@ -1894,13 +1899,25 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
             </div>
           </form>
 
-          <CertificateLandscapeSheet
-            cert={certDraft}
-            settings={settings}
-            logoUrl={logoUrl}
-            showPhoto={showCertPhoto}
-            sheetRef={certRef}
-          />
+          <ProtectedDocumentFrame
+            isApproved={isCertApproved}
+            isAdmin={isAdmin}
+            approvalStatus={certStatus}
+            documentLabel="Appreciation Certificate (प्रशंसा प्रमाण-पत्र)"
+            referenceText={
+              certDraft.recipientName
+                ? `${certDraft.certificateNo} · ${certDraft.recipientName}`
+                : certDraft.certificateNo
+            }
+          >
+            <CertificateLandscapeSheet
+              cert={certDraft}
+              settings={settings}
+              logoUrl={logoUrl}
+              showPhoto={showCertPhoto}
+              sheetRef={certRef}
+            />
+          </ProtectedDocumentFrame>
         </div>
       )}
 
@@ -2152,16 +2169,26 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
           </form>
 
           {/* Printable Marksheet Preview (ISO A4 Portrait) */}
-          <MarksheetA4Sheet
-            marksheet={{
-              ...msDraft,
-              ...msTotals,
-              isPublished: true,
-            }}
-            settings={settings}
-            logoUrl={logoUrl}
-            sheetRef={msRef}
-          />
+          <ProtectedDocumentFrame
+            isApproved={isMsApproved}
+            isAdmin={isAdmin}
+            approvalStatus={msStatus}
+            documentLabel="Marksheet (अंकपत्र)"
+            referenceText={
+              msDraft.studentName ? `${msDraft.rollNo || 'Roll'} · ${msDraft.studentName}` : undefined
+            }
+          >
+            <MarksheetA4Sheet
+              marksheet={{
+                ...msDraft,
+                ...msTotals,
+                isPublished: true,
+              }}
+              settings={settings}
+              logoUrl={logoUrl}
+              sheetRef={msRef}
+            />
+          </ProtectedDocumentFrame>
         </div>
       )}
 
@@ -2361,14 +2388,25 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
           </form>
 
           <div className="lg:col-span-6 flex justify-center">
-            <StudentIdentityCard
-              student={stuCard}
-              settings={settings}
-              logoUrl={logoUrl}
-              cardRef={stuCardRef}
+            <ProtectedDocumentFrame
+              isApproved={isStuCardApproved}
+              isAdmin={isAdmin}
               approvalStatus={stuCardStatus}
-              showQrInspector
-            />
+              documentLabel="Student I-Card (छात्र पहचान-पत्र)"
+              referenceText={
+                stuCard.studentName ? `${stuCard.admissionNo} · ${stuCard.studentName}` : undefined
+              }
+              className="w-full max-w-[440px]"
+            >
+              <StudentIdentityCard
+                student={stuCard}
+                settings={settings}
+                logoUrl={logoUrl}
+                cardRef={stuCardRef}
+                approvalStatus={stuCardStatus}
+                showQrInspector
+              />
+            </ProtectedDocumentFrame>
           </div>
         </div>
       )}
@@ -2654,13 +2692,21 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
           </form>
 
           <div className="xl:col-span-7">
-            <StaffIdentityCardPair
-              card={stfCard}
-              settings={settings}
-              logoUrl={logoUrl}
+            <ProtectedDocumentFrame
               isApproved={isStfCardApproved}
-              cardPairRef={stfCardPairRef}
-            />
+              isAdmin={isAdmin}
+              approvalStatus={stfCardStatus}
+              documentLabel="Staff I-Card (स्टाफ पहचान-पत्र)"
+              referenceText={stfCard.name ? `${stfCard.staffCode} · ${stfCard.name}` : undefined}
+            >
+              <StaffIdentityCardPair
+                card={stfCard}
+                settings={settings}
+                logoUrl={logoUrl}
+                isApproved={isStfCardApproved}
+                cardPairRef={stfCardPairRef}
+              />
+            </ProtectedDocumentFrame>
           </div>
         </div>
       )}
@@ -2698,10 +2744,11 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 </p>
               </div>
               <div className="shrink-0 bg-white border border-[#E5E0D8] rounded-md px-2 py-1">
-                <img
+                <InkDarkenImg
                   src={DEFAULT_BEO_STAMP_SIGNATURE_URL}
+                  mode="combined"
                   alt="BEO Simri Buxar Official Stamp & Signature"
-                  className="h-12 w-auto object-contain mix-blend-multiply"
+                  className="h-12 w-auto"
                 />
               </div>
             </div>
@@ -2954,14 +3001,22 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
           </form>
 
           <div className="xl:col-span-7">
-            <StaffIdentityCardPair
-              card={prinCard}
-              settings={settings}
-              logoUrl={logoUrl}
+            <ProtectedDocumentFrame
               isApproved={isPrinCardApproved}
-              isPrincipalCard
-              cardPairRef={prinCardPairRef}
-            />
+              isAdmin={isAdmin}
+              approvalStatus={prinCardStatus}
+              documentLabel="Principal I-Card (प्राचार्य पहचान-पत्र)"
+              referenceText={prinCard.name ? `${prinCard.staffCode} · ${prinCard.name}` : undefined}
+            >
+              <StaffIdentityCardPair
+                card={prinCard}
+                settings={settings}
+                logoUrl={logoUrl}
+                isApproved={isPrinCardApproved}
+                isPrincipalCard
+                cardPairRef={prinCardPairRef}
+              />
+            </ProtectedDocumentFrame>
           </div>
         </div>
       )}
@@ -3189,10 +3244,22 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 </div>
               </form>
 
-              <div
-                ref={admFormRef}
-                className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-6"
+              <ProtectedDocumentFrame
+                isApproved={isFormAdmApproved}
+                isAdmin={isAdmin}
+                approvalStatus={formAdmStatus}
+                documentLabel="Admission Form (नामांकन प्रपत्र)"
+                referenceText={
+                  admPrintDraft.studentName
+                    ? `${admPrintDraft.admissionNo} · ${admPrintDraft.studentName}`
+                    : admPrintDraft.admissionNo
+                }
+                className="max-w-3xl mx-auto"
               >
+                <div
+                  ref={admFormRef}
+                  className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 max-w-3xl mx-auto space-y-6"
+                >
                 <div className="flex items-center gap-4 border-b-2 border-[#1C1917] pb-4">
                   <SchoolLogoEmblem
                     src={logoUrl}
@@ -3309,6 +3376,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   title="Admission Form Verification QR Embedded (All Student & Form Details)"
                 />
               </div>
+              </ProtectedDocumentFrame>
             </div>
           )}
 
@@ -3368,10 +3436,17 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 />
               </div>
 
-              <div
-                ref={examRef}
-                className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6"
+              <ProtectedDocumentFrame
+                isApproved={isExamApproved}
+                isAdmin={isAdmin}
+                approvalStatus={examStatus}
+                documentLabel="Exam Schedule (परीक्षा कार्यक्रम)"
+                referenceText={`${activeExamSchedule.title} · ${activeExamSchedule.className}`}
               >
+                <div
+                  ref={examRef}
+                  className="print-only-area bg-white border-2 border-[#1C1917] rounded-xl p-6 sm:p-8 space-y-6"
+                >
                 <div className="flex items-center gap-4 border-b-2 border-[#1C1917] pb-4">
                   <SchoolLogoEmblem
                     src={logoUrl}
@@ -3453,6 +3528,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 payload={buildExamScheduleQrPayload(activeExamSchedule, settings)}
                 title="Exam Schedule Verification QR Embedded (Full Timetable Details)"
               />
+              </ProtectedDocumentFrame>
             </div>
           )}
         </div>

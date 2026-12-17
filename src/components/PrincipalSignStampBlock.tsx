@@ -5,7 +5,7 @@ import {
   DEFAULT_PRINCIPAL_STAMP_URL,
 } from '../data/vidyalayaData2';
 import { SchoolSettings } from '../types';
-import { useDarkenedInkSrc } from '../utils/inkDarkener';
+import { InkDarkenMode, useDarkenedInkState } from '../utils/inkDarkener';
 
 export const REMOVED_ASSET_SENTINEL = '__NONE__';
 
@@ -108,14 +108,44 @@ const VARIANT_METRICS: Record<
   },
 };
 
+export const InkDarkenImg: React.FC<{
+  src: string;
+  mode: InkDarkenMode;
+  className?: string;
+  alt: string;
+}> = ({ src, mode, className = '', alt }) => {
+  const { src: darkenedSrc, isDarkened } = useDarkenedInkState(src, mode);
+  if (!src) return null;
+
+  return (
+    <img
+      src={darkenedSrc}
+      data-ink-darken={mode}
+      data-ink-raw={src}
+      data-ink-ready={isDarkened ? '1' : '0'}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      style={
+        isDarkened
+          ? undefined
+          : {
+              filter: 'brightness(0.68) contrast(2.6) saturate(1.2)',
+            }
+      }
+      className={`object-contain select-none opacity-100 ${
+        isDarkened ? '' : 'mix-blend-multiply'
+      } ${className}`}
+    />
+  );
+};
+
 export const PrincipalSignatureImg: React.FC<{
   src: string;
   boxClassName: string;
   alt?: string;
 }> = ({ src, boxClassName, alt = 'Principal Signature — Anil Kumar Pandey' }) => {
-  const darkenedSrc = useDarkenedInkSrc(src, 'signature');
+  const { src: darkenedSrc, isDarkened } = useDarkenedInkState(src, 'signature');
   if (!src) return null;
-  const isCanvasDarkened = darkenedSrc !== src;
 
   return (
     <div className={`overflow-hidden flex items-center justify-center shrink-0 ${boxClassName}`}>
@@ -123,14 +153,19 @@ export const PrincipalSignatureImg: React.FC<{
         src={darkenedSrc}
         data-ink-darken="signature"
         data-ink-raw={src}
+        data-ink-ready={isDarkened ? '1' : '0'}
         alt={alt}
         referrerPolicy="no-referrer"
-        style={{
-          filter: isCanvasDarkened
-            ? 'contrast(1.18) brightness(0.92)'
-            : 'brightness(0.74) contrast(2.5) saturate(1.2)',
-        }}
-        className="w-full h-full object-contain mix-blend-multiply select-none opacity-100"
+        style={
+          isDarkened
+            ? undefined
+            : {
+                filter: 'brightness(0.68) contrast(2.6) saturate(1.2)',
+              }
+        }
+        className={`w-full h-full object-contain select-none opacity-100 ${
+          isDarkened ? '' : 'mix-blend-multiply'
+        }`}
       />
     </div>
   );
@@ -141,22 +176,27 @@ export const PrincipalStampImg: React.FC<{
   className: string;
   alt?: string;
 }> = ({ src, className, alt = 'Official Principal Stamp — UMV Gangauli Simri Buxar' }) => {
-  const darkenedSrc = useDarkenedInkSrc(src, 'stamp');
+  const { src: darkenedSrc, isDarkened } = useDarkenedInkState(src, 'stamp');
   if (!src) return null;
-  const isCanvasDarkened = darkenedSrc !== src;
+
   return (
     <img
       src={darkenedSrc}
       data-ink-darken="stamp"
       data-ink-raw={src}
+      data-ink-ready={isDarkened ? '1' : '0'}
       alt={alt}
       referrerPolicy="no-referrer"
-      style={{
-        filter: isCanvasDarkened
-          ? 'contrast(1.16) brightness(0.92)'
-          : 'brightness(0.76) contrast(2.35) saturate(1.25)',
-      }}
-      className={`object-contain mix-blend-multiply select-none shrink-0 opacity-100 ${className}`}
+      style={
+        isDarkened
+          ? undefined
+          : {
+              filter: 'brightness(0.7) contrast(2.5) saturate(1.25)',
+            }
+      }
+      className={`object-contain select-none shrink-0 opacity-100 ${
+        isDarkened ? '' : 'mix-blend-multiply'
+      } ${className}`}
     />
   );
 };
@@ -253,8 +293,10 @@ export const ClassTeacherSignBlock: React.FC<ClassTeacherSignBlockProps> = ({
 }) => {
   const m = VARIANT_METRICS[variant];
   const sigUrl = resolveClassTeacherSignatureUrl(settings);
-  const darkenedSigUrl = useDarkenedInkSrc(sigUrl, 'signature');
-  const isCanvasDarkened = Boolean(sigUrl) && darkenedSigUrl !== sigUrl;
+  const { src: darkenedSigUrl, isDarkened: isCanvasDarkened } = useDarkenedInkState(
+    sigUrl,
+    'signature'
+  );
   const displayName =
     nameOverride?.trim() || settings.classTeacherName?.trim() || 'Class Teacher';
 
@@ -267,14 +309,19 @@ export const ClassTeacherSignBlock: React.FC<ClassTeacherSignBlockProps> = ({
               src={darkenedSigUrl}
               data-ink-darken="signature"
               data-ink-raw={sigUrl}
+              data-ink-ready={isCanvasDarkened ? '1' : '0'}
               alt="Class Teacher Signature"
               referrerPolicy="no-referrer"
-              style={{
-                filter: isCanvasDarkened
-                  ? 'contrast(1.16) brightness(0.92)'
-                  : 'brightness(0.74) contrast(2.5) saturate(1.2)',
-              }}
-              className={`${m.teacherSigClass} object-contain mix-blend-multiply select-none`}
+              style={
+                isCanvasDarkened
+                  ? undefined
+                  : {
+                      filter: 'brightness(0.68) contrast(2.6) saturate(1.2)',
+                    }
+              }
+              className={`${m.teacherSigClass} object-contain select-none opacity-100 ${
+                isCanvasDarkened ? '' : 'mix-blend-multiply'
+              }`}
             />
           )}
         </div>
@@ -305,14 +352,19 @@ export const ClassTeacherSignBlock: React.FC<ClassTeacherSignBlockProps> = ({
               src={darkenedSigUrl}
               data-ink-darken="signature"
               data-ink-raw={sigUrl}
+              data-ink-ready={isCanvasDarkened ? '1' : '0'}
               alt="Class Teacher Signature"
               referrerPolicy="no-referrer"
-              style={{
-                filter: isCanvasDarkened
-                  ? 'contrast(1.16) brightness(0.92)'
-                  : 'brightness(0.74) contrast(2.5) saturate(1.2)',
-              }}
-              className={`${m.teacherSigClass} object-contain mix-blend-multiply select-none`}
+              style={
+                isCanvasDarkened
+                  ? undefined
+                  : {
+                      filter: 'brightness(0.68) contrast(2.6) saturate(1.2)',
+                    }
+              }
+              className={`${m.teacherSigClass} object-contain select-none opacity-100 ${
+                isCanvasDarkened ? '' : 'mix-blend-multiply'
+              }`}
             />
           )}
         </div>

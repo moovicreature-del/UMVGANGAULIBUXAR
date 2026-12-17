@@ -35,6 +35,7 @@ import { StudentIdentityCard } from './StudentIdentityCard';
 import { MarksheetA4Sheet } from './MarksheetA4Sheet';
 import { buildAdmissionFormQrPayload } from '../utils/documentQrPayloads';
 import { useLanguage } from '../contexts/LanguageContext';
+import { ProtectedDocumentFrame } from './ProtectedDocumentFrame';
 
 interface HomeMobileDownloadTabProps {
   settings: SchoolSettings;
@@ -43,6 +44,7 @@ interface HomeMobileDownloadTabProps {
   staffList: StaffMember[];
   certificates: AppreciationCertificate[];
   marksheets: MarksheetRecord[];
+  isAdmin?: boolean;
   onVerifyMobile?: (mobile: string) => Promise<unknown>;
 }
 
@@ -113,6 +115,7 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
   staffList,
   certificates,
   marksheets,
+  isAdmin = false,
   onVerifyMobile,
 }) => {
   const { t } = useLanguage();
@@ -674,6 +677,13 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
                       />
                     </div>
 
+                    <ProtectedDocumentFrame
+                      isApproved={activePreviewItem.isApproved}
+                      isAdmin={isAdmin}
+                      approvalStatus={activePreviewItem.approvalStatus}
+                      documentLabel={activePreviewItem.typeLabel}
+                      referenceText={`${activePreviewItem.referenceNo} · ${activePreviewItem.title}`}
+                    >
                     {/* 1. Admission Form Preview */}
                     {activePreviewItem.category === 'form' && (
                       <div
@@ -854,6 +864,7 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
                         sheetRef={previewRef}
                       />
                     )}
+                    </ProtectedDocumentFrame>
                   </div>
                 )}
               </>

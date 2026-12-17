@@ -35,6 +35,7 @@ import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExp
 import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
 import { MarksheetA4Sheet } from './MarksheetA4Sheet';
 import { useLanguage } from '../contexts/LanguageContext';
+import { ProtectedDocumentFrame } from './ProtectedDocumentFrame';
 
 interface ExamAndMarksheetSectionProps {
   settings: SchoolSettings;
@@ -586,7 +587,23 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                   </div>
                 );
               })()}
-              {renderMarksheetCard(activeResult, resultCardRef)}
+              {(() => {
+                const st = resolveApprovalStatus(
+                  activeResult.approvalStatus,
+                  activeResult.downloadApproved ?? activeResult.isPublished
+                );
+                return (
+                  <ProtectedDocumentFrame
+                    isApproved={st === 'Approved'}
+                    isAdmin={isAdmin}
+                    approvalStatus={st}
+                    documentLabel="Official Marksheet (अंकपत्र)"
+                    referenceText={`${activeResult.rollNo} · ${activeResult.studentName}`}
+                  >
+                    {renderMarksheetCard(activeResult, resultCardRef)}
+                  </ProtectedDocumentFrame>
+                );
+              })()}
             </div>
           ) : (
             <div className="bg-white border border-[#E5E0D8] rounded-xl p-10 text-center text-sm text-[#57534E]">
@@ -1014,15 +1031,27 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
           </form>
 
           {/* Live Printable Preview */}
-          {renderMarksheetCard(
-            {
-              id: 'preview',
-              ...makerMeta,
-              subjects: makerSubjects,
-              ...computedTotals,
-            },
-            makerCardRef
-          )}
+          <ProtectedDocumentFrame
+            isApproved={false}
+            isAdmin={isAdmin}
+            approvalStatus="Pending"
+            documentLabel="Marksheet (अंकपत्र)"
+            referenceText={
+              makerMeta.studentName
+                ? `${makerMeta.rollNo || 'Draft'} · ${makerMeta.studentName}`
+                : undefined
+            }
+          >
+            {renderMarksheetCard(
+              {
+                id: 'preview',
+                ...makerMeta,
+                subjects: makerSubjects,
+                ...computedTotals,
+              },
+              makerCardRef
+            )}
+          </ProtectedDocumentFrame>
 
           {/* Manage All Created Marksheets (Admin Only for student data privacy) */}
           {isAdmin && (
