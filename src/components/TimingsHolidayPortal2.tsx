@@ -5,6 +5,11 @@ import { DAY_SHIFT_PERIODS, MORNING_SHIFT_PERIODS } from '../data/vidyalayaData2
 import { useLanguage } from '../contexts/LanguageContext';
 import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 import { SubmitFingerTap } from './SubmitFingerTap';
+import {
+  formatDateInputDdMmYyyy,
+  formatDdMmYyyyToIsoIfValid,
+  formatIsoToDdMmYyyyIfPresent,
+} from '../utils/formValidation';
 
 interface TimingsAndHolidaySectionProps {
   settings: SchoolSettings;
@@ -84,18 +89,22 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
   const handleSaveHoliday = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!holidayForm.title.trim() || !holidayForm.startDate) return;
+    const normalizedStart = formatDdMmYyyyToIsoIfValid(holidayForm.startDate);
+    const normalizedEnd = formatDdMmYyyyToIsoIfValid(holidayForm.endDate) || normalizedStart;
     try {
       if (editingHolidayId) {
         await onUpdateHoliday({
           id: editingHolidayId,
           ...holidayForm,
-          endDate: holidayForm.endDate || holidayForm.startDate,
+          startDate: normalizedStart,
+          endDate: normalizedEnd,
           daysCount: Number(holidayForm.daysCount) || 1,
         });
       } else {
         await onAddHoliday({
           ...holidayForm,
-          endDate: holidayForm.endDate || holidayForm.startDate,
+          startDate: normalizedStart,
+          endDate: normalizedEnd,
           daysCount: Number(holidayForm.daysCount) || 1,
         });
       }
@@ -119,8 +128,8 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
     setHolidayForm({
       title: h.title,
       titleHi: h.titleHi || '',
-      startDate: h.startDate,
-      endDate: h.endDate,
+      startDate: formatIsoToDdMmYyyyIfPresent(h.startDate),
+      endDate: formatIsoToDdMmYyyyIfPresent(h.endDate),
       daysCount: h.daysCount,
       category: h.category,
       orderSource: h.orderSource || 'Bihar Education Dept. Calendar',
@@ -495,26 +504,40 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#44403C] mb-1">
-                    Start Date *
+                    Start Date (DD/MM/YYYY) *
                   </label>
                   <input
-                    type="date"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
                     required
+                    placeholder="DD/MM/YYYY"
                     value={holidayForm.startDate}
                     onChange={(e) =>
-                      setHolidayForm({ ...holidayForm, startDate: e.target.value })
+                      setHolidayForm({
+                        ...holidayForm,
+                        startDate: formatDateInputDdMmYyyy(e.target.value, holidayForm.startDate),
+                      })
                     }
                     className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#44403C] mb-1">
-                    End Date
+                    End Date (DD/MM/YYYY)
                   </label>
                   <input
-                    type="date"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="DD/MM/YYYY"
                     value={holidayForm.endDate}
-                    onChange={(e) => setHolidayForm({ ...holidayForm, endDate: e.target.value })}
+                    onChange={(e) =>
+                      setHolidayForm({
+                        ...holidayForm,
+                        endDate: formatDateInputDdMmYyyy(e.target.value, holidayForm.endDate),
+                      })
+                    }
                     className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
                   />
                 </div>

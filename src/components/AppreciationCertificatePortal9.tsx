@@ -21,6 +21,7 @@ import {
 import { CERTIFICATE_ROLE_PRESETS } from '../data/certificateDefaults2';
 import { compressImageFile } from '../utils/imageCompress';
 import {
+  formatFlexibleDateInputDdMmYyyy,
   isValidMobile10,
   isValidOptionalEmail,
   isValidOptionalMobile,
@@ -602,13 +603,21 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#44403C] mb-1">Issue Date *</label>
+            <label className="block text-xs font-semibold text-[#44403C] mb-1">
+              Issue Date (DD/MM/YYYY) *
+            </label>
             <input
               type="text"
               required
+              placeholder="DD/MM/YYYY"
               value={draft.issueDate}
-              onChange={(e) => setDraft({ ...draft, issueDate: e.target.value })}
-              className="w-full px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg"
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  issueDate: formatFlexibleDateInputDdMmYyyy(e.target.value, draft.issueDate),
+                })
+              }
+              className="w-full px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg font-mono-tabular"
             />
           </div>
 

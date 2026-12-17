@@ -39,6 +39,8 @@ import { SubmitFingerTap } from './SubmitFingerTap';
 import {
   extractYearFromDdMmYyyy,
   formatAnyDateToDdMmYyyy,
+  formatDateInputDdMmYyyy,
+  formatIsoToDdMmYyyyIfPresent,
   isValidDateDdMmYyyy,
   isValidMobile10,
   isValidOptionalEmail,
@@ -557,7 +559,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         className: found.className,
         stream: found.stream || 'General',
         rollNo: found.rollNo || 'TBD',
-        dob: found.dob,
+        dob: formatIsoToDdMmYyyyIfPresent(found.dob),
         bloodGroup: found.bloodGroup || '',
         phone: found.phone,
         alternatePhone: found.alternatePhone || '',
@@ -584,7 +586,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         className: selectedStuRecord.className,
         stream: selectedStuRecord.stream || 'General',
         rollNo: selectedStuRecord.rollNo || 'TBD',
-        dob: selectedStuRecord.dob,
+        dob: formatIsoToDdMmYyyyIfPresent(selectedStuRecord.dob),
         bloodGroup: selectedStuRecord.bloodGroup || '',
         phone: selectedStuRecord.phone,
         alternatePhone: selectedStuRecord.alternatePhone || '',
@@ -603,7 +605,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
     staffCode: `UMVG-STF-${String(count + 1).padStart(2, '0')}`,
     name: '',
     nameHi: '',
-    designation: 'Secondary Teacher (TGT) (BPSC TRE 1)',
+    designation: 'TGT (BPSC TRE 1)',
     subject: '',
     teacherType: 'District' as StaffMember['teacherType'],
     joiningYear: '2026',
@@ -651,7 +653,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         teacherType: found.teacherType || 'District',
         joiningYear: found.joiningYear || '2024',
         dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2024'),
-        dob: found.dob || '',
+        dob: formatIsoToDdMmYyyyIfPresent(found.dob),
         pranNumber: found.pranNumber || '',
         bloodGroup: found.bloodGroup || '',
         mobile: found.mobileForIdCard || '',
@@ -684,7 +686,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
           selectedStfRecord.dateOfJoining,
           selectedStfRecord.joiningYear || '2024'
         ),
-        dob: selectedStfRecord.dob || '',
+        dob: formatIsoToDdMmYyyyIfPresent(selectedStfRecord.dob),
         pranNumber: selectedStfRecord.pranNumber || '',
         bloodGroup: selectedStfRecord.bloodGroup || '',
         mobile: selectedStfRecord.mobileForIdCard || '',
@@ -754,7 +756,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         teacherType: normalizePrincipalCadreInput(found.teacherType),
         joiningYear: found.joiningYear || '2016',
         dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2016'),
-        dob: found.dob || '',
+        dob: formatIsoToDdMmYyyyIfPresent(found.dob),
         pranNumber: found.pranNumber || '',
         bloodGroup: found.bloodGroup || '',
         mobile: found.mobileForIdCard || '',
@@ -786,7 +788,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
           selectedPrinRecord.dateOfJoining,
           selectedPrinRecord.joiningYear || '2016'
         ),
-        dob: selectedPrinRecord.dob || '',
+        dob: formatIsoToDdMmYyyyIfPresent(selectedPrinRecord.dob),
         pranNumber: selectedPrinRecord.pranNumber || '',
         bloodGroup: selectedPrinRecord.bloodGroup || '',
         mobile: selectedPrinRecord.mobileForIdCard || '',
@@ -867,7 +869,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         studentName: found.studentName,
         fatherName: found.fatherName,
         motherName: found.motherName,
-        dob: found.dob,
+        dob: formatIsoToDdMmYyyyIfPresent(found.dob),
         gender: found.gender,
         className: found.className,
         stream: found.stream || 'General',
@@ -899,7 +901,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
         studentName: selectedFormAdmRecord.studentName,
         fatherName: selectedFormAdmRecord.fatherName,
         motherName: selectedFormAdmRecord.motherName,
-        dob: selectedFormAdmRecord.dob,
+        dob: formatIsoToDdMmYyyyIfPresent(selectedFormAdmRecord.dob),
         gender: selectedFormAdmRecord.gender,
         className: selectedFormAdmRecord.className,
         stream: selectedFormAdmRecord.stream || 'General',
@@ -1449,7 +1451,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
           studentName: submittedName,
           fatherName: admPrintDraft.fatherName.trim(),
           motherName: admPrintDraft.motherName.trim() || 'Guardian',
-          dob: admPrintDraft.dob.trim() || '2010-01-01',
+          dob: admPrintDraft.dob.trim() || '01/01/2010',
           gender: admPrintDraft.gender,
           className: admPrintDraft.className || 'Class 9',
           stream: admPrintDraft.stream || 'General',
@@ -2293,8 +2295,15 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={stuCard.dob}
-                  onChange={(e) => setStuCard({ ...stuCard, dob: e.target.value })}
+                  onChange={(e) =>
+                    setStuCard({
+                      ...stuCard,
+                      dob: formatDateInputDdMmYyyy(e.target.value, stuCard.dob),
+                    })
+                  }
                   placeholder="DD/MM/YYYY"
                   className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
                 />
@@ -2530,10 +2539,12 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   required
                   value={stfCard.dateOfJoining}
                   onChange={(e) => {
-                    const val = e.target.value;
+                    const val = formatDateInputDdMmYyyy(e.target.value, stfCard.dateOfJoining);
                     setStfCard({
                       ...stfCard,
                       dateOfJoining: val,
@@ -2550,8 +2561,15 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={stfCard.dob}
-                  onChange={(e) => setStfCard({ ...stfCard, dob: e.target.value })}
+                  onChange={(e) =>
+                    setStfCard({
+                      ...stfCard,
+                      dob: formatDateInputDdMmYyyy(e.target.value, stfCard.dob),
+                    })
+                  }
                   placeholder="DD/MM/YYYY (Optional)"
                   className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
                 />
@@ -2858,10 +2876,12 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   required
                   value={prinCard.dateOfJoining}
                   onChange={(e) => {
-                    const val = e.target.value;
+                    const val = formatDateInputDdMmYyyy(e.target.value, prinCard.dateOfJoining);
                     setPrinCard({
                       ...prinCard,
                       dateOfJoining: val,
@@ -2878,8 +2898,15 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={prinCard.dob}
-                  onChange={(e) => setPrinCard({ ...prinCard, dob: e.target.value })}
+                  onChange={(e) =>
+                    setPrinCard({
+                      ...prinCard,
+                      dob: formatDateInputDdMmYyyy(e.target.value, prinCard.dob),
+                    })
+                  }
                   placeholder="DD/MM/YYYY (Optional)"
                   className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
                 />
@@ -3217,13 +3244,20 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   </div>
                   <div>
                     <label className="block font-semibold text-[#44403C] mb-1">
-                      Date of Birth
+                      Date of Birth (DD/MM/YYYY)
                     </label>
                     <input
                       type="text"
+                      inputMode="numeric"
+                      maxLength={10}
                       value={admPrintDraft.dob}
-                      onChange={(e) => setAdmPrintDraft({ ...admPrintDraft, dob: e.target.value })}
-                      placeholder="YYYY-MM-DD"
+                      onChange={(e) =>
+                        setAdmPrintDraft({
+                          ...admPrintDraft,
+                          dob: formatDateInputDdMmYyyy(e.target.value, admPrintDraft.dob),
+                        })
+                      }
+                      placeholder="DD/MM/YYYY"
                       className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
                     />
                   </div>
@@ -3336,7 +3370,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   <div className="border-b border-dashed border-[#E5E0D8] pb-1.5">
                     <dt className="text-xs text-[#78716C]">Date of Birth &amp; Gender</dt>
                     <dd className="font-mono-tabular text-[#1C1917]">
-                      {admPrintDraft.dob || '____-__-__'} · {admPrintDraft.gender}
+                      {admPrintDraft.dob || 'DD/MM/YYYY'} · {admPrintDraft.gender}
                     </dd>
                   </div>
                   <div className="border-b border-dashed border-[#E5E0D8] pb-1.5">

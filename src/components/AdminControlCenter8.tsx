@@ -62,6 +62,10 @@ import { compressImageFile, compressSignatureFile } from '../utils/imageCompress
 import {
   extractYearFromDdMmYyyy,
   formatAnyDateToDdMmYyyy,
+  formatDateInputDdMmYyyy,
+  formatDdMmYyyyToIsoIfValid,
+  formatFlexibleDateInputDdMmYyyy,
+  formatIsoToDdMmYyyyIfPresent,
   isValidDateDdMmYyyy,
   isValidMobile10,
   isValidOptionalEmail,
@@ -355,7 +359,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
     staffCode: '',
     name: '',
     nameHi: '',
-    designation: 'Secondary Teacher (TGT) (BPSC TRE 1)',
+    designation: 'TGT (BPSC TRE 1)',
     subject: '',
     qualification: '',
     teacherType: 'District' as TeacherType,
@@ -419,7 +423,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
     title: '',
     titleHi: '',
     category: 'School Event' as OccasionCategory,
-    eventDate: new Date().toISOString().slice(0, 10),
+    eventDate: formatIsoToDdMmYyyyIfPresent(new Date().toISOString().slice(0, 10)),
     caption: '',
     photoDataUrl: '',
   });
@@ -1644,7 +1648,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     staffCode: '',
                     name: '',
                     nameHi: '',
-                    designation: 'Secondary Teacher (TGT) (BPSC TRE 1)',
+                    designation: 'TGT (BPSC TRE 1)',
                     subject: '',
                     qualification: '',
                     teacherType: 'District',
@@ -1687,7 +1691,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                           staffCode: '',
                           name: '',
                           nameHi: '',
-                          designation: 'Secondary Teacher (TGT) (BPSC TRE 1)',
+                          designation: 'TGT (BPSC TRE 1)',
                           subject: '',
                           qualification: '',
                           teacherType: 'District',
@@ -1767,11 +1771,13 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   />
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={10}
                     required
                     placeholder="Date of Joining (DD/MM/YYYY) *"
                     value={staffForm.dateOfJoining}
                     onChange={(e) => {
-                      const val = e.target.value;
+                      const val = formatDateInputDdMmYyyy(e.target.value, staffForm.dateOfJoining);
                       setStaffForm({
                         ...staffForm,
                         dateOfJoining: val,
@@ -1782,9 +1788,16 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   />
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={10}
                     placeholder="Date of Birth (DD/MM/YYYY)"
                     value={staffForm.dob}
-                    onChange={(e) => setStaffForm({ ...staffForm, dob: e.target.value })}
+                    onChange={(e) =>
+                      setStaffForm({
+                        ...staffForm,
+                        dob: formatDateInputDdMmYyyy(e.target.value, staffForm.dob),
+                      })
+                    }
                     className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg font-mono-tabular"
                   />
                   <input
@@ -2104,7 +2117,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                                     st.dateOfJoining,
                                     st.joiningYear || '2024'
                                   ),
-                                  dob: st.dob || '',
+                                  dob: formatIsoToDdMmYyyyIfPresent(st.dob),
                                   pranNumber: st.pranNumber || '',
                                   mobileForIdCard: st.mobileForIdCard || '',
                                   alternateMobile: st.alternateMobile || '',
@@ -2544,9 +2557,16 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   />
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={10}
                     placeholder="Date of Birth (DD/MM/YYYY)"
                     value={stuForm.dob}
-                    onChange={(e) => setStuForm({ ...stuForm, dob: e.target.value })}
+                    onChange={(e) =>
+                      setStuForm({
+                        ...stuForm,
+                        dob: formatDateInputDdMmYyyy(e.target.value, stuForm.dob),
+                      })
+                    }
                     className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg font-mono-tabular"
                   />
                   <input
@@ -2716,7 +2736,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                                   studentName: adm.studentName,
                                   fatherName: adm.fatherName,
                                   motherName: adm.motherName,
-                                  dob: adm.dob,
+                                  dob: formatIsoToDdMmYyyyIfPresent(adm.dob),
                                   gender: adm.gender,
                                   className: adm.className,
                                   stream: adm.stream || 'General',
@@ -2774,6 +2794,9 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   }
                   const normalizedPayload = {
                     ...occForm,
+                    eventDate:
+                      formatDdMmYyyyToIsoIfValid(occForm.eventDate) ||
+                      new Date().toISOString().slice(0, 10),
                     title: occForm.title.trim() || 'School Gallery Photo',
                     titleHi:
                       occForm.titleHi.trim() ||
@@ -2796,7 +2819,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     title: '',
                     titleHi: '',
                     category: 'School Event',
-                    eventDate: new Date().toISOString().slice(0, 10),
+                    eventDate: formatIsoToDdMmYyyyIfPresent(new Date().toISOString().slice(0, 10)),
                     caption: '',
                     photoDataUrl: '',
                   });
@@ -2823,7 +2846,9 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                           title: '',
                           titleHi: '',
                           category: 'School Event',
-                          eventDate: new Date().toISOString().slice(0, 10),
+                          eventDate: formatIsoToDdMmYyyyIfPresent(
+                            new Date().toISOString().slice(0, 10)
+                          ),
                           caption: '',
                           photoDataUrl: '',
                         });
@@ -2864,9 +2889,17 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     <option value="Academic Award">Academic Award</option>
                   </select>
                   <input
-                    type="date"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="Event Date (DD/MM/YYYY)"
                     value={occForm.eventDate}
-                    onChange={(e) => setOccForm({ ...occForm, eventDate: e.target.value })}
+                    onChange={(e) =>
+                      setOccForm({
+                        ...occForm,
+                        eventDate: formatDateInputDdMmYyyy(e.target.value, occForm.eventDate),
+                      })
+                    }
                     className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg font-mono-tabular"
                   />
                   <input
@@ -2972,7 +3005,7 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                                   title: occ.title,
                                   titleHi: occ.titleHi || '',
                                   category: occ.category,
-                                  eventDate: occ.eventDate,
+                                  eventDate: formatIsoToDdMmYyyyIfPresent(occ.eventDate),
                                   caption: occ.caption || '',
                                   photoDataUrl: occ.photoDataUrl,
                                 });
@@ -3107,10 +3140,18 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   />
                   <input
                     type="text"
-                    placeholder="Publish Date"
+                    placeholder="Publish Date (DD/MM/YYYY)"
                     value={notForm.publishDate}
-                    onChange={(e) => setNotForm({ ...notForm, publishDate: e.target.value })}
-                    className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg"
+                    onChange={(e) =>
+                      setNotForm({
+                        ...notForm,
+                        publishDate: formatFlexibleDateInputDdMmYyyy(
+                          e.target.value,
+                          notForm.publishDate
+                        ),
+                      })
+                    }
+                    className="px-3 py-2 text-xs border border-[#D6CEBE] rounded-lg font-mono-tabular"
                   />
                   <label className="inline-flex items-center gap-2 text-xs font-semibold px-2">
                     <input
@@ -3313,17 +3354,22 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                   onSubmit={async (e) => {
                     e.preventDefault();
                     if (!holForm.title.trim() || !holForm.startDate) return;
+                    const normalizedStart = formatDdMmYyyyToIsoIfValid(holForm.startDate);
+                    const normalizedEnd =
+                      formatDdMmYyyyToIsoIfValid(holForm.endDate) || normalizedStart;
                     if (holEditId) {
                       await onUpdateHoliday({
                         id: holEditId,
                         ...holForm,
-                        endDate: holForm.endDate || holForm.startDate,
+                        startDate: normalizedStart,
+                        endDate: normalizedEnd,
                       });
                       notify('Holiday updated.');
                     } else {
                       await onAddHoliday({
                         ...holForm,
-                        endDate: holForm.endDate || holForm.startDate,
+                        startDate: normalizedStart,
+                        endDate: normalizedEnd,
                       });
                       notify('Holiday added to calendar.');
                     }
@@ -3356,16 +3402,32 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     className="px-3 py-2 border border-[#D6CEBE] rounded-lg"
                   />
                   <input
-                    type="date"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
                     required
+                    placeholder="Start Date (DD/MM/YYYY) *"
                     value={holForm.startDate}
-                    onChange={(e) => setHolForm({ ...holForm, startDate: e.target.value })}
+                    onChange={(e) =>
+                      setHolForm({
+                        ...holForm,
+                        startDate: formatDateInputDdMmYyyy(e.target.value, holForm.startDate),
+                      })
+                    }
                     className="px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
                   />
                   <input
-                    type="date"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="End Date (DD/MM/YYYY)"
                     value={holForm.endDate}
-                    onChange={(e) => setHolForm({ ...holForm, endDate: e.target.value })}
+                    onChange={(e) =>
+                      setHolForm({
+                        ...holForm,
+                        endDate: formatDateInputDdMmYyyy(e.target.value, holForm.endDate),
+                      })
+                    }
                     className="px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
                   />
                   <input
@@ -3403,8 +3465,8 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                             setHolForm({
                               title: h.title,
                               titleHi: h.titleHi || '',
-                              startDate: h.startDate,
-                              endDate: h.endDate,
+                              startDate: formatIsoToDdMmYyyyIfPresent(h.startDate),
+                              endDate: formatIsoToDdMmYyyyIfPresent(h.endDate),
                               daysCount: h.daysCount,
                               category: h.category,
                               orderSource: h.orderSource || 'Bihar Education Dept. Calendar',

@@ -21,6 +21,7 @@ import {
 } from '../types';
 import { readSmallAttachment } from '../utils/imageCompress';
 import {
+  formatFlexibleDateInputDdMmYyyy,
   isValidMobile10,
   isValidOptionalEmail,
   isValidOptionalMobile,
@@ -1273,14 +1274,18 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                   <div key={idx} className="grid grid-cols-1 sm:grid-cols-5 gap-2">
                     <input
                       type="text"
-                      placeholder="Date (16 Feb 2027)"
+                      placeholder="Date (DD/MM/YYYY)"
                       value={row.date}
                       onChange={(e) =>
                         setScheduleEntries((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, date: e.target.value } : r))
+                          prev.map((r, i) =>
+                            i === idx
+                              ? { ...r, date: formatFlexibleDateInputDdMmYyyy(e.target.value, r.date) }
+                              : r
+                          )
                         )
                       }
-                      className="px-2.5 py-1.5 text-xs border border-[#D6CEBE] rounded"
+                      className="px-2.5 py-1.5 text-xs border border-[#D6CEBE] rounded font-mono-tabular"
                     />
                     <input
                       type="text"

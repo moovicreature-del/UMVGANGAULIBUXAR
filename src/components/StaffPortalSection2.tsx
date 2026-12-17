@@ -31,6 +31,8 @@ import { compressImageFile } from '../utils/imageCompress';
 import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 import {
   formatAnyDateToDdMmYyyy,
+  formatDateInputDdMmYyyy,
+  formatIsoToDdMmYyyyIfPresent,
   isValidMobile10,
   isValidOptionalEmail,
   isValidOptionalMobile,
@@ -304,7 +306,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
         studentName: found.studentName,
         fatherName: found.fatherName,
         motherName: found.motherName,
-        dob: found.dob,
+        dob: formatIsoToDdMmYyyyIfPresent(found.dob),
         gender: found.gender,
         rollNo: found.rollNo || '',
         stream: found.stream || 'General',
@@ -332,7 +334,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
         fatherName: found.fatherName,
         stream: found.stream || 'General',
         rollNo: found.rollNo || 'TBD',
-        dob: found.dob,
+        dob: formatIsoToDdMmYyyyIfPresent(found.dob),
         bloodGroup: found.bloodGroup || '',
         phone: found.phone,
         alternatePhone: found.alternatePhone || '',
@@ -770,7 +772,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
           studentName: submittedName,
           fatherName: admDraft.fatherName.trim(),
           motherName: admDraft.motherName.trim() || 'Guardian',
-          dob: admDraft.dob.trim() || '2010-01-01',
+          dob: admDraft.dob.trim() || '01/01/2010',
           gender: admDraft.gender,
           className: assignedClass,
           stream: admDraft.stream,
@@ -822,7 +824,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
         fatherName: found.fatherName,
         stream: found.stream || 'General',
         rollNo: found.rollNo || 'TBD',
-        dob: found.dob,
+        dob: formatIsoToDdMmYyyyIfPresent(found.dob),
         bloodGroup: found.bloodGroup || '',
         phone: found.phone,
         alternatePhone: found.alternatePhone || '',
@@ -1495,7 +1497,7 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                 <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
                   <span className="text-[#78716C]">Date of Birth &amp; Gender: </span>
                   <span className="font-mono-tabular text-[#1C1917]">
-                    {admDraft.dob || '____-__-__'} · {admDraft.gender}
+                    {admDraft.dob || 'DD/MM/YYYY'} · {admDraft.gender}
                   </span>
                 </div>
                 <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
@@ -1692,8 +1694,15 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={stuCardDraft.dob}
-                  onChange={(e) => setStuCardDraft({ ...stuCardDraft, dob: e.target.value })}
+                  onChange={(e) =>
+                    setStuCardDraft({
+                      ...stuCardDraft,
+                      dob: formatDateInputDdMmYyyy(e.target.value, stuCardDraft.dob),
+                    })
+                  }
                   placeholder="DD/MM/YYYY"
                   className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
                 />

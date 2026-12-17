@@ -28,6 +28,8 @@ import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 import {
   extractYearFromDdMmYyyy,
   formatAnyDateToDdMmYyyy,
+  formatDateInputDdMmYyyy,
+  formatIsoToDdMmYyyyIfPresent,
   isValidDateDdMmYyyy,
   isValidMobile10,
   isValidOptionalEmail,
@@ -206,7 +208,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
     staffCode: `UMVG-STF-${String(count + 1).padStart(2, '0')}`,
     name: '',
     nameHi: '',
-    designation: 'Secondary Teacher (TGT) (BPSC TRE 1)',
+    designation: 'TGT (BPSC TRE 1)',
     subject: '',
     teacherType: 'District' as StaffMember['teacherType'],
     joiningYear: '2026',
@@ -411,7 +413,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         className: found.className,
         stream: found.stream || 'General',
         rollNo: found.rollNo || 'TBD',
-        dob: found.dob,
+        dob: formatIsoToDdMmYyyyIfPresent(found.dob),
         bloodGroup: found.bloodGroup || '',
         phone: found.phone,
         alternatePhone: found.alternatePhone || '',
@@ -441,7 +443,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         teacherType: found.teacherType || 'District',
         joiningYear: found.joiningYear || '2024',
         dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2024'),
-        dob: found.dob || '',
+        dob: formatIsoToDdMmYyyyIfPresent(found.dob),
         pranNumber: found.pranNumber || '',
         bloodGroup: found.bloodGroup || '',
         mobile: found.mobileForIdCard || '',
@@ -469,7 +471,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         className: activeAdmissionRecord.className,
         stream: activeAdmissionRecord.stream || 'General',
         rollNo: activeAdmissionRecord.rollNo || 'TBD',
-        dob: activeAdmissionRecord.dob,
+        dob: formatIsoToDdMmYyyyIfPresent(activeAdmissionRecord.dob),
         bloodGroup: activeAdmissionRecord.bloodGroup || '',
         phone: activeAdmissionRecord.phone,
         alternatePhone: activeAdmissionRecord.alternatePhone || '',
@@ -499,7 +501,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         teacherType: normalizePrincipalCadreInput(found.teacherType),
         joiningYear: found.joiningYear || '2016',
         dateOfJoining: formatAnyDateToDdMmYyyy(found.dateOfJoining, found.joiningYear || '2016'),
-        dob: found.dob || '',
+        dob: formatIsoToDdMmYyyyIfPresent(found.dob),
         pranNumber: found.pranNumber || '',
         bloodGroup: found.bloodGroup || '',
         mobile: found.mobileForIdCard || '',
@@ -535,7 +537,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
           activeStaffRecord.dateOfJoining,
           activeStaffRecord.joiningYear || '2024'
         ),
-        dob: activeStaffRecord.dob || '',
+        dob: formatIsoToDdMmYyyyIfPresent(activeStaffRecord.dob),
         pranNumber: activeStaffRecord.pranNumber || '',
         bloodGroup: activeStaffRecord.bloodGroup || '',
         mobile: activeStaffRecord.mobileForIdCard || '',
@@ -571,7 +573,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
           activePrincipalRecord.dateOfJoining,
           activePrincipalRecord.joiningYear || '2016'
         ),
-        dob: activePrincipalRecord.dob || '',
+        dob: formatIsoToDdMmYyyyIfPresent(activePrincipalRecord.dob),
         pranNumber: activePrincipalRecord.pranNumber || '',
         bloodGroup: activePrincipalRecord.bloodGroup || '',
         mobile: activePrincipalRecord.mobileForIdCard || '',
@@ -614,7 +616,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
         {
           ...admForm,
           motherName: admForm.motherName.trim() || 'Guardian',
-          dob: admForm.dob.trim() || '2010-01-01',
+          dob: admForm.dob.trim() || '01/01/2010',
           address: admForm.address.trim() || settings.address,
           photoDataUrl: admForm.photoDataUrl || SCHOOL_IMAGES.classroom,
         },
@@ -1383,13 +1385,21 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
 
                 <div>
                   <label className="block text-xs font-semibold text-[#44403C] mb-1">
-                    Date of Birth *
+                    Date of Birth (DD/MM/YYYY) *
                   </label>
                   <input
-                    type="date"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
                     required
                     value={admForm.dob}
-                    onChange={(e) => setAdmForm({ ...admForm, dob: e.target.value })}
+                    onChange={(e) =>
+                      setAdmForm({
+                        ...admForm,
+                        dob: formatDateInputDdMmYyyy(e.target.value, admForm.dob),
+                      })
+                    }
+                    placeholder="DD/MM/YYYY"
                     className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
                   />
                 </div>
@@ -1660,7 +1670,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
                   <span className="text-[#78716C]">Date of Birth &amp; Gender: </span>
                   <span className="font-mono-tabular text-[#1C1917]">
-                    {admForm.dob || '____-__-__'} · {admForm.gender}
+                    {admForm.dob || 'DD/MM/YYYY'} · {admForm.gender}
                   </span>
                 </div>
                 <div className="border-b border-dashed border-[#D6CEBE] pb-1.5">
@@ -2000,8 +2010,15 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={studentCard.dob}
-                  onChange={(e) => setStudentCard({ ...studentCard, dob: e.target.value })}
+                  onChange={(e) =>
+                    setStudentCard({
+                      ...studentCard,
+                      dob: formatDateInputDdMmYyyy(e.target.value, studentCard.dob),
+                    })
+                  }
                   placeholder="DD/MM/YYYY"
                   className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
                 />
@@ -2288,10 +2305,12 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   required
                   value={staffCard.dateOfJoining}
                   onChange={(e) => {
-                    const val = e.target.value;
+                    const val = formatDateInputDdMmYyyy(e.target.value, staffCard.dateOfJoining);
                     setStaffCard({
                       ...staffCard,
                       dateOfJoining: val,
@@ -2308,8 +2327,15 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={staffCard.dob}
-                  onChange={(e) => setStaffCard({ ...staffCard, dob: e.target.value })}
+                  onChange={(e) =>
+                    setStaffCard({
+                      ...staffCard,
+                      dob: formatDateInputDdMmYyyy(e.target.value, staffCard.dob),
+                    })
+                  }
                   placeholder="DD/MM/YYYY (Optional)"
                   className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
                 />
@@ -2676,10 +2702,15 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   required
                   value={principalCard.dateOfJoining}
                   onChange={(e) => {
-                    const val = e.target.value;
+                    const val = formatDateInputDdMmYyyy(
+                      e.target.value,
+                      principalCard.dateOfJoining
+                    );
                     setPrincipalCard({
                       ...principalCard,
                       dateOfJoining: val,
@@ -2696,8 +2727,15 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={principalCard.dob}
-                  onChange={(e) => setPrincipalCard({ ...principalCard, dob: e.target.value })}
+                  onChange={(e) =>
+                    setPrincipalCard({
+                      ...principalCard,
+                      dob: formatDateInputDdMmYyyy(e.target.value, principalCard.dob),
+                    })
+                  }
                   placeholder="DD/MM/YYYY (Optional)"
                   className="w-full px-3 py-2 text-sm border border-[#D6CEBE] rounded-lg font-mono-tabular"
                 />

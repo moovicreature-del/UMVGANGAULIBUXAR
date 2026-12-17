@@ -10,6 +10,8 @@ import { compressImageFile } from '../utils/imageCompress';
 import {
   extractYearFromDdMmYyyy,
   formatAnyDateToDdMmYyyy,
+  formatDateInputDdMmYyyy,
+  formatIsoToDdMmYyyyIfPresent,
   isValidDateDdMmYyyy,
   isValidMobile10,
   isValidOptionalEmail,
@@ -62,7 +64,7 @@ export const AdminIcardQuickEditModal: React.FC<AdminIcardQuickEditModalProps> =
       studentName: r?.studentName || '',
       fatherName: r?.fatherName || '',
       motherName: r?.motherName || '',
-      dob: r?.dob || '',
+      dob: formatIsoToDdMmYyyyIfPresent(r?.dob),
       gender: (r?.gender || 'Male') as AdmissionRecord['gender'],
       className: r?.className || 'Class 10',
       stream: r?.stream || 'General',
@@ -97,13 +99,13 @@ export const AdminIcardQuickEditModal: React.FC<AdminIcardQuickEditModalProps> =
       nameHi: s?.nameHi || '',
       designation:
         s?.designation ||
-        (isPrincipal ? 'Principal (BPSC)' : 'Secondary Teacher (TGT) (BPSC TRE 1)'),
+        (isPrincipal ? 'Principal (BPSC)' : 'TGT (BPSC TRE 1)'),
       subject: s?.subject || '',
       qualification: s?.qualification || '',
       teacherType: initialCadre,
       joiningYear: s?.joiningYear || '2026',
       dateOfJoining: s ? formatAnyDateToDdMmYyyy(s.dateOfJoining, s.joiningYear || '2026') : '',
-      dob: s?.dob || '',
+      dob: formatIsoToDdMmYyyyIfPresent(s?.dob),
       pranNumber: s?.pranNumber || '',
       mobileForIdCard: s?.mobileForIdCard || '',
       alternateMobile: s?.alternateMobile || '',
@@ -411,8 +413,16 @@ export const AdminIcardQuickEditModal: React.FC<AdminIcardQuickEditModalProps> =
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={stuDraft.dob}
-                  onChange={(e) => setStuDraft({ ...stuDraft, dob: e.target.value })}
+                  onChange={(e) =>
+                    setStuDraft({
+                      ...stuDraft,
+                      dob: formatDateInputDdMmYyyy(e.target.value, stuDraft.dob),
+                    })
+                  }
+                  placeholder="DD/MM/YYYY"
                   className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
                 />
               </div>
@@ -562,18 +572,22 @@ export const AdminIcardQuickEditModal: React.FC<AdminIcardQuickEditModalProps> =
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   required
                   value={stfDraft.dateOfJoining}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const nextVal = formatDateInputDdMmYyyy(
+                      e.target.value,
+                      stfDraft.dateOfJoining
+                    );
                     setStfDraft({
                       ...stfDraft,
-                      dateOfJoining: e.target.value,
-                      joiningYear: extractYearFromDdMmYyyy(
-                        e.target.value,
-                        stfDraft.joiningYear
-                      ),
-                    })
-                  }
+                      dateOfJoining: nextVal,
+                      joiningYear: extractYearFromDdMmYyyy(nextVal, stfDraft.joiningYear),
+                    });
+                  }}
+                  placeholder="DD/MM/YYYY"
                   className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
                 />
               </div>
@@ -583,8 +597,16 @@ export const AdminIcardQuickEditModal: React.FC<AdminIcardQuickEditModalProps> =
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  maxLength={10}
                   value={stfDraft.dob}
-                  onChange={(e) => setStfDraft({ ...stfDraft, dob: e.target.value })}
+                  onChange={(e) =>
+                    setStfDraft({
+                      ...stfDraft,
+                      dob: formatDateInputDdMmYyyy(e.target.value, stfDraft.dob),
+                    })
+                  }
+                  placeholder="DD/MM/YYYY"
                   className="w-full px-3 py-2 border border-[#D6CEBE] rounded-lg font-mono-tabular"
                 />
               </div>
