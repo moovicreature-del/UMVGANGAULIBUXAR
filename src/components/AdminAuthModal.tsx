@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, KeyRound, Lock, ShieldCheck, X } from 'lucide-react';
 import { fetchAdminAuthStatus } from '../utils/adminAuthClient';
+import { SubmitFingerTap } from './SubmitFingerTap';
 
 interface GoogleLoginResult {
   success: boolean;
@@ -250,7 +251,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#1C1917] bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg hover:bg-[#F2EDE4] disabled:opacity-60"
+              className="submit-finger-btn w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#1C1917] bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg hover:bg-[#F2EDE4] disabled:opacity-60"
             >
               <Lock className="w-4 h-4 text-[#9A3412]" />
               <span>
@@ -260,6 +261,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
                     ? 'Sign In with Admin User ID'
                     : 'Set Admin Credentials & Sign In'}
               </span>
+              <SubmitFingerTap disabled={submitting} />
             </button>
           </form>
         )}

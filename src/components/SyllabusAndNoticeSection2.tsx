@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Edit3, Plus, Printer, Trash2 } from 'lucide-react';
 import { NoticeCategory, SchoolNotice, SyllabusEntry } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
+import { SubmitFingerTap } from './SubmitFingerTap';
 
 interface SyllabusAndNoticeSectionProps {
   syllabusList: SyllabusEntry[];
@@ -294,9 +295,10 @@ export const SyllabusAndNoticeSection: React.FC<SyllabusAndNoticeSectionProps> =
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
+                  className="submit-finger-btn inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
                 >
-                  Save Syllabus
+                  <span>Save Syllabus</span>
+                  <SubmitFingerTap />
                 </button>
               </div>
             </form>
@@ -478,9 +480,10 @@ export const SyllabusAndNoticeSection: React.FC<SyllabusAndNoticeSectionProps> =
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-semibold text-white bg-[#9A3412] rounded-lg hover:bg-[#7C2D12]"
+                  className="submit-finger-btn inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-[#9A3412] rounded-lg hover:bg-[#7C2D12]"
                 >
-                  {editingNoticeId ? 'Update Notice' : 'Publish Notice'}
+                  <span>{editingNoticeId ? 'Update Notice' : 'Publish Notice'}</span>
+                  <SubmitFingerTap />
                 </button>
               </div>
             </form>

@@ -4,6 +4,7 @@ import { SchoolLogoEntry } from '../types';
 import { DEFAULT_SCHOOL_LOGO } from '../data/logoDefaults';
 import { compressImageFile } from '../utils/imageCompress';
 import { SchoolLogoEmblem } from './SchoolLogoEmblem';
+import { SubmitFingerTap } from './SubmitFingerTap';
 
 interface LogoManagerModalProps {
   isOpen: boolean;
@@ -169,9 +170,10 @@ export const LogoManagerModal: React.FC<LogoManagerModalProps> = ({
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60"
+                  className="submit-finger-btn inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60"
                 >
-                  {saving ? 'Uploading...' : 'Upload & Activate Logo'}
+                  <span>{saving ? 'Uploading...' : 'Upload & Activate Logo'}</span>
+                  <SubmitFingerTap disabled={saving} />
                 </button>
               </div>
             )}

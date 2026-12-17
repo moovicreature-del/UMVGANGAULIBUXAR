@@ -36,6 +36,7 @@ import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
 import { MarksheetA4Sheet } from './MarksheetA4Sheet';
 import { useLanguage } from '../contexts/LanguageContext';
 import { ProtectedDocumentFrame } from './ProtectedDocumentFrame';
+import { SubmitFingerTap } from './SubmitFingerTap';
 
 interface ExamAndMarksheetSectionProps {
   settings: SchoolSettings;
@@ -512,10 +513,11 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
               <div className="sm:col-span-3">
                 <button
                   type="submit"
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
+                  className="submit-finger-btn w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
                 >
                   <Search className="w-4 h-4" />
                   <span>View Marksheet</span>
+                  <SubmitFingerTap />
                 </button>
               </div>
             </form>
@@ -964,10 +966,11 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                   type="button"
                   disabled={savingMs}
                   onClick={() => handleSaveMarksheet('submit-pending')}
-                  className="inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                  className="submit-finger-btn inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                 >
                   <Save className="w-4 h-4" />
                   <span>{savingMs ? 'Submitting...' : 'Submit & Save Marksheet'}</span>
+                  <SubmitFingerTap disabled={savingMs} />
                 </button>
                 {isAdmin && (
                   <>
@@ -983,10 +986,11 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
                       type="button"
                       disabled={savingMs}
                       onClick={() => handleSaveMarksheet('publish')}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0F766E] rounded-lg hover:bg-[#115E59]"
+                      className="submit-finger-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#0F766E] rounded-lg hover:bg-[#115E59] disabled:opacity-60"
                     >
                       <Globe className="w-4 h-4" />
                       <span>Publish Online (Admin)</span>
+                      <SubmitFingerTap disabled={savingMs} />
                     </button>
                   </>
                 )}
@@ -1340,10 +1344,11 @@ export const ExamAndMarksheetSection: React.FC<ExamAndMarksheetSectionProps> = (
               <div className="flex justify-end pt-3 border-t border-[#E5E0D8]">
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534]"
+                  className="submit-finger-btn inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534]"
                 >
                   <Save className="w-4 h-4" />
                   <span>Submit &amp; Save Exam Schedule</span>
+                  <SubmitFingerTap />
                 </button>
               </div>
             </form>

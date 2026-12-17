@@ -35,6 +35,7 @@ import {
 } from '../data/vidyalayaData2';
 import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 import { compressImageFile } from '../utils/imageCompress';
+import { SubmitFingerTap } from './SubmitFingerTap';
 import {
   extractYearFromDdMmYyyy,
   formatAnyDateToDdMmYyyy,
@@ -1698,10 +1699,11 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   type="button"
                   disabled={savingDoc}
                   onClick={handleSubmitAndSaveCert}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                  className="submit-finger-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>Submit &amp; Save Certificate</span>
+                  <SubmitFingerTap disabled={savingDoc} />
                 </button>
                 <DocumentExportButtons
                   compact
@@ -1964,10 +1966,11 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                   type="button"
                   disabled={savingDoc}
                   onClick={handleSubmitAndSaveMarksheet}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                  className="submit-finger-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>Submit &amp; Save Marksheet</span>
+                  <SubmitFingerTap disabled={savingDoc} />
                 </button>
                 <DocumentExportButtons
                   compact
@@ -2368,12 +2371,13 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     type="button"
                     disabled={savingDoc}
                     onClick={handleSubmitAndSaveStudentCard}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                    className="submit-finger-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>
                       {isAdmin && selectedStuRecord ? 'Update Student I-Card' : 'Submit & Save I-Card'}
                     </span>
+                    <SubmitFingerTap disabled={savingDoc} />
                   </button>
                   <DocumentExportButtons
                     compact
@@ -2671,12 +2675,13 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     type="button"
                     disabled={savingDoc}
                     onClick={handleSubmitAndSaveStaffCard}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                    className="submit-finger-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>
                       {isAdmin && selectedStfRecord ? 'Update Staff I-Card' : 'Submit & Save I-Card'}
                     </span>
+                    <SubmitFingerTap disabled={savingDoc} />
                   </button>
                   <DocumentExportButtons
                     compact
@@ -2978,7 +2983,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                     type="button"
                     disabled={savingDoc}
                     onClick={handleSubmitAndSavePrinCard}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                    className="submit-finger-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>
@@ -2986,6 +2991,7 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                         ? 'Update Principal I-Card'
                         : 'Register Principal & Save I-Card'}
                     </span>
+                    <SubmitFingerTap disabled={savingDoc} />
                   </button>
                   <DocumentExportButtons
                     compact
@@ -3098,10 +3104,11 @@ export const DownloadPrintCenter: React.FC<DownloadPrintCenterProps> = ({
                       type="button"
                       disabled={savingDoc}
                       onClick={handleSubmitAndSaveAdmForm}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                      className="submit-finger-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                     >
                       <Save className="w-3.5 h-3.5" />
                       <span>Submit &amp; Save Admission Form</span>
+                      <SubmitFingerTap disabled={savingDoc} />
                     </button>
                     <DocumentExportButtons
                       compact

@@ -16,6 +16,7 @@ import {
   isValidOptionalMobile,
 } from '../utils/formValidation';
 import { SCHOOL_IMAGES } from '../data/vidyalayaData2';
+import { SubmitFingerTap } from './SubmitFingerTap';
 
 const CLASS_OPTIONS = [
   'Class 6',
@@ -705,19 +706,21 @@ export const AdminIcardQuickEditModal: React.FC<AdminIcardQuickEditModalProps> =
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60"
+                className="submit-finger-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{saving ? 'Saving...' : 'Save Changes'}</span>
+                <SubmitFingerTap disabled={saving} />
               </button>
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => void handleSave(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                className="submit-finger-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{saving ? 'Saving...' : 'Save & Approve'}</span>
+                <SubmitFingerTap disabled={saving} />
               </button>
             </div>
           </div>

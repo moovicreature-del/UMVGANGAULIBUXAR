@@ -36,6 +36,7 @@ import { MarksheetA4Sheet } from './MarksheetA4Sheet';
 import { buildAdmissionFormQrPayload } from '../utils/documentQrPayloads';
 import { useLanguage } from '../contexts/LanguageContext';
 import { ProtectedDocumentFrame } from './ProtectedDocumentFrame';
+import { SubmitFingerTap } from './SubmitFingerTap';
 
 interface HomeMobileDownloadTabProps {
   settings: SchoolSettings;
@@ -479,10 +480,11 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
 
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="submit-finger-btn inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <Search className="w-4 h-4 shrink-0" />
               <span>{t('Find Documents', 'दस्तावेज़ खोजें')}</span>
+              <SubmitFingerTap />
             </button>
 
             {(searchedMobile || mobileInput) && (

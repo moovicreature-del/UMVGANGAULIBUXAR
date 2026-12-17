@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Ban, CheckCircle2, Lock, Phone, ShieldAlert, X } from 'lucide-react';
 import { ApprovalStatus } from '../types';
+import { SubmitFingerTap } from './SubmitFingerTap';
 
 interface MobileDownloadGateModalProps {
   isOpen: boolean;
@@ -142,10 +143,11 @@ export const MobileDownloadGateModal: React.FC<MobileDownloadGateModalProps> = (
             <button
               type="submit"
               disabled={verifying}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60"
+              className="submit-finger-btn w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60"
             >
               <Lock className="w-4 h-4" />
               <span>{verifying ? 'Verifying Number...' : 'Verify Mobile & Download'}</span>
+              <SubmitFingerTap disabled={verifying} />
             </button>
           </form>
         )}

@@ -38,6 +38,7 @@ import {
 import { PendingApprovalPayload } from './PendingApprovalModal';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
+import { SubmitFingerTap } from './SubmitFingerTap';
 import { useLanguage } from '../contexts/LanguageContext';
 import { ProtectedDocumentFrame } from './ProtectedDocumentFrame';
 
@@ -832,7 +833,7 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center justify-center gap-2 px-6 py-2.5 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+            className="submit-finger-btn inline-flex items-center justify-center gap-2 px-6 py-2.5 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
           >
             <Save className="w-4 h-4" />
             <span>
@@ -840,6 +841,7 @@ export const AppreciationCertificatePortal: React.FC<AppreciationCertificatePort
                 ? 'Submitting & Saving...'
                 : 'Submit & Save Certificate (सबमिट एवं सेव)'}
             </span>
+            <SubmitFingerTap disabled={saving} />
           </button>
         </div>
       </form>

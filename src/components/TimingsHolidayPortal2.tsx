@@ -4,6 +4,7 @@ import { HolidayEntry, SchoolSettings, TimingPeriod } from '../types';
 import { DAY_SHIFT_PERIODS, MORNING_SHIFT_PERIODS } from '../data/vidyalayaData2';
 import { useLanguage } from '../contexts/LanguageContext';
 import { SchoolLogoEmblem } from './SchoolLogoEmblem';
+import { SubmitFingerTap } from './SubmitFingerTap';
 
 interface TimingsAndHolidaySectionProps {
   settings: SchoolSettings;
@@ -364,10 +365,11 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
                   <button
                     type="submit"
                     disabled={savingTimings}
-                    className="inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534]"
+                    className="submit-finger-btn inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                   >
                     <Save className="w-4 h-4" />
                     <span>{savingTimings ? 'Updating...' : 'Save & Publish New Timings'}</span>
+                    <SubmitFingerTap disabled={savingTimings} />
                   </button>
                 </div>
               </form>
@@ -535,9 +537,10 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
+                  className="submit-finger-btn inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
                 >
-                  {editingHolidayId ? 'Update Holiday' : 'Save Holiday'}
+                  <span>{editingHolidayId ? 'Update Holiday' : 'Save Holiday'}</span>
+                  <SubmitFingerTap />
                 </button>
               </div>
             </form>

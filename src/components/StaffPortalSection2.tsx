@@ -43,6 +43,7 @@ import {
 } from '../hooks/useVidyalayaDataStore9';
 import { StaffIdCardData, StaffIdentityCardPair } from './StaffIdentityCardPair4';
 import { ClassTeacherSignBlock, PrincipalSignStampBlock } from './PrincipalSignStampBlock';
+import { SubmitFingerTap } from './SubmitFingerTap';
 import { PendingApprovalPayload } from './PendingApprovalModal';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
@@ -542,10 +543,11 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                   <button
                     type="submit"
                     disabled={authLoading}
-                    className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60"
+                    className="submit-finger-btn inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] disabled:opacity-60"
                   >
                     <LogIn className="w-4 h-4" />
                     <span>{authLoading ? 'Signing In...' : 'Sign In to Staff Portal'}</span>
+                    <SubmitFingerTap disabled={authLoading} />
                   </button>
                 </div>
               </form>
@@ -615,10 +617,11 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                   <button
                     type="submit"
                     disabled={authLoading}
-                    className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                    className="submit-finger-btn inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                   >
                     <ShieldCheck className="w-4 h-4" />
                     <span>{authLoading ? 'Activating...' : 'Activate Password & Sign In'}</span>
+                    <SubmitFingerTap disabled={authLoading} />
                   </button>
                 </div>
               </form>
@@ -1296,10 +1299,11 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                   type="button"
                   disabled={savingForm}
                   onClick={handleSubmitAndSaveClassAdmission}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                  className="submit-finger-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>Submit &amp; Save Admission Form</span>
+                  <SubmitFingerTap disabled={savingForm} />
                 </button>
                 <DocumentExportButtons
                   compact
@@ -1757,10 +1761,11 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                     type="button"
                     disabled={savingForm}
                     onClick={handleSubmitAndSaveClassStudentCard}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                    className="submit-finger-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                   >
                     <Save className="w-4 h-4" />
                     <span>Submit &amp; Save I-Card</span>
+                    <SubmitFingerTap disabled={savingForm} />
                   </button>
                   <DocumentExportButtons
                     compact
@@ -2093,10 +2098,11 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                   type="button"
                   disabled={msSaving}
                   onClick={() => handleSaveClassMarksheet(false, true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#B45309] rounded-lg hover:bg-[#92400E] disabled:opacity-60"
+                  className="submit-finger-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#B45309] rounded-lg hover:bg-[#92400E] disabled:opacity-60"
                 >
                   <Save className="w-4 h-4" />
                   <span>Submit &amp; Save for Admin Approval</span>
+                  <SubmitFingerTap disabled={msSaving} />
                 </button>
                 <button
                   type="button"
@@ -2110,10 +2116,11 @@ export const StaffPortalSection: React.FC<StaffPortalSectionProps> = ({
                   type="button"
                   disabled={msSaving}
                   onClick={() => handleSaveClassMarksheet(true, false)}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534]"
+                  className="submit-finger-btn inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                 >
                   <Globe className="w-4 h-4" />
                   <span>Save &amp; Publish Marksheet</span>
+                  <SubmitFingerTap disabled={msSaving} />
                 </button>
                 <DocumentExportButtons
                   compact

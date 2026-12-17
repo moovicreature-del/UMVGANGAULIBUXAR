@@ -42,6 +42,7 @@ import {
 } from '../hooks/useVidyalayaDataStore9';
 import { EMPLOYER_DEO_ADDRESS, StaffIdentityCardPair } from './StaffIdentityCardPair4';
 import { ProtectedDocumentFrame } from './ProtectedDocumentFrame';
+import { SubmitFingerTap } from './SubmitFingerTap';
 import {
   ClassTeacherSignBlock,
   InkDarkenImg,
@@ -1588,10 +1589,11 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                  className="submit-finger-btn inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                 >
                   <Save className="w-4 h-4" />
                   <span>{submitting ? 'Submitting & Saving...' : 'Submit & Save Admission Form'}</span>
+                  <SubmitFingerTap disabled={submitting} />
                 </button>
               </div>
             </form>
@@ -2088,7 +2090,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                     type="button"
                     disabled={savingStuCard}
                     onClick={handleSaveStudentCardRequest}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                    className="submit-finger-btn inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                   >
                     <Save className="w-4 h-4" />
                     <span>
@@ -2098,6 +2100,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                         ? 'Update Student I-Card'
                         : 'Submit & Save Student I-Card'}
                     </span>
+                    <SubmitFingerTap disabled={savingStuCard} />
                   </button>
                   <DocumentExportButtons
                     compact
@@ -2434,7 +2437,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                     type="button"
                     disabled={savingStaffCard}
                     onClick={handleSaveStaffCardRequest}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                    className="submit-finger-btn inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                   >
                     <Save className="w-4 h-4" />
                     <span>
@@ -2444,6 +2447,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                         ? 'Update Staff I-Card'
                         : 'Submit & Save Staff I-Card'}
                     </span>
+                    <SubmitFingerTap disabled={savingStaffCard} />
                   </button>
                   <DocumentExportButtons
                     compact
@@ -2806,7 +2810,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                     type="button"
                     disabled={savingPrincipalCard}
                     onClick={handleSavePrincipalCardRequest}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
+                    className="submit-finger-btn inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] disabled:opacity-60"
                   >
                     <Save className="w-4 h-4" />
                     <span>
@@ -2816,6 +2820,7 @@ export const AdmissionAndIdSection: React.FC<AdmissionAndIdSectionProps> = ({
                         ? 'Update Principal I-Card'
                         : 'Register Principal & Save I-Card'}
                     </span>
+                    <SubmitFingerTap disabled={savingPrincipalCard} />
                   </button>
                   <DocumentExportButtons
                     compact

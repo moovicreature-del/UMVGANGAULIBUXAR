@@ -56,3 +56,48 @@
     opacity: 1 !important;
   }
 }
+
+/* Blinking Finger-Tap Submit Prompt */
+@keyframes fingerTapBlink {
+  0%, 100% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.08);
+  }
+  45% {
+    opacity: 0.35;
+    transform: translateY(1px) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-1px) scale(1.04);
+  }
+}
+
+@keyframes submitButtonBeacon {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.55), 0 4px 12px -2px rgba(21, 128, 61, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(251, 191, 36, 0), 0 6px 16px -2px rgba(21, 128, 61, 0.42);
+  }
+}
+
+.animate-finger-tap-blink {
+  animation: fingerTapBlink 1.05s ease-in-out infinite;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform, opacity;
+}
+
+.submit-finger-btn:not(:disabled) {
+  animation: submitButtonBeacon 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-finger-tap-blink,
+  .submit-finger-btn:not(:disabled) {
+    animation: none !important;
+  }
+}
+
