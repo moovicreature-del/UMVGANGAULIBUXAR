@@ -65,8 +65,8 @@ export const WebsiteShareModal: React.FC<WebsiteShareModalProps> = ({
     let active = true;
     QRCode.toDataURL(shareUrl, {
       width: 280,
-      margin: 1,
-      color: { dark: '#0F172A', light: '#FFFFFF' },
+      margin: 3,
+      color: { dark: '#000000', light: '#FFFFFF' },
     })
       .then((url) => {
         if (active) setQrDataUrl(url);

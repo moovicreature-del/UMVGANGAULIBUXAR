@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import QRCode from 'qrcode';
 import { Eye, EyeOff, Mail, MapPin, QrCode, ShieldCheck, UserCheck } from 'lucide-react';
 import { SchoolSettings } from '../types';
 import { encodeCode128B } from '../utils/code128Barcode';
 import { generatePdf417SvgDataUrl } from '../utils/pdf417Barcode';
+import { generateVerifiedQrDataUrl } from '../utils/reliableQr';
 import { resolvePrincipalName } from './PrincipalSignStampBlock';
 import {
   IcardRibbonCutSlot,
@@ -97,32 +97,37 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
     : rawCadre || 'District';
 
   const qrVerificationPayload = useMemo(() => {
+    const schoolShort = /uchch\s+madhyamik\s+vidyalaya.*gangauli/i.test(settings.schoolNameEn || '')
+      ? 'UMV Gangauli, Simri, Buxar'
+      : settings.schoolNameEn;
+    const bsebShort = settings.bsebCode
+      .replace(/Secondary:\s*/i, '')
+      .replace(/Sr\.\s*Secondary:\s*/i, '')
+      .replace(/\s*\|\s*/g, '/');
+
     const lines = [
       isPrincipalIdentity
         ? 'VERIFIED BIHAR GOVT PRINCIPAL I-CARD'
         : 'VERIFIED BIHAR GOVT STAFF I-CARD',
       `Status: ${isApproved ? 'ADMIN APPROVED & VERIFIED' : 'PENDING ADMIN APPROVAL'}`,
       `Name: ${card.name || 'Not Entered'}${card.nameHi ? ` (${card.nameHi})` : ''}`,
-      `Emp ID: ${staffCodeClean}`,
-      `Date of Birth: ${dobClean}`,
-      `Date of Joining: ${dojClean}`,
-      `Designation: ${displayDesignation}`,
+      `Emp ID: ${staffCodeClean} | PRAN: ${pranClean}`,
+      `DOB: ${dobClean} | DOJ: ${dojClean}`,
+      `Post: ${displayDesignation}`,
       `Cadre: ${displayCadre} | Subject: ${card.subject || 'General'}`,
-      `Blood Group: ${card.bloodGroup?.trim() || 'Not Specified'}`,
-      `Mobile: ${card.mobile || settings.phone}`,
-      ...(altMobileClean ? [`Alternate Mobile: ${altMobileClean}`] : []),
-      `School: ${settings.schoolNameEn}`,
-      `UDISE: ${settings.udiseCode} | BSEB: ${settings.bsebCode}`,
-      `Issuing Authority: ${
+      `Blood: ${card.bloodGroup?.trim() || 'NA'} | Mob: ${card.mobile || settings.phone}${
+        altMobileClean ? ` / ${altMobileClean}` : ''
+      }`,
+      `Email: ${emailClean}`,
+      `Address: ${correspondenceClean}`,
+      `School: ${schoolShort}`,
+      `UDISE: ${settings.udiseCode} | BSEB: ${bsebShort}`,
+      `Employer: DEO Office, Civil Lines, Buxar 802101`,
+      `Issued By: ${
         isPrincipalIdentity
-          ? `${DEFAULT_BEO_ISSUING_AUTHORITY_NAME} (BEO, Simri, Buxar)`
+          ? `${DEFAULT_BEO_ISSUING_AUTHORITY_NAME} (BEO, Simri)`
           : `${principalName} (Principal)`
       }`,
-      `PRAN No.: ${pranClean}`,
-      `Address: ${correspondenceClean}`,
-      `Email ID: ${emailClean}`,
-      `Employer: ${EMPLOYER_DEO_ADDRESS}`,
-      `Barcode Ref: ${staffCodeClean}`,
     ];
     return lines.join('\n');
   }, [
@@ -151,14 +156,10 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
 
   useEffect(() => {
     let active = true;
-    QRCode.toDataURL(qrVerificationPayload, {
-      width: 640,
-      margin: 3,
-      errorCorrectionLevel: qrVerificationPayload.length > 720 ? 'L' : 'M',
-      color: {
-        dark: '#000000',
-        light: '#FFFFFF',
-      },
+    generateVerifiedQrDataUrl(qrVerificationPayload, {
+      scale: 6,
+      margin: 4,
+      darkColor: '#000000',
     })
       .then((url) => {
         if (active) setQrDataUrl(url);
@@ -300,10 +301,10 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                     <img
                       src={qrDataUrl}
                       alt={`QR Verification Code for ${card.name || staffCodeClean}`}
-                      className="w-[74px] h-[74px] block"
+                      className="w-[80px] h-[80px] block"
                     />
                   ) : (
-                    <div className="w-[74px] h-[74px] flex items-center justify-center bg-[#F5F0E6] text-[8px] text-[#44403C]">
+                    <div className="w-[80px] h-[80px] flex items-center justify-center bg-[#F5F0E6] text-[8px] text-[#44403C]">
                       QR...
                     </div>
                   )}
@@ -427,40 +428,75 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
               </div>
             </div>
 
-            {/* Full-Data PDF417 2D Barcode Footer */}
-            <div className="px-3.5 py-2.5 min-h-[80px] border-t border-[#D6CEBE] bg-[#FBF9F5] flex flex-col items-center justify-center">
-              <div className="w-full bg-white border border-[#9E9382] rounded-lg px-2.5 py-2 flex flex-col items-center">
-                {pdf417BarcodeUrl ? (
-                  <img
-                    src={pdf417BarcodeUrl}
-                    alt={`PDF417 Verification Barcode for ${card.name || barcode.text}`}
-                    className="w-full max-w-[295px] h-auto block"
+            {/* Professional Full-Data PDF417 Digital Verification Barcode Panel */}
+            <div className="px-3 py-2.5 border-t border-[#D6CEBE] bg-[#FBF9F5]">
+              <div className="w-full rounded-lg border border-[#1E3A8A]/35 bg-white overflow-hidden shadow-xs">
+                <div className="bg-[#0F172A] text-white px-2.5 py-1 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 text-[8px] font-bold tracking-[0.12em] uppercase text-[#E2E8F0]">
+                    <ShieldCheck className="w-3 h-3 text-[#FDE68A] shrink-0" />
+                    <span>Digital Verification Barcode</span>
+                  </span>
+                  <span className="text-[8.5px] font-mono-tabular font-bold tracking-wider text-[#FDE68A] shrink-0">
+                    ID: {barcode.text}
+                  </span>
+                </div>
+
+                <div className="relative bg-white px-3 py-2 flex items-center justify-center">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1 left-1.5 w-2.5 h-2.5 border-t-[1.5px] border-l-[1.5px] border-[#1E3A8A]/55"
                   />
-                ) : (
-                  <svg
-                    viewBox={`0 0 ${barcode.totalModules} 44`}
-                    preserveAspectRatio="none"
-                    shapeRendering="crispEdges"
-                    role="img"
-                    aria-label={`Code 128 Barcode for ${barcode.text}`}
-                    className="w-full max-w-[260px] h-10"
-                  >
-                    <rect x="0" y="0" width={barcode.totalModules} height="44" fill="#FFFFFF" />
-                    {barcode.bars.map((bar, idx) => (
-                      <rect
-                        key={idx}
-                        x={bar.x}
-                        y="2"
-                        width={bar.width}
-                        height="40"
-                        fill="#000000"
-                      />
-                    ))}
-                  </svg>
-                )}
-                <p className="text-[10.5px] font-mono-tabular font-bold tracking-[0.2em] text-[#0F172A] mt-1">
-                  EMP ID: {barcode.text}
-                </p>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1 right-1.5 w-2.5 h-2.5 border-t-[1.5px] border-r-[1.5px] border-[#1E3A8A]/55"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-1 left-1.5 w-2.5 h-2.5 border-b-[1.5px] border-l-[1.5px] border-[#1E3A8A]/55"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-1 right-1.5 w-2.5 h-2.5 border-b-[1.5px] border-r-[1.5px] border-[#1E3A8A]/55"
+                  />
+
+                  {pdf417BarcodeUrl ? (
+                    <img
+                      src={pdf417BarcodeUrl}
+                      alt={`PDF417 Verification Barcode for ${card.name || barcode.text}`}
+                      className="w-full max-w-[295px] h-auto block"
+                    />
+                  ) : (
+                    <svg
+                      viewBox={`0 0 ${barcode.totalModules} 44`}
+                      preserveAspectRatio="none"
+                      shapeRendering="crispEdges"
+                      role="img"
+                      aria-label={`Code 128 Barcode for ${barcode.text}`}
+                      className="w-full max-w-[260px] h-10"
+                    >
+                      <rect x="0" y="0" width={barcode.totalModules} height="44" fill="#FFFFFF" />
+                      {barcode.bars.map((bar, idx) => (
+                        <rect
+                          key={idx}
+                          x={bar.x}
+                          y="2"
+                          width={bar.width}
+                          height="40"
+                          fill="#000000"
+                        />
+                      ))}
+                    </svg>
+                  )}
+                </div>
+
+                <div className="bg-[#F8FAFC] border-t border-[#E2E8F0] px-2.5 py-1 flex items-center justify-between gap-2 text-[8px] font-mono-tabular text-[#0F172A]">
+                  <span className="font-bold uppercase truncate">
+                    {card.name || 'STAFF MEMBER'} · {displayDesignation}
+                  </span>
+                  <span className="font-semibold text-[#1E3A8A] shrink-0">
+                    DOJ: {dojClean} · {card.bloodGroup?.trim() || '—'}
+                  </span>
+                </div>
               </div>
             </div>
           </div>

@@ -44,29 +44,28 @@ export function buildStudentIcardQrPayload(
       : 'PENDING ADMIN APPROVAL';
 
   const lines = [
-    'VERIFIED BIHAR GOVT SCHOOL STUDENT I-CARD',
+    'VERIFIED BIHAR GOVT STUDENT I-CARD',
     `Status: ${statusText}`,
     `School: ${settings.schoolNameEn}`,
-    `UDISE: ${settings.udiseCode} | BSEB Code: ${settings.bsebCode}`,
+    `UDISE: ${settings.udiseCode} | BSEB: ${settings.bsebCode}`,
     `Session: ${student.academicYear || '2026-27'}`,
-    '--- STUDENT DETAILS ---',
-    `Student Name: ${student.studentName?.trim() || 'Not Entered'}`,
-    `Class & Stream: ${student.className || '—'} (${student.stream?.trim() || 'General'})`,
-    `Roll No: ${student.rollNo?.trim() || '—'}`,
-    `Admission No: ${student.admissionNo?.trim() || '—'}`,
-    `Father's Name: ${student.fatherName?.trim() || '—'}`,
-    ...(student.motherName?.trim() ? [`Mother's Name: ${student.motherName.trim()}`] : []),
-    `Date of Birth: ${student.dob?.trim() || '—'}`,
+    `Name: ${student.studentName?.trim() || 'Not Entered'}`,
+    `Class: ${student.className || '-'} (${student.stream?.trim() || 'General'}) | Roll: ${
+      student.rollNo?.trim() || '-'
+    }`,
+    `Adm No: ${student.admissionNo?.trim() || '-'}`,
+    `Father: ${student.fatherName?.trim() || '-'}`,
+    ...(student.motherName?.trim() ? [`Mother: ${student.motherName.trim()}`] : []),
+    `DOB: ${student.dob?.trim() || '-'} | Blood: ${student.bloodGroup?.trim() || 'NA'}`,
     ...(student.gender?.trim() ? [`Gender: ${student.gender.trim()}`] : []),
     ...(student.category?.trim() ? [`Category: ${student.category.trim()}`] : []),
-    `Blood Group: ${student.bloodGroup?.trim() || 'Not Specified'}`,
-    `Mobile No: ${student.phone?.trim() || '—'}`,
-    ...(student.alternatePhone?.trim() ? [`Alternate Mobile: ${student.alternatePhone.trim()}`] : []),
-    ...(student.email?.trim() ? [`Email ID: ${student.email.trim()}`] : []),
-    `Address: ${student.address?.trim() || settings.address}`,
-    '--- SIGNATORIES ---',
+    `Mob: ${student.phone?.trim() || '-'}${
+      student.alternatePhone?.trim() ? ` / ${student.alternatePhone.trim()}` : ''
+    }`,
+    ...(student.email?.trim() ? [`Email: ${student.email.trim()}`] : []),
+    `Addr: ${student.address?.trim() || settings.address}`,
     `Class Teacher: ${classTeacherName}`,
-    `Issuing Authority: ${principalName} (Principal)`,
+    `Issued By: ${principalName} (Principal)`,
   ];
   return lines.join('\n');
 }
@@ -113,31 +112,26 @@ export function buildAdmissionFormQrPayload(
     : 'OFFICIAL SCHOOL ADMISSION RECORD';
 
   const lines = [
-    options?.docTitle || 'VERIFIED BIHAR GOVT SCHOOL ADMISSION FORM',
+    options?.docTitle || 'VERIFIED BIHAR GOVT ADMISSION FORM',
     `Status: ${statusText}`,
-    `School: ${settings.schoolNameEn} (${settings.schoolNameHi})`,
-    `UDISE: ${settings.udiseCode} | BSEB Code: ${settings.bsebCode}`,
+    `School: ${settings.schoolNameEn}`,
+    `UDISE: ${settings.udiseCode} | BSEB: ${settings.bsebCode}`,
     `Session: ${form.academicYear || '2026-27'}`,
-    '--- APPLICANT DETAILS ---',
-    `Application / Adm No: ${form.admissionNo?.trim() || 'New Application'}`,
-    `Student Name: ${form.studentName?.trim() || 'Not Entered'}`,
-    `Class & Stream: ${form.className} (${form.stream?.trim() || 'General'})`,
-    ...(form.rollNo?.trim() ? [`Roll No: ${form.rollNo.trim()}`] : []),
-    `Father's Name: ${form.fatherName?.trim() || '—'}`,
-    `Mother's Name: ${form.motherName?.trim() || '—'}`,
-    `Date of Birth: ${form.dob?.trim() || '—'}`,
-    `Gender: ${form.gender || '—'}`,
-    `Category: ${form.category || '—'}`,
-    `Blood Group: ${form.bloodGroup?.trim() || 'Not Specified'}`,
-    `Mobile Number: ${form.phone?.trim() || '—'}`,
-    ...(form.alternatePhone?.trim() ? [`Alternate Mobile: ${form.alternatePhone.trim()}`] : []),
-    ...(form.email?.trim() ? [`Email ID: ${form.email.trim()}`] : []),
-    ...(form.apaarId?.trim() ? [`APAAR ID: ${form.apaarId.trim()}`] : []),
+    `Adm No: ${form.admissionNo?.trim() || 'New Application'}`,
+    `Name: ${form.studentName?.trim() || 'Not Entered'}`,
+    `Class: ${form.className} (${form.stream?.trim() || 'General'})${
+      form.rollNo?.trim() ? ` | Roll: ${form.rollNo.trim()}` : ''
+    }`,
+    `Father: ${form.fatherName?.trim() || '-'} | Mother: ${form.motherName?.trim() || '-'}`,
+    `DOB: ${form.dob?.trim() || '-'} | ${form.gender || '-'} | ${form.category || '-'}`,
+    `Blood: ${form.bloodGroup?.trim() || 'NA'} | Mob: ${form.phone?.trim() || '-'}${
+      form.alternatePhone?.trim() ? ` / ${form.alternatePhone.trim()}` : ''
+    }`,
+    ...(form.email?.trim() ? [`Email: ${form.email.trim()}`] : []),
+    ...(form.apaarId?.trim() ? [`APAAR: ${form.apaarId.trim()}`] : []),
     ...(form.aadharLast4?.trim() ? [`Aadhaar Last 4: ${form.aadharLast4.trim()}`] : []),
-    `Address: ${form.address?.trim() || settings.address}`,
-    '--- SIGNATORIES ---',
-    `Class Teacher / Incharge: ${classTeacherName}`,
-    `Issuing Authority: ${principalName} (Principal)`,
+    `Addr: ${form.address?.trim() || settings.address}`,
+    `Incharge: ${classTeacherName} | Principal: ${principalName}`,
   ];
   return lines.join('\n');
 }
@@ -158,30 +152,28 @@ export function buildCertificateQrPayload(
       : 'OFFICIAL SCHOOL CERTIFICATE';
 
   const lines = [
-    'VERIFIED BIHAR GOVT SCHOOL APPRECIATION CERTIFICATE',
+    'VERIFIED BIHAR GOVT APPRECIATION CERTIFICATE',
     `Status: ${statusText}`,
-    `School: ${settings.schoolNameEn} (${settings.schoolNameHi})`,
-    `Address: ${settings.address}`,
-    `UDISE: ${settings.udiseCode} | BSEB Code: ${settings.bsebCode}`,
-    '--- CERTIFICATE DETAILS ---',
-    `Certificate No: ${cert.certificateNo || '—'}`,
-    `Session: ${cert.session || '2026-27'} | Issue Date: ${cert.issueDate || '—'}`,
-    `Honour Category: ${cert.recipientRole}`,
-    `Recipient Name: ${cert.recipientName?.trim() || 'Not Entered'}${
+    `School: ${settings.schoolNameEn}`,
+    `UDISE: ${settings.udiseCode} | BSEB: ${settings.bsebCode}`,
+    `Cert No: ${cert.certificateNo || '-'} | Session: ${cert.session || '2026-27'} | Date: ${
+      cert.issueDate || '-'
+    }`,
+    `Category: ${cert.recipientRole}`,
+    `Recipient: ${cert.recipientName?.trim() || 'Not Entered'}${
       cert.recipientNameHi?.trim() ? ` (${cert.recipientNameHi.trim()})` : ''
     }`,
-    `Class / Designation: ${cert.designationOrClass?.trim() || '—'}`,
-    ...(cert.mobile?.trim() ? [`Mobile: ${cert.mobile.trim()}`] : []),
-    ...(cert.alternateMobile?.trim() ? [`Alternate Mobile: ${cert.alternateMobile.trim()}`] : []),
+    `Class/Post: ${cert.designationOrClass?.trim() || '-'}`,
+    ...(cert.mobile?.trim()
+      ? [`Mob: ${cert.mobile.trim()}${cert.alternateMobile?.trim() ? ` / ${cert.alternateMobile.trim()}` : ''}`]
+      : []),
     ...(cert.email?.trim() ? [`Email: ${cert.email.trim()}`] : []),
-    `Award Title: ${cert.awardTitle?.trim() || '—'}${
-      cert.awardTitleHi?.trim() ? ` (${cert.awardTitleHi.trim()})` : ''
-    }`,
-    `Occasion: ${cert.occasion?.trim() || '—'}`,
-    `Citation: ${cert.citation?.trim() || '—'}`,
-    '--- SIGNATORIES ---',
-    `${cert.signatoryLeftLabel || 'Coordinator / Class Teacher'}: ${classTeacherName}`,
-    `${cert.signatoryRightLabel || 'Issuing Authority · Principal'}: ${principalName}`,
+    `Award: ${cert.awardTitle?.trim() || '-'}`,
+    `Occasion: ${cert.occasion?.trim() || '-'}`,
+    `Citation: ${cert.citation?.trim() || '-'}`,
+    `${cert.signatoryLeftLabel || 'Coordinator'}: ${classTeacherName} | ${
+      cert.signatoryRightLabel || 'Principal'
+    }: ${principalName}`,
   ];
   return lines.join('\n');
 }
@@ -235,29 +227,23 @@ export function buildMarksheetQrPayload(
   );
 
   const lines = [
-    'VERIFIED BIHAR GOVT SCHOOL STATEMENT OF MARKS',
+    'VERIFIED BIHAR GOVT STATEMENT OF MARKS',
     `Status: ${statusText}`,
-    `School: ${settings.schoolNameEn} (${settings.schoolNameHi})`,
-    `UDISE: ${settings.udiseCode} | BSEB Roll Code: ${ms.rollCode}`,
+    `School: ${settings.schoolNameEn}`,
+    `UDISE: ${settings.udiseCode} | Roll Code: ${ms.rollCode}`,
     `Exam: ${ms.examName} | Session: ${ms.session}`,
-    '--- STUDENT DETAILS ---',
-    `Student Name: ${ms.studentName?.trim() || 'Not Entered'}`,
-    `Roll Code / Roll No: ${ms.rollCode} / ${ms.rollNo || '—'}`,
-    `Registration No: ${ms.registrationNo?.trim() || '—'}`,
-    `Class & Stream: ${ms.className} (${ms.stream || 'General'})`,
-    `Father's Name: ${ms.fatherName?.trim() || '—'}`,
-    `Mother's Name: ${ms.motherName?.trim() || '—'}`,
-    ...(ms.mobile?.trim() ? [`Mobile: ${ms.mobile.trim()}`] : []),
-    ...(ms.alternateMobile?.trim() ? [`Alternate Mobile: ${ms.alternateMobile.trim()}`] : []),
+    `Student: ${ms.studentName?.trim() || 'Not Entered'} | Roll No: ${ms.rollNo || '-'}`,
+    `Reg No: ${ms.registrationNo?.trim() || '-'} | Class: ${ms.className} (${
+      ms.stream || 'General'
+    })`,
+    `Father: ${ms.fatherName?.trim() || '-'} | Mother: ${ms.motherName?.trim() || '-'}`,
+    ...(ms.mobile?.trim()
+      ? [`Mob: ${ms.mobile.trim()}${ms.alternateMobile?.trim() ? ` / ${ms.alternateMobile.trim()}` : ''}`]
+      : []),
     ...(ms.email?.trim() ? [`Email: ${ms.email.trim()}`] : []),
-    '--- SUBJECT MARKS ---',
     ...subjectLines,
-    '--- RESULT SUMMARY ---',
-    `Aggregate Marks: ${ms.totalObtained} / ${ms.totalMax}`,
-    `Percentage: ${ms.percentage}% | Division: ${ms.division} | Result: ${ms.resultStatus}`,
-    `Date of Issue: ${new Date().toLocaleDateString('en-IN')}`,
-    `Class Teacher: ${classTeacherName}`,
-    `Issuing Authority: ${principalName} (Principal)`,
+    `Total: ${ms.totalObtained}/${ms.totalMax} (${ms.percentage}%) | Div: ${ms.division} | ${ms.resultStatus}`,
+    `Issued: ${new Date().toLocaleDateString('en-IN')} | Teacher: ${classTeacherName} | Principal: ${principalName}`,
   ];
   return lines.join('\n');
 }

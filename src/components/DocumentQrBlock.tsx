@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
 import { Eye, EyeOff, QrCode, ShieldCheck } from 'lucide-react';
+import { generateVerifiedQrDataUrl } from '../utils/reliableQr';
 
 interface DocumentQrBlockProps {
   payload: string;
@@ -25,15 +25,10 @@ export const DocumentQrBlock: React.FC<DocumentQrBlockProps> = ({
 
   useEffect(() => {
     let active = true;
-    const errorLevel = payload.length > 720 ? 'L' : 'M';
-    QRCode.toDataURL(payload, {
-      width: Math.max(640, sizePx * 10),
-      margin: 3,
-      errorCorrectionLevel: errorLevel,
-      color: {
-        dark: '#000000',
-        light: '#FFFFFF',
-      },
+    generateVerifiedQrDataUrl(payload, {
+      scale: 6,
+      margin: 4,
+      darkColor: '#000000',
     })
       .then((url) => {
         if (active) setQrDataUrl(url);
@@ -45,7 +40,7 @@ export const DocumentQrBlock: React.FC<DocumentQrBlockProps> = ({
     return () => {
       active = false;
     };
-  }, [payload, sizePx]);
+  }, [payload]);
 
   return (
     <div className={`flex flex-col items-center shrink-0 select-none ${className}`}>
