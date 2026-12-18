@@ -181,7 +181,7 @@ export const StudentIdentityCard: React.FC<StudentIdentityCardProps> = ({
         />
         <DocumentQrBlock
           payload={qrPayload}
-          sizePx={46}
+          sizePx={52}
           alt={`QR Verification Code for ${student.studentName || student.admissionNo}`}
           borderColor="#1E3A8A"
           accentColor="#1E3A8A"

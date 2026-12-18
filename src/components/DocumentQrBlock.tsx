@@ -25,7 +25,7 @@ export const DocumentQrBlock: React.FC<DocumentQrBlockProps> = ({
 
   useEffect(() => {
     let active = true;
-    const errorLevel = payload.length > 1050 ? 'L' : 'M';
+    const errorLevel = payload.length > 400 ? 'L' : 'M';
     QRCode.toDataURL(payload, {
       width: Math.max(640, sizePx * 10),
       margin: 1,

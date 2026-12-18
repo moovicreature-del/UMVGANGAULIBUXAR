@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { Eye, EyeOff, Mail, MapPin, QrCode, ShieldCheck, UserCheck } from 'lucide-react';
 import { SchoolSettings } from '../types';
 import { encodeCode128B } from '../utils/code128Barcode';
+import { generatePdf417SvgDataUrl } from '../utils/pdf417Barcode';
 import { resolvePrincipalName } from './PrincipalSignStampBlock';
 import {
   IcardRibbonCutSlot,
@@ -156,7 +157,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
     QRCode.toDataURL(qrVerificationPayload, {
       width: 640,
       margin: 1,
-      errorCorrectionLevel: 'M',
+      errorCorrectionLevel: qrVerificationPayload.length > 400 ? 'L' : 'M',
       color: {
         dark: '#000000',
         light: '#FFFFFF',
@@ -174,6 +175,10 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
   }, [qrVerificationPayload]);
 
   const barcode = useMemo(() => encodeCode128B(staffCodeClean), [staffCodeClean]);
+  const pdf417BarcodeUrl = useMemo(
+    () => generatePdf417SvgDataUrl(qrVerificationPayload),
+    [qrVerificationPayload]
+  );
 
   return (
     <div className="w-full space-y-4">
@@ -299,10 +304,10 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                       src={qrDataUrl}
                       alt={`QR Verification Code for ${card.name || staffCodeClean}`}
                       style={{ imageRendering: 'pixelated' }}
-                      className="w-[46px] h-[46px] block"
+                      className="w-[54px] h-[54px] block"
                     />
                   ) : (
-                    <div className="w-[46px] h-[46px] flex items-center justify-center bg-[#F5F0E6] text-[8px] text-[#44403C]">
+                    <div className="w-[54px] h-[54px] flex items-center justify-center bg-[#F5F0E6] text-[8px] text-[#44403C]">
                       QR...
                     </div>
                   )}
@@ -420,37 +425,46 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                 </div>
 
                 <p className="text-[10px] font-medium text-[#292524] leading-snug border-t border-dashed border-[#9E9382] pt-2">
-                  Scan the QR code to verify official card details including PRAN No. and Date of
-                  Joining. If found, return to {settings.schoolNameEn} or DEO Office, Buxar.
+                  Scan QR or Barcode to verify all official card details including PRAN No. and Date
+                  of Joining. If found, return to {settings.schoolNameEn} or DEO Office, Buxar.
                 </p>
               </div>
             </div>
 
-            {/* Real Code-128 Barcode Footer */}
+            {/* Full-Data PDF417 2D Barcode Footer */}
             <div className="px-3.5 py-2.5 min-h-[80px] border-t border-[#D6CEBE] bg-[#FBF9F5] flex flex-col items-center justify-center">
-              <div className="w-full bg-white border border-[#9E9382] rounded-lg px-3 py-2 flex flex-col items-center">
-                <svg
-                  viewBox={`0 0 ${barcode.totalModules} 44`}
-                  preserveAspectRatio="none"
-                  shapeRendering="crispEdges"
-                  role="img"
-                  aria-label={`Code 128 Barcode for ${barcode.text}`}
-                  className="w-full max-w-[260px] h-10"
-                >
-                  <rect x="0" y="0" width={barcode.totalModules} height="44" fill="#FFFFFF" />
-                  {barcode.bars.map((bar, idx) => (
-                    <rect
-                      key={idx}
-                      x={bar.x}
-                      y="2"
-                      width={bar.width}
-                      height="40"
-                      fill="#000000"
-                    />
-                  ))}
-                </svg>
-                <p className="text-[11px] font-mono-tabular font-bold tracking-[0.22em] text-[#0F172A] mt-1">
-                  {barcode.text}
+              <div className="w-full bg-white border border-[#9E9382] rounded-lg px-2.5 py-2 flex flex-col items-center">
+                {pdf417BarcodeUrl ? (
+                  <img
+                    src={pdf417BarcodeUrl}
+                    alt={`PDF417 Verification Barcode for ${card.name || barcode.text}`}
+                    style={{ imageRendering: 'pixelated' }}
+                    className="w-full max-w-[300px] h-auto block"
+                  />
+                ) : (
+                  <svg
+                    viewBox={`0 0 ${barcode.totalModules} 44`}
+                    preserveAspectRatio="none"
+                    shapeRendering="crispEdges"
+                    role="img"
+                    aria-label={`Code 128 Barcode for ${barcode.text}`}
+                    className="w-full max-w-[260px] h-10"
+                  >
+                    <rect x="0" y="0" width={barcode.totalModules} height="44" fill="#FFFFFF" />
+                    {barcode.bars.map((bar, idx) => (
+                      <rect
+                        key={idx}
+                        x={bar.x}
+                        y="2"
+                        width={bar.width}
+                        height="40"
+                        fill="#000000"
+                      />
+                    ))}
+                  </svg>
+                )}
+                <p className="text-[10.5px] font-mono-tabular font-bold tracking-[0.2em] text-[#0F172A] mt-1">
+                  EMP ID: {barcode.text}
                 </p>
               </div>
             </div>
@@ -463,7 +477,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#1E3A8A]">
             <QrCode className="w-4 h-4 shrink-0" />
-            <span>Front QR &amp; Back Code-128 Barcode Live Verification Ready</span>
+            <span>Front QR &amp; Back PDF417 Barcode Live Verification Ready</span>
           </div>
           <button
             type="button"
