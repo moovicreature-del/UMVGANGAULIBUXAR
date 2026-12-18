@@ -9,6 +9,7 @@ import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
 import {
   IcardClassTeacherSignBlock,
   IcardRibbonCutSlot,
+  IcardSchoolMastheadTitle,
   IcardSignStampBlock,
 } from './IcardDesignElements';
 import { SchoolLogoEmblem } from './SchoolLogoEmblem';
@@ -68,18 +69,22 @@ export const StudentIdentityCard: React.FC<StudentIdentityCardProps> = ({
     >
       <div>
         <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
-        <div className="bg-[#1E3A8A] text-white px-3.5 py-3 flex items-center gap-3">
+        <div className="bg-[#1E3A8A] text-white px-2.5 py-2.5 flex items-center gap-2">
           <SchoolLogoEmblem
             src={DEFAULT_ICARD_LOGO}
             alt="Shiksha Vibhag Bihar Official I-Card Logo"
             variant="icard-front"
           />
-          <div className="min-w-0 flex-1 text-left space-y-0.5">
-            <p className="text-[9px] font-semibold uppercase tracking-widest text-[#FDE68A]">
+          <div className="min-w-0 flex-1 flex flex-col items-center justify-center text-center space-y-0.5">
+            <p className="text-[8px] font-semibold uppercase tracking-[0.12em] text-[#FDE68A]">
               Govt. of Bihar · Education Department
             </p>
-            <h3 className="text-[11px] font-bold leading-tight text-white">{settings.schoolNameEn}</h3>
-            <p className="text-[10px] font-semibold text-[#EEF2FF]">{settings.schoolNameHi}</p>
+            <IcardSchoolMastheadTitle
+              schoolNameEn={settings.schoolNameEn}
+              schoolNameHi={settings.schoolNameHi}
+              subtitleColorClass="text-[#EEF2FF]"
+              hindiColorClass="text-[#DBEAFE]"
+            />
           </div>
         </div>
 

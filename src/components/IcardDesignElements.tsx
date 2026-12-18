@@ -155,3 +155,47 @@ export const IcardClassTeacherSignBlock: React.FC<{
     </div>
   );
 };
+
+/**
+ * Shared I-Card masthead school title:
+ * Renders "UCHCH MADHYAMIK VIDYALAYA" prominently in larger bold typography
+ * with "Vill. Gangauli, Block Simri, Dist. Buxar" directly underneath in smaller crisp font.
+ */
+export const IcardSchoolMastheadTitle: React.FC<{
+  schoolNameEn: string;
+  schoolNameHi?: string;
+  subtitleColorClass?: string;
+  hindiColorClass?: string;
+}> = ({
+  schoolNameEn,
+  schoolNameHi,
+  subtitleColorClass = 'text-[#EEF2FF]',
+  hindiColorClass = 'text-[#E0E7FF]',
+}) => {
+  const cleanEn = (schoolNameEn || '').trim();
+  const match = cleanEn.match(/^(uchch\s+madhyamik\s+vidyalaya)\b[\s,.-]*(.*)$/i);
+  const mainTitle = match ? 'UCHCH MADHYAMIK VIDYALAYA' : cleanEn || 'UCHCH MADHYAMIK VIDYALAYA';
+  const rawLoc = match ? match[2].trim() : '';
+  const subLocation =
+    !rawLoc || /gangauli.*simri.*buxar/i.test(rawLoc)
+      ? 'Vill. Gangauli, Block Simri, Dist. Buxar'
+      : rawLoc;
+
+  return (
+    <div className="w-full flex flex-col items-center text-center space-y-0.5">
+      <h3 className="text-[12px] sm:text-[12.5px] font-extrabold leading-[1.15] tracking-tight text-white uppercase">
+        {mainTitle}
+      </h3>
+      <p className={`text-[9.5px] font-semibold leading-tight tracking-normal ${subtitleColorClass}`}>
+        {subLocation}
+      </p>
+      {schoolNameHi && (
+        <p className={`text-[9px] font-medium leading-tight opacity-95 ${hindiColorClass}`}>
+          {schoolNameHi}
+        </p>
+      )}
+    </div>
+  );
+};
+
+

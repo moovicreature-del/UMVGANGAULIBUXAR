@@ -4,7 +4,11 @@ import { Eye, EyeOff, Mail, MapPin, QrCode, ShieldCheck, UserCheck } from 'lucid
 import { SchoolSettings } from '../types';
 import { encodeCode128B } from '../utils/code128Barcode';
 import { resolvePrincipalName } from './PrincipalSignStampBlock';
-import { IcardRibbonCutSlot, IcardSignStampBlock } from './IcardDesignElements';
+import {
+  IcardRibbonCutSlot,
+  IcardSchoolMastheadTitle,
+  IcardSignStampBlock,
+} from './IcardDesignElements';
 import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 import { DEFAULT_ICARD_LOGO } from '../data/logoDefaults';
 import {
@@ -191,29 +195,31 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
               <IcardRibbonCutSlot accentBorderColor="#9A3412" />
 
               {/* School Masthead */}
-              <div className="bg-[#9A3412] text-white px-3.5 py-2.5 flex items-center gap-3">
+              <div className="bg-[#9A3412] text-white px-2.5 py-2.5 min-h-[86px] flex items-center gap-2">
                 <SchoolLogoEmblem
                   src={DEFAULT_ICARD_LOGO}
                   alt="Shiksha Vibhag Bihar Official I-Card Logo"
                   variant="icard-front"
                 />
-                <div className="min-w-0 flex-1 text-left space-y-0.5">
-                  <p className="text-[8.5px] font-semibold uppercase tracking-widest text-[#FDE68A]">
+                <div className="min-w-0 flex-1 flex flex-col items-center justify-center text-center space-y-0.5">
+                  <p className="text-[8px] font-semibold uppercase tracking-[0.12em] text-[#FDE68A]">
                     Department of Education · Govt. of Bihar
                   </p>
-                  <h3 className="text-[10.5px] font-bold leading-tight text-white">
-                    {settings.schoolNameEn}
-                  </h3>
-                  <p className="text-[9.5px] font-semibold text-[#FFEDD5]">{settings.schoolNameHi}</p>
+                  <IcardSchoolMastheadTitle
+                    schoolNameEn={settings.schoolNameEn}
+                    schoolNameHi={settings.schoolNameHi}
+                    subtitleColorClass="text-[#FFEDD5]"
+                    hindiColorClass="text-[#FED7AA]"
+                  />
                 </div>
               </div>
 
-              <div className="bg-[#1C1917] text-white text-center py-1 text-[10.5px] font-bold tracking-wider uppercase flex items-center justify-center gap-1.5">
-                <UserCheck className="w-3.5 h-3.5 text-[#FDE68A]" />
+              <div className="bg-[#1C1917] text-white text-center px-2 py-1 min-h-[28px] text-[10.5px] font-bold tracking-wider uppercase flex items-center justify-center gap-1.5">
+                <UserCheck className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
                 <span>
                   {isPrincipalIdentity
-                    ? 'Official Principal Identity Card · Front'
-                    : 'Official Staff Identity Card · Front'}
+                    ? 'Official Principal Identity Card'
+                    : 'Official Staff Identity Card'}
                 </span>
               </div>
 
@@ -239,45 +245,53 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                   </p>
                 </div>
 
-                <dl className="w-full text-[11px] space-y-1 border-t border-[#D6CEBE] pt-2">
-                  <div className="flex justify-between gap-2">
-                    <dt className="font-medium text-[#44403C]">Employee ID:</dt>
-                    <dd className="font-bold font-mono-tabular text-[#0F172A]">
+                <dl className="w-full text-[11px] space-y-1.5 border-t border-[#D6CEBE] pt-2.5">
+                  <div className="flex justify-between items-baseline gap-2">
+                    <dt className="font-medium text-[#44403C] shrink-0">Employee ID:</dt>
+                    <dd className="font-bold font-mono-tabular text-[#0F172A] text-right">
                       {staffCodeClean}
                     </dd>
                   </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="font-medium text-[#44403C]">Date of Birth:</dt>
-                    <dd className="font-semibold font-mono-tabular text-[#0F172A]">{dobClean}</dd>
+                  <div className="flex justify-between items-baseline gap-2">
+                    <dt className="font-medium text-[#44403C] shrink-0">Date of Birth:</dt>
+                    <dd className="font-semibold font-mono-tabular text-[#0F172A] text-right">
+                      {dobClean}
+                    </dd>
                   </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="font-medium text-[#44403C]">Date of Joining:</dt>
-                    <dd className="font-bold font-mono-tabular text-[#0F172A]">{dojClean}</dd>
+                  <div className="flex justify-between items-baseline gap-2">
+                    <dt className="font-medium text-[#44403C] shrink-0">Date of Joining:</dt>
+                    <dd className="font-bold font-mono-tabular text-[#0F172A] text-right">
+                      {dojClean}
+                    </dd>
                   </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="font-medium text-[#44403C]">Cadre:</dt>
-                    <dd className="font-semibold text-[#0F172A]">{displayCadre}</dd>
+                  <div className="flex justify-between items-baseline gap-2">
+                    <dt className="font-medium text-[#44403C] shrink-0">Cadre:</dt>
+                    <dd className="font-semibold text-[#0F172A] text-right">{displayCadre}</dd>
                   </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="font-medium text-[#44403C]">Subject:</dt>
+                  <div className="flex justify-between items-baseline gap-2">
+                    <dt className="font-medium text-[#44403C] shrink-0">Subject:</dt>
                     <dd className="font-semibold text-[#0F172A] text-right">
                       {card.subject || '—'}
                     </dd>
                   </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="font-medium text-[#44403C]">Blood Group:</dt>
-                    <dd className="font-bold text-[#9A3412]">{card.bloodGroup?.trim() || '—'}</dd>
+                  <div className="flex justify-between items-baseline gap-2">
+                    <dt className="font-medium text-[#44403C] shrink-0">Blood Group:</dt>
+                    <dd className="font-bold text-[#9A3412] text-right">
+                      {card.bloodGroup?.trim() || '—'}
+                    </dd>
                   </div>
-                  <div className="flex justify-between gap-2">
-                    <dt className="font-medium text-[#44403C]">Mobile No.:</dt>
-                    <dd className="font-semibold font-mono-tabular text-[#0F172A]">{card.mobile}</dd>
+                  <div className="flex justify-between items-baseline gap-2">
+                    <dt className="font-medium text-[#44403C] shrink-0">Mobile No.:</dt>
+                    <dd className="font-semibold font-mono-tabular text-[#0F172A] text-right">
+                      {card.mobile}
+                    </dd>
                   </div>
                 </dl>
               </div>
             </div>
 
             {/* Front Footer: Smaller Verification QR Code + Principal Signature Above Smaller School Stamp */}
-            <div className="px-3.5 pb-2.5 pt-2 border-t border-[#D6CEBE] bg-[#FBF9F5] flex items-end justify-between gap-2">
+            <div className="px-3.5 py-2.5 min-h-[80px] border-t border-[#D6CEBE] bg-[#FBF9F5] flex items-end justify-between gap-2">
               <div className="flex flex-col items-center shrink-0">
                 <div className="p-0.5 bg-white border border-[#9E9382] rounded">
                   {qrDataUrl ? (
@@ -321,28 +335,28 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
               <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
 
               {/* Back Header */}
-              <div className="bg-[#1E3A8A] text-white px-3.5 py-2.5 flex items-center gap-3">
+              <div className="bg-[#1E3A8A] text-white px-2.5 py-2.5 min-h-[86px] flex items-center gap-2">
                 <SchoolLogoEmblem
                   src={DEFAULT_ICARD_LOGO}
                   alt="Shiksha Vibhag Bihar Official I-Card Logo"
-                  variant="icard-back"
+                  variant="icard-front"
                 />
-                <div className="min-w-0 flex-1 text-left space-y-0.5">
-                  <p className="text-[8.5px] font-semibold uppercase tracking-widest text-[#FDE68A]">
+                <div className="min-w-0 flex-1 flex flex-col items-center justify-center text-center space-y-0.5">
+                  <p className="text-[8px] font-semibold uppercase tracking-[0.12em] text-[#FDE68A]">
                     Verification &amp; Address Record
                   </p>
-                  <h3 className="text-[11px] font-bold leading-tight text-white">
+                  <h3 className="text-[12px] sm:text-[12.5px] font-extrabold leading-[1.15] tracking-tight text-white uppercase">
                     {isPrincipalIdentity
-                      ? 'PRINCIPAL IDENTITY CARD — BACK SIDE'
-                      : 'STAFF IDENTITY CARD — BACK SIDE'}
+                      ? 'OFFICIAL PRINCIPAL IDENTITY CARD'
+                      : 'OFFICIAL STAFF IDENTITY CARD'}
                   </h3>
-                  <p className="text-[9.5px] font-semibold text-[#EEF2FF]">
+                  <p className="text-[9.5px] font-semibold leading-tight text-[#EEF2FF]">
                     कार्यालय, पत्राचार एवं नियोक्ता विवरण
                   </p>
                 </div>
               </div>
 
-              <div className="bg-[#9A3412] text-white text-center py-1 text-[10px] font-bold tracking-wider uppercase">
+              <div className="bg-[#9A3412] text-white text-center px-2 py-1 min-h-[28px] text-[10px] font-bold tracking-wider uppercase flex items-center justify-center">
                 UDISE Code: {settings.udiseCode} · BSEB Code: {settings.bsebCode}
               </div>
 
@@ -406,15 +420,14 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                 </div>
 
                 <p className="text-[10px] font-medium text-[#292524] leading-snug border-t border-dashed border-[#9E9382] pt-2">
-                  Scan the QR code on the front side to verify full Front &amp; Back card details
-                  including PRAN No. and Date of Joining. If found, return to{' '}
-                  {settings.schoolNameEn} or DEO Office, Buxar.
+                  Scan the QR code to verify official card details including PRAN No. and Date of
+                  Joining. If found, return to {settings.schoolNameEn} or DEO Office, Buxar.
                 </p>
               </div>
             </div>
 
             {/* Real Code-128 Barcode Footer */}
-            <div className="px-4 pb-3.5 pt-2 border-t border-[#D6CEBE] bg-[#FBF9F5] flex flex-col items-center">
+            <div className="px-3.5 py-2.5 min-h-[80px] border-t border-[#D6CEBE] bg-[#FBF9F5] flex flex-col items-center justify-center">
               <div className="w-full bg-white border border-[#9E9382] rounded-lg px-3 py-2 flex flex-col items-center">
                 <svg
                   viewBox={`0 0 ${barcode.totalModules} 44`}
