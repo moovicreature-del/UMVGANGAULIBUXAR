@@ -1,40 +1,69 @@
 import bwipjs from 'bwip-js/browser';
 
 /**
- * Generates an ISO/IEC 15438 PDF417 2D stacked barcode SVG data URL
- * encoding the full multi-line UTF-8 verification payload (English + Hindi)
- * so scanning the I-Card barcode displays complete verified card details.
+ * Normalizes a multi-line verification payload into pure 7-bit printable ASCII
+ * so ISO/IEC 15438 PDF417 Text Compaction encodes all fields compactly with
+ * zero ECI/UTF-8 mojibake or scanner decode errors across mobile & handheld apps.
+ */
+export function toPdf417AsciiPayload(payload: string): string {
+  return (payload || '')
+    .replace(/·/g, '|')
+    .replace(/[—–]/g, '-')
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/[^\x20-\x7E]/g, '')
+        .replace(/\(\s*\)/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+    )
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * Generates a high-DPI PNG (or SVG fallback) data URL for an ISO/IEC 15438
+ * PDF417 2D stacked barcode with proper rowheight (>=3) and quiet zone (>=10)
+ * so phone cameras & barcode scanners decode complete verified card details reliably.
  */
 export function generatePdf417SvgDataUrl(payload: string): string {
-  const cleanPayload = (payload || '').trim();
-  if (!cleanPayload) return '';
+  const asciiPayload = toPdf417AsciiPayload(payload);
+  if (!asciiPayload) return '';
 
-  const renderSvg = (textValue: string, cols: number, ecLevel: number): string => {
-    const escaped = textValue.replace(/\^/g, '^094');
-    const opts = {
+  const buildOpts = (textValue: string, cols: number, ecLevel: number) =>
+    ({
       bcid: 'pdf417',
-      text: `^ECI000026${escaped}`,
-      parse: true,
+      text: textValue,
       columns: cols,
       eclevel: ecLevel,
-      rowheight: 2,
-      scaleX: 1,
-      scaleY: 1,
-      paddingwidth: 4,
-      paddingheight: 4,
+      rowheight: 3,
+      scaleX: 3,
+      scaleY: 3,
+      paddingwidth: 10,
+      paddingheight: 8,
       backgroundcolor: 'FFFFFF',
       barcolor: '000000',
-    } as unknown as Parameters<typeof bwipjs.toSVG>[0];
+    }) as unknown as Parameters<typeof bwipjs.toSVG>[0];
 
+  const renderPngOrSvg = (textValue: string, cols: number, ecLevel: number): string => {
+    const opts = buildOpts(textValue, cols, ecLevel);
+    if (typeof document !== 'undefined') {
+      const canvas = document.createElement('canvas');
+      bwipjs.toCanvas(
+        canvas,
+        opts as unknown as Parameters<typeof bwipjs.toCanvas>[1]
+      );
+      return canvas.toDataURL('image/png');
+    }
     const svg = bwipjs.toSVG(opts);
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   };
 
   try {
-    return renderSvg(cleanPayload, 14, 1);
+    return renderPngOrSvg(asciiPayload, 10, 2);
   } catch {
     try {
-      return renderSvg(cleanPayload.slice(0, 820), 15, 0);
+      return renderPngOrSvg(asciiPayload.slice(0, 780), 12, 1);
     } catch {
       return '';
     }

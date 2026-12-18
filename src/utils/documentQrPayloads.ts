@@ -46,7 +46,7 @@ export function buildStudentIcardQrPayload(
   const lines = [
     'VERIFIED BIHAR GOVT SCHOOL STUDENT I-CARD',
     `Status: ${statusText}`,
-    `School: ${settings.schoolNameEn} (${settings.schoolNameHi})`,
+    `School: ${settings.schoolNameEn}`,
     `UDISE: ${settings.udiseCode} | BSEB Code: ${settings.bsebCode}`,
     `Session: ${student.academicYear || '2026-27'}`,
     '--- STUDENT DETAILS ---',

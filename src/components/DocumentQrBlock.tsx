@@ -25,10 +25,10 @@ export const DocumentQrBlock: React.FC<DocumentQrBlockProps> = ({
 
   useEffect(() => {
     let active = true;
-    const errorLevel = payload.length > 400 ? 'L' : 'M';
+    const errorLevel = payload.length > 720 ? 'L' : 'M';
     QRCode.toDataURL(payload, {
       width: Math.max(640, sizePx * 10),
-      margin: 1,
+      margin: 3,
       errorCorrectionLevel: errorLevel,
       color: {
         dark: '#000000',
@@ -57,7 +57,7 @@ export const DocumentQrBlock: React.FC<DocumentQrBlockProps> = ({
           <img
             src={qrDataUrl}
             alt={alt}
-            style={{ width: sizePx, height: sizePx, imageRendering: 'pixelated' }}
+            style={{ width: sizePx, height: sizePx }}
             className="block"
           />
         ) : (

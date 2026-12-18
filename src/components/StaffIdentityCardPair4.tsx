@@ -99,10 +99,9 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
   const qrVerificationPayload = useMemo(() => {
     const lines = [
       isPrincipalIdentity
-        ? 'VERIFIED BIHAR GOVT SCHOOL PRINCIPAL I-CARD'
-        : 'VERIFIED BIHAR GOVT SCHOOL STAFF I-CARD',
+        ? 'VERIFIED BIHAR GOVT PRINCIPAL I-CARD'
+        : 'VERIFIED BIHAR GOVT STAFF I-CARD',
       `Status: ${isApproved ? 'ADMIN APPROVED & VERIFIED' : 'PENDING ADMIN APPROVAL'}`,
-      '--- FRONT DETAILS ---',
       `Name: ${card.name || 'Not Entered'}${card.nameHi ? ` (${card.nameHi})` : ''}`,
       `Emp ID: ${staffCodeClean}`,
       `Date of Birth: ${dobClean}`,
@@ -112,18 +111,17 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
       `Blood Group: ${card.bloodGroup?.trim() || 'Not Specified'}`,
       `Mobile: ${card.mobile || settings.phone}`,
       ...(altMobileClean ? [`Alternate Mobile: ${altMobileClean}`] : []),
-      `School: ${settings.schoolNameEn} (${settings.schoolNameHi})`,
-      `UDISE: ${settings.udiseCode} | BSEB Code: ${settings.bsebCode}`,
+      `School: ${settings.schoolNameEn}`,
+      `UDISE: ${settings.udiseCode} | BSEB: ${settings.bsebCode}`,
       `Issuing Authority: ${
         isPrincipalIdentity
-          ? `${DEFAULT_BEO_ISSUING_AUTHORITY_NAME} — Block Education Officer (BEO), Simri (Buxar)`
+          ? `${DEFAULT_BEO_ISSUING_AUTHORITY_NAME} (BEO, Simri, Buxar)`
           : `${principalName} (Principal)`
       }`,
-      '--- BACK DETAILS ---',
       `PRAN No.: ${pranClean}`,
-      `Correspondence Address: ${correspondenceClean}`,
+      `Address: ${correspondenceClean}`,
       `Email ID: ${emailClean}`,
-      `Employer Address: ${EMPLOYER_DEO_ADDRESS}`,
+      `Employer: ${EMPLOYER_DEO_ADDRESS}`,
       `Barcode Ref: ${staffCodeClean}`,
     ];
     return lines.join('\n');
@@ -144,7 +142,6 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
     altMobileClean,
     settings.phone,
     settings.schoolNameEn,
-    settings.schoolNameHi,
     settings.udiseCode,
     settings.bsebCode,
     principalName,
@@ -156,8 +153,8 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
     let active = true;
     QRCode.toDataURL(qrVerificationPayload, {
       width: 640,
-      margin: 1,
-      errorCorrectionLevel: qrVerificationPayload.length > 400 ? 'L' : 'M',
+      margin: 3,
+      errorCorrectionLevel: qrVerificationPayload.length > 720 ? 'L' : 'M',
       color: {
         dark: '#000000',
         light: '#FFFFFF',
@@ -303,11 +300,10 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                     <img
                       src={qrDataUrl}
                       alt={`QR Verification Code for ${card.name || staffCodeClean}`}
-                      style={{ imageRendering: 'pixelated' }}
-                      className="w-[54px] h-[54px] block"
+                      className="w-[74px] h-[74px] block"
                     />
                   ) : (
-                    <div className="w-[54px] h-[54px] flex items-center justify-center bg-[#F5F0E6] text-[8px] text-[#44403C]">
+                    <div className="w-[74px] h-[74px] flex items-center justify-center bg-[#F5F0E6] text-[8px] text-[#44403C]">
                       QR...
                     </div>
                   )}
@@ -438,8 +434,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                   <img
                     src={pdf417BarcodeUrl}
                     alt={`PDF417 Verification Barcode for ${card.name || barcode.text}`}
-                    style={{ imageRendering: 'pixelated' }}
-                    className="w-full max-w-[300px] h-auto block"
+                    className="w-full max-w-[295px] h-auto block"
                   />
                 ) : (
                   <svg
