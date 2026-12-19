@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import {
   CheckCircle2,
+  Copy,
   FileDown,
   MonitorSmartphone,
+  RefreshCw,
   Share,
   Smartphone,
   X,
@@ -24,12 +26,29 @@ export const WebsiteDownloadModal: React.FC<WebsiteDownloadModalProps> = ({
   settings,
 }) => {
   const { t } = useLanguage();
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS, isInAppBrowser, install } = usePWAInstall();
   const [installFeedback, setInstallFeedback] = useState('');
 
   if (!isOpen) return null;
 
-  const portalUrl = OFFICIAL_SCHOOL_WEBSITE_URL;
+  const portalUrl =
+    typeof window !== 'undefined' && /^https?:/i.test(window.location.origin)
+      ? window.location.origin
+      : OFFICIAL_SCHOOL_WEBSITE_URL;
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(OFFICIAL_SCHOOL_WEBSITE_URL);
+      setInstallFeedback(
+        t(
+          'Portal link copied! Paste & open it in Google Chrome to tap "Install App".',
+          'पोर्टल लिंक कॉपी हो गया! इसे Google Chrome में खोलकर "Install App" पर टैप करें।'
+        )
+      );
+    } catch {
+      setInstallFeedback(OFFICIAL_SCHOOL_WEBSITE_URL);
+    }
+  };
 
   const handleInstallApp = async () => {
     setInstallFeedback('');
@@ -189,6 +208,41 @@ export const WebsiteDownloadModal: React.FC<WebsiteDownloadModalProps> = ({
           </button>
         )}
 
+        {isInAppBrowser && !isInstalled && (
+          <div className="p-3.5 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] space-y-2 text-xs text-[#78350F]">
+            <p className="font-bold">
+              {t(
+                'You are inside an in-app browser (WhatsApp / Facebook).',
+                'आप अभी इन-ऐप ब्राउज़र (WhatsApp / Facebook) में हैं।'
+              )}
+            </p>
+            <p className="leading-relaxed">
+              {t(
+                'In-app browsers only offer "Add shortcut". Tap ⋮ → "Open in Chrome", then tap "Install App" for the real standalone app.',
+                'इन-ऐप ब्राउज़र में सिर्फ़ "Add shortcut" दिखता है। ऊपर ⋮ → "Open in Chrome" चुनें, फिर असली ऐप के लिए "Install App" पर टैप करें।'
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#9A3412] text-white font-semibold hover:bg-[#7C2D12]"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>{t('Copy Official Link for Chrome', 'Chrome के लिए लिंक कॉपी करें')}</span>
+            </button>
+          </div>
+        )}
+
+        <div className="p-3 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] flex items-start gap-2.5 text-[11px] text-[#1E3A8A]">
+          <RefreshCw className="w-4 h-4 shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            {t(
+              'Auto-Update Enabled: Whenever the school portal is updated, your installed mobile app and website URL update automatically — no reinstall needed.',
+              'ऑटो-अपडेट चालू है: वेबसाइट में कोई भी बदलाव होने पर आपके मोबाइल में इंस्टॉल ऐप और URL दोनों अपने आप अपडेट हो जाएँगे — दोबारा इंस्टॉल करने की ज़रूरत नहीं।'
+            )}
+          </p>
+        </div>
+
         <div className="space-y-3">
           <p className="text-xs font-bold uppercase tracking-wider text-[#44403C]">
             {t('Device Installation Guide', 'डिवाइस पर इंस्टॉल करने की विधि')}
@@ -202,8 +256,8 @@ export const WebsiteDownloadModal: React.FC<WebsiteDownloadModalProps> = ({
               </div>
               <p className="text-[#57534E] leading-relaxed">
                 {t(
-                  'Open browser menu (⋮) or address bar Install icon and select "Install App" or "Add to Home Screen".',
-                  'ब्राउज़र मेनू (⋮) या एड्रेस बार के इंस्टॉल आइकन को खोलें और "Install App" या "Add to Home Screen" चुनें।'
+                  'Open directly in Google Chrome, wait 2–3 seconds, then tap the green "Install Official School App Now" button above or menu (⋮) → "Install app" (choose Install, not Create shortcut).',
+                  'Google Chrome में सीधे खोलें, 2–3 सेकंड रुकें और ऊपर हरा "Install Official School App Now" बटन दबाएँ या मेनू (⋮) → "Install app" चुनें ("Create shortcut" नहीं)।'
                 )}
               </p>
             </div>
@@ -223,20 +277,33 @@ export const WebsiteDownloadModal: React.FC<WebsiteDownloadModalProps> = ({
           </div>
         </div>
 
-        <div className="pt-2 border-t border-[#E5E0D8] space-y-2.5">
-          <button
-            type="button"
-            onClick={handleDownloadShortcut}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] transition-colors"
-          >
-            <FileDown className="w-4 h-4" />
-            <span>
-              {t(
-                'Download Website Shortcut & Info File (.html)',
-                'वेबसाइट शॉर्टकट व स्कूल विवरण फ़ाइल डाउनलोड करें (.html)'
-              )}
-            </span>
-          </button>
+        <div className="pt-2 border-t border-[#E5E0D8] space-y-2">
+          <p className="text-[11px] font-medium text-[#57534E]">
+            {t(
+              'Optional for PC / Desktop only (offline link file):',
+              'केवल कंप्यूटर / डेस्कटॉप के लिए वैकल्पिक (ऑफ़लाइन लिंक फ़ाइल):'
+            )}
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-[#1E3A8A] bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg hover:bg-[#DBEAFE] transition-colors"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>{t('Copy Portal URL', 'पोर्टल लिंक कॉपी करें')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadShortcut}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] transition-colors"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              <span>
+                {t('Desktop Launcher (.html)', 'डेस्कटॉप फ़ाइल (.html)')}
+              </span>
+            </button>
+          </div>
 
           {installFeedback && (
             <p className="text-xs font-medium text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg px-3 py-2">

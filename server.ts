@@ -948,34 +948,73 @@ async function startServer() {
       appType: "spa",
     });
 
+    app.get("/manifest.webmanifest", (_req, res) => {
+      res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+      res.send(
+        JSON.stringify({
+          id: "/",
+          name: "UCHCH MADHYAMIK VIDYALAYA GANGAULI SIMRI BUXAR",
+          short_name: "UMV Gangauli",
+          description:
+            "Official School Portal of Uchch Madhyamik Vidyalaya Gangauli, Simri, Buxar (Bihar) — Admissions, ID Cards, Marksheets, Certificates, Notices & Timings.",
+          theme_color: "#1E3A8A",
+          background_color: "#FBF9F5",
+          display: "standalone",
+          display_override: ["standalone", "minimal-ui"],
+          orientation: "portrait-primary",
+          lang: "hi",
+          dir: "ltr",
+          start_url: "/",
+          scope: "/",
+          prefer_related_applications: false,
+          categories: ["education", "productivity"],
+          icons: [
+            {
+              src: "/pwa-192x192.png",
+              sizes: "192x192",
+              type: "image/png",
+              purpose: "any",
+            },
+            {
+              src: "/pwa-512x512.png",
+              sizes: "512x512",
+              type: "image/png",
+              purpose: "any",
+            },
+            {
+              src: "/pwa-maskable-512x512.png",
+              sizes: "512x512",
+              type: "image/png",
+              purpose: "maskable",
+            },
+          ],
+        })
+      );
+    });
+
     app.get("/@vite-plugin-pwa/pwa-entry-point-loaded", (_req, res) => {
       res.setHeader("Cache-Control", "no-store");
       res.type("application/javascript").send(
         `export default function registerDevSW() {
   if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
-    navigator.serviceWorker.getRegistrations().then((regs) => {
-      for (const reg of regs) {
-        const url = reg.active?.scriptURL || reg.waiting?.scriptURL || reg.installing?.scriptURL || "";
-        if (url.includes("dev-sw")) reg.unregister().catch(() => {});
-      }
-    }).catch(() => {});
+    navigator.serviceWorker.register("/dev-sw.js", { scope: "/" }).catch(() => {});
   }
 }`
       );
     });
 
     app.get("/dev-sw.js", (_req, res) => {
-      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+      res.setHeader("Service-Worker-Allowed", "/");
       res.type("application/javascript").send(
         `self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {
-  event.waitUntil((async () => {
-    try {
-      const keys = await caches.keys();
-      await Promise.all(keys.map((k) => caches.delete(k)));
-    } catch {}
-    await self.registration.unregister();
-  })());
+  event.waitUntil(self.clients.claim());
+});
+self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
+  event.respondWith(fetch(event.request));
 });`
       );
     });
@@ -999,8 +1038,45 @@ self.addEventListener("activate", (event) => {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          const normalized = filePath.replace(/\\/g, "/");
+          if (normalized.endsWith("manifest.webmanifest")) {
+            res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+            res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+            return;
+          }
+          if (
+            normalized.endsWith("/sw.js") ||
+            /\/workbox-[^/]+\.js$/.test(normalized) ||
+            normalized.endsWith("/version.json") ||
+            normalized.endsWith("/index.html")
+          ) {
+            res.setHeader(
+              "Cache-Control",
+              "no-store, no-cache, must-revalidate, proxy-revalidate"
+            );
+            res.setHeader("Pragma", "no-cache");
+            res.setHeader("Expires", "0");
+            if (normalized.endsWith("/sw.js")) {
+              res.setHeader("Service-Worker-Allowed", "/");
+            }
+            return;
+          }
+          if (/\/assets\/[^/]+\.(js|css|woff2?)$/.test(normalized)) {
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          }
+        },
+      })
+    );
     app.get("*", (_req, res) => {
+      res.setHeader(
+        "Cache-Control",
+        "no-store, no-cache, must-revalidate, proxy-revalidate"
+      );
+      res.setHeader("Pragma", "no-cache");
+      res.setHeader("Expires", "0");
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
