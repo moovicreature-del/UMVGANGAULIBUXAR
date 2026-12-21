@@ -19,8 +19,6 @@ import {
   DEFAULT_BEO_ISSUING_AUTHORITY_NAME,
   DEFAULT_BEO_ISSUING_AUTHORITY_ROLE,
   DEFAULT_BEO_STAMP_SIGNATURE_URL,
-  DEFAULT_PRINCIPAL_NAME,
-  DEFAULT_PRINCIPAL_NAME_HI,
   SCHOOL_IMAGES,
 } from '../data/vidyalayaData2';
 import { compressImageFile } from '../utils/imageCompress';

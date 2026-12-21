@@ -1,5 +1,4 @@
 import {
-  AdmissionRecord,
   AppreciationCertificate,
   ApprovalStatus,
   ExamSchedule,

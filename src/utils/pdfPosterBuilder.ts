@@ -141,11 +141,11 @@ export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
   offsets[2] = byteOffset;
   pushStr(`2 0 obj\n<< /Type /Pages /Kids [ ${kidsRefs} ] /Count ${pages.length} >>\nendobj\n`);
 
-  const ptW = 595.28;
-
   for (const entry of pageEntries) {
     const { page, pageId, contentId, imageId, annotIds } = entry;
-    const ptH = (ptW * page.heightPx) / page.widthPx;
+    const isLandscape = page.widthPx > page.heightPx;
+    const ptW = isLandscape ? (595.28 * page.widthPx) / page.heightPx : 595.28;
+    const ptH = isLandscape ? 595.28 : (595.28 * page.heightPx) / page.widthPx;
 
     const annotsField =
       annotIds.length > 0 ? ` /Annots [ ${annotIds.map((id) => `${id} 0 R`).join(' ')} ]` : '';
@@ -212,7 +212,9 @@ export function triggerBlobDownload(blob: Blob, fileName: string) {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 10000);
 }
 
 export function triggerDataUrlDownload(dataUrl: string, fileName: string) {

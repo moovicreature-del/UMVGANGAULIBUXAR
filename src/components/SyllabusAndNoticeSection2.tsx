@@ -27,7 +27,7 @@ export const SyllabusAndNoticeSection: React.FC<SyllabusAndNoticeSectionProps> =
   onUpdateNotice,
   onDeleteNotice,
 }) => {
-  const { isHi, t } = useLanguage();
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<SubTab>('syllabus');
 
   // Syllabus filters & form

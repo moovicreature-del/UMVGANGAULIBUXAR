@@ -34,7 +34,7 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
   onUpdateHoliday,
   onDeleteHoliday,
 }) => {
-  const { isHi, t } = useLanguage();
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<SubTab>('timings');
 
   // Timings Editor State

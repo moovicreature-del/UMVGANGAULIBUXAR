@@ -30,6 +30,8 @@ import { TimingsAndHolidaySection } from './components/TimingsHolidayPortal2';
 import { AppreciationCertificatePortal } from './components/AppreciationCertificatePortal9';
 import { DownloadPrintCenter } from './components/DownloadPrintCenter7';
 import { MotivationalQuotesPortal } from './components/MotivationalQuotesPortal';
+import { TdsFormPortal } from './components/TdsFormPortal';
+import { AssetsDeclarationPortal } from './components/AssetsDeclarationPortal';
 import { SchoolFooter } from './components/SchoolFooter8';
 import { LogoManagerModal } from './components/LogoManagerModal';
 import { AdminAuthModal } from './components/AdminAuthModal';
@@ -784,6 +786,10 @@ function SchoolPortalContent() {
             onRequestDownload={requestGuardedDownload}
           />
         )}
+
+        {activeSection === 'tds-form' && <TdsFormPortal />}
+
+        {activeSection === 'assets-declaration' && <AssetsDeclarationPortal />}
       </div>
 
       <SchoolFooter

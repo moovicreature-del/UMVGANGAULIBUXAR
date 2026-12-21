@@ -33,7 +33,6 @@ import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 import { PendingApprovalPayload } from './PendingApprovalModal';
 import { DocumentExportButtons } from './DocumentExportButtons';
 import { downloadElementAsJpg, downloadElementAsPdf } from '../utils/documentExport';
-import { DocumentQrBlock, DocumentQrInspector } from './DocumentQrBlock';
 import { MarksheetA4Sheet } from './MarksheetA4Sheet';
 import { useLanguage } from '../contexts/LanguageContext';
 import { ProtectedDocumentFrame } from './ProtectedDocumentFrame';

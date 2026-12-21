@@ -37,7 +37,7 @@ interface StudentIdentityCardProps {
 export const StudentIdentityCard: React.FC<StudentIdentityCardProps> = ({
   student,
   settings,
-  logoUrl,
+  logoUrl: _logoUrl,
   cardRef,
   approvalStatus,
   classTeacherNameOverride,

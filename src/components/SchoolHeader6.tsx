@@ -56,6 +56,8 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
     { id: 'exam-marksheet', label: t('Exam & Result', 'परीक्षा व अंकपत्र') },
     { id: 'motivational-quotes', label: t('Quotes (200)', 'सुविचार (200)') },
     { id: 'download-print', label: t('Download & Print', 'डाउनलोड व प्रिंट') },
+    { id: 'tds-form', label: t('TDS Form', 'TDS फॉर्म') },
+    { id: 'assets-declaration', label: t('Assets Declaration', 'संपत्ति घोषणा') },
     { id: 'syllabus-notice', label: t('Syllabus & Notice', 'पाठ्यक्रम व सूचना') },
     { id: 'timings-holiday', label: t('Timings & Holiday', 'समय व अवकाश') },
   ];

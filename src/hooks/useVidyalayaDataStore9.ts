@@ -1367,45 +1367,6 @@ export function useSchoolData() {
     [hasFirestoreAdmin, user, recalculatePendingCount]
   );
 
-  const unrecordDeletedIds = useCallback(
-    async (ids: string[], extraKey?: string) => {
-      const cleanIds = ids.map((x) => String(x || '').trim()).filter(Boolean);
-      if (cleanIds.length === 0) return;
-      const set = readStringSet(PORTAL_DELETED_CACHE_KEY);
-      let changed = false;
-      cleanIds.forEach((id) => {
-        if (set.delete(id)) changed = true;
-      });
-      if (changed) {
-        writeStringSet(PORTAL_DELETED_CACHE_KEY, set);
-      }
-      if (extraKey) {
-        const extra = readStringSet(extraKey);
-        let extraChanged = false;
-        cleanIds.forEach((id) => {
-          if (extra.delete(id)) extraChanged = true;
-        });
-        if (extraChanged) writeStringSet(extraKey, extra);
-      }
-      if (changed && hasFirestoreAdmin && user) {
-        try {
-          await setDoc(doc(db, 'portal_sync', 'deleted_records'), {
-            deletedIds: Array.from(set).slice(-300),
-            updatedAt: serverTimestamp(),
-            updatedBy: user.uid,
-          });
-          writeFlag(PORTAL_DELETED_PENDING_KEY, false);
-        } catch {
-          writeFlag(PORTAL_DELETED_PENDING_KEY, true);
-        }
-      } else if (changed) {
-        writeFlag(PORTAL_DELETED_PENDING_KEY, true);
-      }
-      recalculatePendingCount();
-    },
-    [hasFirestoreAdmin, user, recalculatePendingCount]
-  );
-
   const syncMobilePassesForNumbers = useCallback(
     async (
       digitsList: string[],

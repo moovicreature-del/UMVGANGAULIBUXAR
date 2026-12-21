@@ -28,6 +28,7 @@
   * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+    text-rendering: geometricPrecision;
   }
 
   body {
@@ -35,7 +36,9 @@
     color: #000000 !important;
   }
 
-  .no-print {
+  .no-print,
+  .protected-doc-locked,
+  .protected-doc-locked .print-only-area {
     display: none !important;
   }
 
@@ -44,6 +47,12 @@
     box-shadow: none !important;
     margin: 0 auto !important;
     page-break-inside: avoid;
+  }
+
+  img[data-ink-ready="1"] {
+    filter: none !important;
+    mix-blend-mode: normal !important;
+    opacity: 1 !important;
   }
 
   @page certLandscape {

@@ -19,14 +19,45 @@ if (typeof window !== 'undefined') {
 }
 
 const UPDATE_GUARD_STORAGE_KEY = 'umvg_last_auto_update_build';
+const UPDATE_COOLDOWN_KEY = 'umvg_last_auto_update_ts';
+const UPDATE_COOLDOWN_MS = 5 * 60 * 1000;
 const CURRENT_BUILD_ID = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : '';
 
-async function clearAppCachesAndReload(nextBuildId: string) {
+function readGuard(key: string): string {
   try {
-    sessionStorage.setItem(UPDATE_GUARD_STORAGE_KEY, nextBuildId);
+    return localStorage.getItem(key) || sessionStorage.getItem(key) || '';
+  } catch {
+    return '';
+  }
+}
+
+function writeGuard(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
   } catch {
     // ignore storage errors
   }
+  try {
+    sessionStorage.setItem(key, value);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+let hasTriggeredReloadThisSession = false;
+
+async function clearAppCachesAndReload(nextBuildId: string) {
+  if (hasTriggeredReloadThisSession) return;
+  const now = Date.now();
+  const lastTs = Number(readGuard(UPDATE_COOLDOWN_KEY) || '0');
+  if (lastTs > 0 && now - lastTs < UPDATE_COOLDOWN_MS) {
+    return;
+  }
+
+  hasTriggeredReloadThisSession = true;
+  writeGuard(UPDATE_GUARD_STORAGE_KEY, nextBuildId);
+  writeGuard(UPDATE_COOLDOWN_KEY, String(now));
+
   try {
     if ('serviceWorker' in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
@@ -47,7 +78,7 @@ function startVersionAutoUpdater(registration?: ServiceWorkerRegistration) {
   let checking = false;
 
   const checkForUpdates = async () => {
-    if (checking || !navigator.onLine) return;
+    if (checking || hasTriggeredReloadThisSession || !navigator.onLine) return;
     checking = true;
     try {
       if (registration) {
@@ -67,13 +98,10 @@ function startVersionAutoUpdater(registration?: ServiceWorkerRegistration) {
       const remoteBuildId = typeof data?.buildId === 'string' ? data.buildId.trim() : '';
       if (!remoteBuildId || remoteBuildId === CURRENT_BUILD_ID) return;
 
-      let lastApplied = '';
-      try {
-        lastApplied = sessionStorage.getItem(UPDATE_GUARD_STORAGE_KEY) || '';
-      } catch {
-        lastApplied = '';
-      }
-      if (lastApplied === remoteBuildId) return;
+      // Never auto-reload twice for the same remote buildId or inside the cooldown window
+      if (readGuard(UPDATE_GUARD_STORAGE_KEY) === remoteBuildId) return;
+      const lastTs = Number(readGuard(UPDATE_COOLDOWN_KEY) || '0');
+      if (lastTs > 0 && Date.now() - lastTs < UPDATE_COOLDOWN_MS) return;
 
       await clearAppCachesAndReload(remoteBuildId);
     } catch {
@@ -83,10 +111,9 @@ function startVersionAutoUpdater(registration?: ServiceWorkerRegistration) {
     }
   };
 
-  setTimeout(checkForUpdates, 3000);
-  setInterval(checkForUpdates, 60 * 1000);
+  setTimeout(checkForUpdates, 8000);
+  setInterval(checkForUpdates, 5 * 60 * 1000);
   window.addEventListener('online', checkForUpdates);
-  window.addEventListener('focus', checkForUpdates);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       checkForUpdates();
@@ -96,22 +123,28 @@ function startVersionAutoUpdater(registration?: ServiceWorkerRegistration) {
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   try {
-    let hasReloadedForController = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hasReloadedForController || import.meta.env.DEV) return;
-      hasReloadedForController = true;
-      window.location.reload();
-    });
-
     if (import.meta.env.DEV) {
-      // Keep a lightweight network-first service worker active in dev/preview so PWA installability works
+      // Silently remove any previously registered dev service worker that could cause reload loops
       navigator.serviceWorker
-        .register('/dev-sw.js', { scope: '/' })
-        .then((reg) => {
-          reg.update().catch(() => {});
+        .getRegistrations()
+        .then((regs) => {
+          regs.forEach((reg) => {
+            reg.unregister().catch(() => {});
+          });
         })
         .catch(() => {});
     } else {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || hasTriggeredReloadThisSession) return;
+        const now = Date.now();
+        const lastTs = Number(readGuard(UPDATE_COOLDOWN_KEY) || '0');
+        if (lastTs > 0 && now - lastTs < UPDATE_COOLDOWN_MS) return;
+        hasTriggeredReloadThisSession = true;
+        writeGuard(UPDATE_COOLDOWN_KEY, String(now));
+        window.location.reload();
+      });
+
       const updateSW = registerSW({
         immediate: true,
         onRegisteredSW(_swUrl, registration) {

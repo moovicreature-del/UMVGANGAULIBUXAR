@@ -53,7 +53,7 @@ interface StaffIdentityCardPairProps {
 export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
   card,
   settings,
-  logoUrl,
+  logoUrl: _logoUrl,
   isApproved,
   cardPairRef,
   forceTwoColumn = false,

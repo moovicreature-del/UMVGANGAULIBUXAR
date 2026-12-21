@@ -333,14 +333,13 @@ export async function captureElementToJpegDataUrl(
 
   const serializedBody = new XMLSerializer().serializeToString(xhtmlWrapper);
 
-  // Compute Ultra-HD 4K-grade high-DPI scale:
-  // 2560px+ for single I-Cards, 3840px for Front+Back I-Card pairs, 4096px for Print Sheets/Marksheets
-  const targetMinWidth = width < 520 ? 2560 : width < 960 ? 3840 : 4096;
-  const maxDesiredScale = width < 520 ? 7.5 : 6.0;
-  const desiredScale = Math.min(maxDesiredScale, Math.max(3.5, targetMinWidth / width));
-  const areaLimitScale = Math.sqrt(28_000_000 / Math.max(1, width * height));
-  const dimLimitScale = 12000 / Math.max(width, height, 1);
-  const scale = Math.max(2.4, Math.min(desiredScale, areaLimitScale, dimLimitScale));
+  // Compute crisp high-DPI scale safely within mobile/iOS/Android canvas limits (~16MP, max 4096px edge)
+  const targetMinWidth = width < 520 ? 2200 : width < 960 ? 3000 : 3500;
+  const maxDesiredScale = width < 520 ? 6.0 : 4.5;
+  const desiredScale = Math.min(maxDesiredScale, Math.max(2.5, targetMinWidth / width));
+  const areaLimitScale = Math.sqrt(16_000_000 / Math.max(1, width * height));
+  const dimLimitScale = 4096 / Math.max(width, height, 1);
+  const scale = Math.max(1.5, Math.min(desiredScale, areaLimitScale, dimLimitScale));
   const canvasWidth = Math.round(width * scale);
   const canvasHeight = Math.round(height * scale);
 
@@ -383,7 +382,10 @@ export async function captureElementToJpegDataUrl(
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(renderedImg, 0, 0, canvasWidth, canvasHeight);
 
-  const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.995);
+  let jpegDataUrl = canvas.toDataURL('image/jpeg', 0.96);
+  if (!jpegDataUrl || jpegDataUrl.length < 100) {
+    jpegDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+  }
   return {
     dataUrl: jpegDataUrl,
     widthPx: canvasWidth,

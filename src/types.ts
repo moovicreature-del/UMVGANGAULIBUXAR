@@ -7,7 +7,9 @@ export type PortalSection =
   | 'timings-holiday'
   | 'certificates'
   | 'download-print'
-  | 'motivational-quotes';
+  | 'motivational-quotes'
+  | 'tds-form'
+  | 'assets-declaration';
 
 export interface TimingPeriod {
   label: string;

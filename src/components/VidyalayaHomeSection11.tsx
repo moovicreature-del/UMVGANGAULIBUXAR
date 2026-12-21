@@ -37,6 +37,7 @@ import { SchoolRoadMapSection } from './SchoolRoadMapSection';
 import { resolvePrincipalName } from './PrincipalSignStampBlock';
 import { formatAnyDateToDdMmYyyy } from '../utils/formValidation';
 import { useLanguage } from '../contexts/LanguageContext';
+import { getCurrentFinancialYearInfo } from '../types/tdsForm';
 import {
   OFFICIAL_FACEBOOK_URL,
   OFFICIAL_WHATSAPP_CHAT_URL,
@@ -256,6 +257,29 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                     <Phone className="w-4 h-4" />
                     <span>
                       {t('Download by Mobile No.', 'मोबाइल नंबर से डाउनलोड')}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('tds-form')}
+                    className="inline-flex items-center gap-1.5 px-5 py-3 text-sm font-semibold text-white bg-[#0F766E] rounded-lg hover:bg-[#115E59] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <FileText className="w-4 h-4" />
+                    <span>
+                      {(() => {
+                        const fy = getCurrentFinancialYearInfo();
+                        return t(`TDS Form (AY ${fy.ayShort})`, `TDS फॉर्म (${fy.ayShort})`);
+                      })()}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('assets-declaration')}
+                    className="inline-flex items-center gap-1.5 px-5 py-3 text-sm font-semibold text-white bg-[#4338CA] rounded-lg hover:bg-[#3730A3] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <ScrollText className="w-4 h-4" />
+                    <span>
+                      {t('Current Assets Declaration', 'Current Assets Declaration')}
                     </span>
                   </button>
                   <button
@@ -783,6 +807,36 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                 'दिवा/प्रातः पाली घंटी समय-सारणी और बिहार शिक्षा विभाग 2026 की आधिकारिक अवकाश सूची।'
               ),
               target: 'timings-holiday' as PortalSection,
+            },
+            {
+              icon: FileText,
+              title: (() => {
+                const fy = getCurrentFinancialYearInfo();
+                return t(
+                  `TDS Form (AY ${fy.assessmentYear} · 5-Page PDF)`,
+                  `TDS फॉर्म (${fy.assessmentYear} · 5-पेज PDF)`
+                );
+              })(),
+              desc: t(
+                'Exact blank Income-Tax Schedule, Form 16 Part-A & Part-B (Portrait) and Monthly Salary Statement (Landscape) with auto-calculation & PDF export.',
+                'हूबहू रिक्त आयकर अनुसूची, फॉर्म 16 भाग-A व B (पोर्ट्रेट) और मासिक वेतन विवरणी (लैंडस्केप) ऑटो-गणना व PDF डाउनलोड सहित।'
+              ),
+              target: 'tds-form' as PortalSection,
+            },
+            {
+              icon: ScrollText,
+              title: (() => {
+                const fy = getCurrentFinancialYearInfo();
+                return t(
+                  `Current Assets Declaration (${fy.fyShort} · 4-Page PDF)`,
+                  `Current Assets Declaration (${fy.fyShort} · 4-पेज PDF)`
+                );
+              })(),
+              desc: t(
+                'Blank annual Assets & Liabilities Declaration form with auto-alignment, Print Preview, and exact 4-page PDF download (Page 1 Landscape, Pages 2–4 Portrait).',
+                'ऑटो-अलाइनमेंट, प्रिंट प्रीव्यू और हूबहू 4-पेज PDF डाउनलोड (पेज 1 लैंडस्केप, पेज 2–4 पोर्ट्रेट) के साथ वार्षिक चल-अचल संपत्ति घोषणा पत्र।'
+              ),
+              target: 'assets-declaration' as PortalSection,
             },
           ].map((item) => {
             const Icon = item.icon;
