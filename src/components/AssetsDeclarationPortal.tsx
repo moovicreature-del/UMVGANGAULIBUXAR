@@ -76,7 +76,13 @@ type LiabilityKey =
   | 'liabSalesTax'
   | 'liabPropertyTax';
 
-export const AssetsDeclarationPortal: React.FC = () => {
+interface AssetsDeclarationPortalProps {
+  onBackToHome?: () => void;
+}
+
+export const AssetsDeclarationPortal: React.FC<AssetsDeclarationPortalProps> = ({
+  onBackToHome,
+}) => {
   const { t } = useLanguage();
   const currentFy = useMemo(() => getCurrentFinancialYearInfo(), []);
   const fyOptions = useMemo(
@@ -755,28 +761,41 @@ export const AssetsDeclarationPortal: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('preview');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-[#0F766E] text-[#0F766E] bg-[#F0FDFA] hover:bg-[#CCFBF1]"
-            >
-              <Eye className="w-3.5 h-3.5" />
-              <span>{t('Preview Form', 'प्रीव्यू देखें')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('movable');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-[#1E3A8A] text-white hover:bg-[#172554]"
-            >
-              {t('Next: Movable Assets →', 'आगे: चल संपत्ति →')}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E0D8]">
+            {onBackToHome ? (
+              <button
+                type="button"
+                onClick={onBackToHome}
+                className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F5F0E6]"
+              >
+                ← {t('Back to Home', 'पीछे (होम पेज)')}
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('preview');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-[#0F766E] text-[#0F766E] bg-[#F0FDFA] hover:bg-[#CCFBF1]"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>{t('Preview Form', 'प्रीव्यू देखें')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('movable');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-[#1E3A8A] text-white hover:bg-[#172554]"
+              >
+                {t('Next: Movable Assets →', 'आगे: चल संपत्ति →')}
+              </button>
+            </div>
           </div>
         </div>
       )}

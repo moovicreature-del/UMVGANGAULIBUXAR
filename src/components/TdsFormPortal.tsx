@@ -49,7 +49,11 @@ import { formatDateInputDdMmYyyy } from '../utils/formValidation';
 
 type TdsTab = 'basic' | 'monthly' | 'schedule' | 'part-a' | 'part-b' | 'preview';
 
-export const TdsFormPortal: React.FC = () => {
+interface TdsFormPortalProps {
+  onBackToHome?: () => void;
+}
+
+export const TdsFormPortal: React.FC<TdsFormPortalProps> = ({ onBackToHome }) => {
   const { t } = useLanguage();
   const currentFy = useMemo(() => getCurrentFinancialYearInfo(), []);
   const fyOptions = useMemo(
@@ -663,14 +667,41 @@ export const TdsFormPortal: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setActiveTab('monthly')}
-              className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-[#1E3A8A] text-white hover:bg-[#172554]"
-            >
-              {t('Next: Monthly Salary Sheet →', 'आगे: मासिक वेतन विवरणी →')}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E0D8]">
+            {onBackToHome ? (
+              <button
+                type="button"
+                onClick={onBackToHome}
+                className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F5F0E6]"
+              >
+                ← {t('Back to Home', 'पीछे (होम पेज)')}
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('preview');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#0F766E] text-[#0F766E] bg-[#F0FDFA] hover:bg-[#CCFBF1]"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>{t('Preview Form', 'प्रीव्यू देखें')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('monthly');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-[#1E3A8A] text-white hover:bg-[#172554]"
+              >
+                {t('Next: Monthly Salary Sheet →', 'आगे: मासिक वेतन विवरणी →')}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -984,11 +1015,14 @@ export const TdsFormPortal: React.FC = () => {
             </table>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E0D8]">
             <button
               type="button"
-              onClick={() => setActiveTab('basic')}
-              className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6CEBE] bg-white hover:bg-[#F5F0E6]"
+              onClick={() => {
+                setActiveTab('basic');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F5F0E6]"
             >
               ← {t('Back', 'पीछे')}
             </button>
@@ -1006,7 +1040,10 @@ export const TdsFormPortal: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('schedule')}
+                onClick={() => {
+                  setActiveTab('schedule');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-[#1E3A8A] text-white hover:bg-[#172554]"
               >
                 {t('Next: Schedule (P1) →', 'आगे: अनुसूची (पेज 1) →')}
@@ -1169,11 +1206,14 @@ export const TdsFormPortal: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E0D8]">
             <button
               type="button"
-              onClick={() => setActiveTab('monthly')}
-              className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6CEBE] bg-white hover:bg-[#F5F0E6]"
+              onClick={() => {
+                setActiveTab('monthly');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F5F0E6]"
             >
               ← {t('Back', 'पीछे')}
             </button>
@@ -1191,7 +1231,10 @@ export const TdsFormPortal: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('part-a')}
+                onClick={() => {
+                  setActiveTab('part-a');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-[#1E3A8A] text-white hover:bg-[#172554]"
               >
                 {t('Next: Form 16 Part-A (P2) →', 'आगे: फॉर्म 16 भाग-A (पेज 2) →')}
@@ -1764,11 +1807,14 @@ export const TdsFormPortal: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E0D8]">
             <button
               type="button"
-              onClick={() => setActiveTab('schedule')}
-              className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6CEBE] bg-white hover:bg-[#F5F0E6]"
+              onClick={() => {
+                setActiveTab('schedule');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F5F0E6]"
             >
               ← {t('Back', 'पीछे')}
             </button>
@@ -1786,7 +1832,10 @@ export const TdsFormPortal: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('part-b')}
+                onClick={() => {
+                  setActiveTab('part-b');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-[#1E3A8A] text-white hover:bg-[#172554]"
               >
                 {t('Next: Form 16 Part-B (P3-4) →', 'आगे: फॉर्म 16 भाग-B (पेज 3-4) →')}
@@ -1915,11 +1964,14 @@ export const TdsFormPortal: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E0D8]">
             <button
               type="button"
-              onClick={() => setActiveTab('part-a')}
-              className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6CEBE] bg-white hover:bg-[#F5F0E6]"
+              onClick={() => {
+                setActiveTab('part-a');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F5F0E6]"
             >
               ← {t('Back', 'पीछे')}
             </button>

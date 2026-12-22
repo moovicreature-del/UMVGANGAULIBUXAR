@@ -787,9 +787,23 @@ function SchoolPortalContent() {
           />
         )}
 
-        {activeSection === 'tds-form' && <TdsFormPortal />}
+        {activeSection === 'tds-form' && (
+          <TdsFormPortal
+            onBackToHome={() => {
+              setActiveSection('home');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
 
-        {activeSection === 'assets-declaration' && <AssetsDeclarationPortal />}
+        {activeSection === 'assets-declaration' && (
+          <AssetsDeclarationPortal
+            onBackToHome={() => {
+              setActiveSection('home');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
       </div>
 
       <SchoolFooter

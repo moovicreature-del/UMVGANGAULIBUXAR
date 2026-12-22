@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { User } from 'firebase/auth';
-import { Download, Globe, Languages, Menu, Share2, X } from 'lucide-react';
+import { Download, Globe, Home, Languages, Menu, Share2, X } from 'lucide-react';
 import { PortalSection, StaffMember } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -159,10 +159,22 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
       {/* Main Navigation Row */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 xl:gap-4 relative">
         <button
+          type="button"
           onClick={() => handleSelect('home')}
-          className="font-display text-sm xl:text-base font-bold tracking-tight text-[#1C1917] whitespace-nowrap shrink-0 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A]"
+          aria-label={t('Go to Home — UMV Gangauli Simri', 'होम पेज पर जाएँ — उ० मा० वि० गंगौली सिमरी')}
+          title={t('Home Page', 'होम पेज')}
+          className="inline-flex items-center gap-2 font-display text-sm xl:text-base font-bold tracking-tight text-[#1C1917] hover:text-[#1E3A8A] whitespace-nowrap shrink-0 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A] cursor-pointer"
         >
-          {t('UMV Gangauli Simri', 'उ० मा० वि० गंगौली सिमरी')}
+          <span
+            className={`inline-flex items-center justify-center w-7 h-7 rounded-lg shrink-0 transition-colors ${
+              activeSection === 'home'
+                ? 'bg-[#1E3A8A] text-white'
+                : 'bg-[#EFF6FF] text-[#1E3A8A] border border-[#BFDBFE]'
+            }`}
+          >
+            <Home className="w-4 h-4" />
+          </span>
+          <span>{t('UMV Gangauli Simri', 'उ० मा० वि० गंगौली सिमरी')}</span>
         </button>
 
         <nav className="hidden lg:flex items-center gap-2.5 xl:gap-4" aria-label="Primary Navigation">
