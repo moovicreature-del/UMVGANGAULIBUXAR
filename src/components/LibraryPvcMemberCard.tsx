@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { SchoolSettings } from '../types';
 import { LibraryMember } from '../types/library';
+import { DEFAULT_ICARD_LOGO } from '../data/logoDefaults';
 import {
   LibraryBarcodeTag,
   escapeHtml,
@@ -298,9 +299,14 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
   }, [member, settings, side]);
 
   const isStaff = member.memberType === 'Staff';
-  const showLogo = Boolean(logoUrl && !logoFailed);
+  const effectiveLogoUrl = isStaff ? DEFAULT_ICARD_LOGO : (logoUrl || DEFAULT_ICARD_LOGO);
+  const showLogo = Boolean(effectiveLogoUrl && !logoFailed);
   const showPhoto = Boolean(photoUrl && !photoFailed);
   const initials = getInitials(member.name);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [effectiveLogoUrl]);
 
   if (side === 'back') {
     return (
@@ -329,13 +335,22 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
 
         {/* Magnetic/Smart stripe band */}
         <div
-          className="relative px-3.5 py-2 flex items-center justify-between text-white shrink-0"
+          className="relative px-3.5 py-2 flex items-center justify-between gap-2 text-white shrink-0"
           style={{ background: theme.magStripeGradient }}
         >
-          <span className="text-[9.5px] font-bold tracking-wide">
-            पुस्तकालय नियम एवं शर्तें · Library Rules
+          <span className="flex items-center gap-1.5 text-[9.5px] font-bold tracking-wide min-w-0 truncate">
+            {isStaff && (
+              <span className="w-4 h-4 rounded-full bg-white p-[1px] inline-flex items-center justify-center shrink-0 overflow-hidden">
+                <img
+                  src={DEFAULT_ICARD_LOGO}
+                  alt="Shiksha Vibhag Bihar Logo"
+                  className="w-full h-full object-contain rounded-full"
+                />
+              </span>
+            )}
+            <span className="truncate">पुस्तकालय नियम एवं शर्तें · Library Rules</span>
           </span>
-          <span className="text-[9px] font-mono tabular-nums text-amber-200 font-semibold">
+          <span className="text-[9px] font-mono tabular-nums text-amber-200 font-semibold shrink-0">
             {member.memberCode}
           </span>
         </div>
@@ -461,8 +476,8 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
         >
           {showLogo ? (
             <img
-              src={logoUrl}
-              alt="School Logo"
+              src={effectiveLogoUrl}
+              alt={isStaff ? 'Shiksha Vibhag Bihar Official Logo' : 'School Logo'}
               onError={() => setLogoFailed(true)}
               className="w-full h-full object-contain rounded-full"
             />
@@ -943,8 +958,18 @@ export async function printLibraryPvcCards(
       const photoUrl = resolvePhotoUrl ? resolvePhotoUrl(m) : m.photoDataUrl || '';
       const initials = escapeHtml(getInitials(m.name));
 
-      const logoBlock = logoUrl
-        ? `<img src="${escapeHtml(logoUrl)}" class="logo-img" alt="Logo" />`
+      const resolveAbsoluteUrl = (u: string) =>
+        u && u.startsWith('/') && typeof window !== 'undefined'
+          ? `${window.location.origin}${u}`
+          : u;
+
+      const effectiveLogoUrl = resolveAbsoluteUrl(
+        isStaff ? DEFAULT_ICARD_LOGO : (logoUrl || DEFAULT_ICARD_LOGO)
+      );
+      const staffYellowLogoAbs = resolveAbsoluteUrl(DEFAULT_ICARD_LOGO);
+
+      const logoBlock = effectiveLogoUrl
+        ? `<img src="${escapeHtml(effectiveLogoUrl)}" class="logo-img" alt="${isStaff ? 'Shiksha Vibhag Bihar Logo' : 'Logo'}" />`
         : `<span class="logo-fallback" style="color:${theme.accentColor};">★</span>`;
 
       const photoBlock = photoUrl
@@ -1009,7 +1034,10 @@ export async function printLibraryPvcCards(
           <div class="sheen"></div>
           <div class="orb" style="background:${theme.backOrbColor};right:-8mm;bottom:-10mm;"></div>
           <div class="mag-hdr" style="background:${theme.magStripeGradient};">
-            <span>पुस्तकालय नियम एवं शर्तें · Library Rules</span>
+            <span style="display:inline-flex;align-items:center;gap:1.5mm;">
+              ${isStaff ? `<span style="width:4.2mm;height:4.2mm;border-radius:999px;background:#fff;padding:0.25mm;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;"><img src="${escapeHtml(staffYellowLogoAbs)}" style="width:100%;height:100%;object-fit:contain;border-radius:999px;" alt="Shiksha Vibhag" /></span>` : ''}
+              <span>पुस्तकालय नियम एवं शर्तें · Library Rules</span>
+            </span>
             <span class="mono" style="color:#fde68a;">${escapeHtml(m.memberCode)}</span>
           </div>
           <div class="thin-ribbon" style="background:${theme.ribbonGradient};"></div>
