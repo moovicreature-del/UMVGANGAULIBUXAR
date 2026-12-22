@@ -12,8 +12,12 @@ import { LibrarianAccount, LibrarianAccountStatus } from '../types/library';
 
 interface AdminLibrariansTabProps {
   accounts: LibrarianAccount[];
-  onUpdateStatus: (id: string, status: LibrarianAccountStatus, note?: string) => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
+  onUpdateStatus: (
+    id: string,
+    status: LibrarianAccountStatus,
+    note?: string
+  ) => Promise<{ ok: boolean; messageEn: string; messageHi: string }>;
+  onDelete: (id: string) => Promise<{ ok: boolean; messageEn: string; messageHi: string }>;
   onNotify: (msg: string) => void;
 }
 
@@ -26,6 +30,7 @@ export const AdminLibrariansTab: React.FC<AdminLibrariansTabProps> = ({
   const [filter, setFilter] = useState<'ALL' | LibrarianAccountStatus>('ALL');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const counts = useMemo(
     () => ({
@@ -48,14 +53,24 @@ export const AdminLibrariansTab: React.FC<AdminLibrariansTabProps> = ({
     status: LibrarianAccountStatus,
     label: string
   ) => {
+    setActionError(null);
     setBusyId(acc.id);
-    await onUpdateStatus(acc.id, status);
+    const res = await onUpdateStatus(acc.id, status);
     setBusyId(null);
-    onNotify(`Librarian ID "${acc.userId}" — ${label}.`);
+    if (!res.ok) {
+      setActionError(res.messageEn || 'Could not update librarian status.');
+      return;
+    }
+    onNotify(res.messageEn || `Librarian ID "${acc.userId}" — ${label}.`);
   };
 
   return (
     <div className="space-y-5">
+      {actionError && (
+        <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#991B1B]">
+          {actionError}
+        </div>
+      )}
       <div className="bg-white border border-[#E5E0D8] rounded-xl p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -209,11 +224,16 @@ export const AdminLibrariansTab: React.FC<AdminLibrariansTabProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={async () => {
+                          setActionError(null);
                           setBusyId(acc.id);
-                          await onDelete(acc.id);
+                          const res = await onDelete(acc.id);
                           setBusyId(null);
                           setConfirmDeleteId(null);
-                          onNotify(`Deleted Librarian ID "${acc.userId}".`);
+                          if (!res.ok) {
+                            setActionError(res.messageEn || 'Could not delete librarian account.');
+                            return;
+                          }
+                          onNotify(res.messageEn || `Deleted Librarian ID "${acc.userId}".`);
                         }}
                         className="px-2.5 py-1.5 text-xs font-bold text-white bg-[#991B1B] rounded-lg"
                       >

@@ -10,6 +10,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db, auth } from '../firebase';
+import { getRealServerAdminToken } from '../utils/adminAuthClient';
 import {
   LibrarianAccount,
   LibrarianAccountStatus,
@@ -53,6 +54,11 @@ function writeList<T>(key: string, items: T[]) {
 }
 
 function mapDocToLibrarian(id: string, d: Record<string, unknown>): LibrarianAccount {
+  const status: LibrarianAccountStatus = ['Pending', 'Approved', 'Rejected', 'Deactivated'].includes(
+    String(d.status)
+  )
+    ? (String(d.status) as LibrarianAccountStatus)
+    : 'Pending';
   return {
     id,
     userId: String(d.userId || id),
@@ -64,17 +70,50 @@ function mapDocToLibrarian(id: string, d: Record<string, unknown>): LibrarianAcc
     designation: String(d.designation || 'Librarian'),
     passwordSalt: String(d.passwordSalt || ''),
     passwordHash: String(d.passwordHash || ''),
-    status: (['Pending', 'Approved', 'Rejected', 'Deactivated'].includes(String(d.status))
-      ? String(d.status)
-      : 'Pending') as LibrarianAccountStatus,
-    isActive: Boolean(d.isActive),
-    createdAtMs:
-      typeof d.createdAtMs === 'number' ? d.createdAtMs : Date.now(),
-    updatedAtMs:
-      typeof d.updatedAtMs === 'number' ? d.updatedAtMs : Date.now(),
+    status,
+    isActive: Boolean(d.isActive && status === 'Approved'),
+    createdAtMs: typeof d.createdAtMs === 'number' ? d.createdAtMs : Date.now(),
+    updatedAtMs: typeof d.updatedAtMs === 'number' ? d.updatedAtMs : 0,
     approvedBy: String(d.approvedBy || ''),
     note: String(d.note || ''),
   };
+}
+
+function sanitizeSessionLibrarian(acc: LibrarianAccount): LibrarianAccount {
+  return {
+    ...acc,
+    passwordSalt: '',
+    passwordHash: '',
+  };
+}
+
+function mergeAccountLists(
+  base: LibrarianAccount[],
+  incoming: LibrarianAccount[],
+  deletedIds?: Set<string>
+): LibrarianAccount[] {
+  const map = new Map<string, LibrarianAccount>();
+  for (const a of base) {
+    if (deletedIds?.has(a.id)) continue;
+    map.set(a.id, a);
+  }
+  for (const inc of incoming) {
+    if (deletedIds?.has(inc.id)) continue;
+    const prev = map.get(inc.id);
+    if (!prev) {
+      map.set(inc.id, inc);
+      continue;
+    }
+    const useIncoming = inc.updatedAtMs >= prev.updatedAtMs;
+    const winner = useIncoming ? inc : prev;
+    const fallback = useIncoming ? prev : inc;
+    map.set(inc.id, {
+      ...winner,
+      passwordSalt: winner.passwordSalt || fallback.passwordSalt || '',
+      passwordHash: winner.passwordHash || fallback.passwordHash || '',
+    });
+  }
+  return Array.from(map.values()).sort((a, b) => b.createdAtMs - a.createdAtMs);
 }
 
 export interface RegisterLibrarianInput {
@@ -86,6 +125,12 @@ export interface RegisterLibrarianInput {
   designation: string;
   userId: string;
   password: string;
+}
+
+export interface LibraryActionResult {
+  ok: boolean;
+  messageEn: string;
+  messageHi: string;
 }
 
 export function useLibraryStore(isAdmin: boolean) {
@@ -115,7 +160,6 @@ export function useLibraryStore(isAdmin: boolean) {
     readList<LibraryAuditRecord>(KEYS.audits)
   );
 
-  // Persist local library collections cleanly
   useEffect(() => writeList(KEYS.books, books), [books]);
   useEffect(() => writeList(KEYS.members, members), [members]);
   useEffect(() => writeList(KEYS.circulations, circulations), [circulations]);
@@ -123,50 +167,119 @@ export function useLibraryStore(isAdmin: boolean) {
   useEffect(() => writeList(KEYS.audits, audits), [audits]);
   useEffect(() => writeList(KEYS.accounts, accounts), [accounts]);
 
-  // Admin live subscription to Firestore librarian_accounts (cross-device approval & deactivation)
+  // Admin sync from BOTH Server (/api/admin/librarians) AND Firestore (librarian_accounts)
   useEffect(() => {
-    if (!isAdmin || !auth.currentUser) return;
+    if (!isAdmin) return;
+    let cancelled = false;
+    const token = getRealServerAdminToken();
+
+    if (token) {
+      const loadServerLibrarians = async () => {
+        try {
+          const res = await fetch('/api/admin/librarians', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const ctype = res.headers.get('content-type') || '';
+          if (!res.ok || !ctype.includes('application/json') || cancelled) return;
+          const data = await res.json();
+          const serverList: LibrarianAccount[] = Array.isArray(data?.accounts)
+            ? data.accounts.map((item: Record<string, unknown>) =>
+                mapDocToLibrarian(String(item.id || item.userId || ''), item)
+              )
+            : [];
+          const deletedSet = new Set<string>(
+            Array.isArray(data?.deletedIds) ? data.deletedIds.map(String) : []
+          );
+          if (!cancelled) {
+            setAccounts((prev) => mergeAccountLists(prev, serverList, deletedSet));
+          }
+        } catch {
+          // ignore transient network error
+        }
+      };
+      loadServerLibrarians();
+    }
+
+    if (!auth.currentUser) return;
     const unsub = onSnapshot(
       collection(db, 'librarian_accounts'),
       (snap) => {
         const cloud: LibrarianAccount[] = snap.docs.map((docSnap) =>
           mapDocToLibrarian(docSnap.id, docSnap.data() as Record<string, unknown>)
         );
-        cloud.sort((a, b) => b.createdAtMs - a.createdAtMs);
-        setAccounts((prev) => {
-          const map = new Map<string, LibrarianAccount>();
-          prev.forEach((p) => map.set(p.id, p));
-          cloud.forEach((c) => map.set(c.id, c));
-          return Array.from(map.values()).sort((a, b) => b.createdAtMs - a.createdAtMs);
-        });
+        setAccounts((prev) => mergeAccountLists(prev, cloud));
       },
       (err) => {
         console.warn('Librarian accounts sync note:', err.message);
       }
     );
-    return () => unsub();
-  }, [isAdmin]);
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [isAdmin, auth.currentUser?.uid]);
 
-  // Keep active librarian session synced with deactivation status on Firestore
+  // Keep active librarian session synced with latest deactivation status from Server & Firestore
   useEffect(() => {
     if (!loggedInLibrarian || loggedInLibrarian.id === 'admin_override') return;
     let cancelled = false;
     const verify = async () => {
+      let serverCheck: { status: string; isActive: boolean; updatedAtMs: number } | null = null;
+      let cloudCheck: { status: string; isActive: boolean; updatedAtMs: number } | null = null;
+
+      try {
+        const res = await fetch('/api/library/status-check', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: loggedInLibrarian.id }),
+        });
+        const ctype = res.headers.get('content-type') || '';
+        if (res.ok && ctype.includes('application/json')) {
+          const data = await res.json();
+          if (data?.found) {
+            serverCheck = {
+              status: String(data.status || 'Pending'),
+              isActive: Boolean(data.isActive),
+              updatedAtMs: typeof data.updatedAtMs === 'number' ? data.updatedAtMs : 0,
+            };
+          }
+        }
+      } catch {
+        // ignore
+      }
+
       try {
         const snap = await getDoc(doc(db, 'librarian_accounts', loggedInLibrarian.id));
-        if (cancelled) return;
         if (snap.exists()) {
           const latest = mapDocToLibrarian(
             snap.id,
             snap.data() as Record<string, unknown>
           );
-          if (!latest.isActive || latest.status !== 'Approved') {
-            setLoggedInLibrarian(null);
-            window.localStorage.removeItem(KEYS.session);
-          }
+          cloudCheck = {
+            status: latest.status,
+            isActive: latest.isActive,
+            updatedAtMs: latest.updatedAtMs,
+          };
         }
       } catch {
-        // Offline or rules pending — rely on current session
+        // ignore
+      }
+
+      if (cancelled) return;
+      const chosen =
+        serverCheck && cloudCheck
+          ? serverCheck.updatedAtMs >= cloudCheck.updatedAtMs
+            ? serverCheck
+            : cloudCheck
+          : serverCheck || cloudCheck;
+
+      if (chosen && (!chosen.isActive || chosen.status !== 'Approved')) {
+        setLoggedInLibrarian(null);
+        try {
+          window.localStorage.removeItem(KEYS.session);
+        } catch {
+          // ignore
+        }
       }
     };
     verify();
@@ -176,10 +289,9 @@ export function useLibraryStore(isAdmin: boolean) {
   }, [loggedInLibrarian?.id]);
 
   const registerLibrarian = useCallback(
-    async (
-      input: RegisterLibrarianInput
-    ): Promise<{ ok: boolean; messageHi: string; messageEn: string }> => {
+    async (input: RegisterLibrarianInput): Promise<LibraryActionResult> => {
       const id = normalizeLibrarianUserId(input.userId);
+      const cleanPassword = input.password.trim();
       if (id.length < 4) {
         return {
           ok: false,
@@ -187,7 +299,7 @@ export function useLibraryStore(isAdmin: boolean) {
           messageHi: 'User ID कम से कम 4 अक्षर/अंक का होना चाहिए।',
         };
       }
-      if (input.password.length < 6) {
+      if (cleanPassword.length < 6) {
         return {
           ok: false,
           messageEn: 'Password must be at least 6 characters.',
@@ -203,29 +315,22 @@ export function useLibraryStore(isAdmin: boolean) {
         };
       }
 
-      // Check duplicate locally & on Firestore
-      if (accounts.some((a) => a.id === id)) {
-        return {
-          ok: false,
-          messageEn: `User ID "${id}" is already registered. Please choose another User ID.`,
-          messageHi: `User ID "${id}" पहले से पंजीकृत है। कृपया दूसरा User ID चुनें।`,
-        };
-      }
+      // Check duplicate on Server & Firestore
       try {
-        const existingSnap = await getDoc(doc(db, 'librarian_accounts', id));
-        if (existingSnap.exists()) {
+        const snap = await getDoc(doc(db, 'librarian_accounts', id));
+        if (snap.exists()) {
           return {
             ok: false,
-            messageEn: `User ID "${id}" is already registered on the server.`,
-            messageHi: `User ID "${id}" पहले से सर्वर पर पंजीकृत है। कृपया दूसरा User ID चुनें।`,
+            messageEn: `User ID "${id}" is already registered. Please choose another User ID.`,
+            messageHi: `User ID "${id}" पहले से पंजीकृत है। कृपया दूसरा User ID चुनें।`,
           };
         }
       } catch {
-        // Proceed with local save if offline/rules pending
+        // continue
       }
 
       const salt = generatePasswordSalt();
-      const passwordHash = await hashLibraryPassword(input.password, salt);
+      const passwordHash = await hashLibraryPassword(cleanPassword, salt);
       const now = Date.now();
       const account: LibrarianAccount = {
         id,
@@ -245,6 +350,46 @@ export function useLibraryStore(isAdmin: boolean) {
         approvedBy: '',
         note: '',
       };
+
+      let savedServer = false;
+      let duplicateServerError = '';
+      try {
+        const res = await fetch('/api/library/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: account.userId,
+            fullName: account.fullName,
+            staffCode: account.staffCode,
+            mobile: account.mobile,
+            email: account.email,
+            qualification: account.qualification,
+            designation: account.designation,
+            password: cleanPassword,
+            passwordSalt: salt,
+            createdAtMs: now,
+          }),
+        });
+        const ctype = res.headers.get('content-type') || '';
+        if (ctype.includes('application/json')) {
+          const data = await res.json();
+          if (res.ok) {
+            savedServer = true;
+          } else if (res.status === 409) {
+            duplicateServerError = data?.error || `User ID "${id}" is already registered.`;
+          }
+        }
+      } catch {
+        // continue to Firestore
+      }
+
+      if (duplicateServerError) {
+        return {
+          ok: false,
+          messageEn: duplicateServerError,
+          messageHi: `User ID "${id}" पहले से पंजीकृत है। कृपया दूसरा User ID चुनें।`,
+        };
+      }
 
       let savedCloud = false;
       try {
@@ -272,26 +417,30 @@ export function useLibraryStore(isAdmin: boolean) {
         console.warn('Firestore librarian register note:', err);
       }
 
+      if (!savedServer && !savedCloud) {
+        return {
+          ok: false,
+          messageEn: 'Could not save registration right now. Please check your connection and try again.',
+          messageHi: 'अभी पंजीकरण सेव नहीं हो सका। कृपया इंटरनेट जांचें और पुनः प्रयास करें।',
+        };
+      }
+
       setAccounts((prev) => [account, ...prev.filter((a) => a.id !== id)]);
 
       return {
         ok: true,
-        messageEn: savedCloud
-          ? `Registration submitted for User ID "${account.userId}". Login will activate after Admin approval.`
-          : `Registration saved locally for User ID "${account.userId}". Login will activate after Admin approval.`,
+        messageEn: `Registration submitted for User ID "${account.userId}". Login will activate after Admin approval.`,
         messageHi: `User ID "${account.userId}" का पंजीकरण सफल! एडमिन लॉगिन से अनुमोदन (Approval) मिलने के बाद ही आपका User ID और Password सक्रिय होगा।`,
       };
     },
-    [accounts]
+    []
   );
 
   const loginLibrarian = useCallback(
-    async (
-      rawUserId: string,
-      password: string
-    ): Promise<{ ok: boolean; messageEn: string; messageHi: string }> => {
+    async (rawUserId: string, password: string): Promise<LibraryActionResult> => {
       const id = normalizeLibrarianUserId(rawUserId);
-      if (!id || !password) {
+      const cleanPassword = password.trim();
+      if (!id || !cleanPassword) {
         return {
           ok: false,
           messageEn: 'Enter both User ID and Password.',
@@ -299,67 +448,170 @@ export function useLibraryStore(isAdmin: boolean) {
         };
       }
 
-      let found: LibrarianAccount | null = null;
+      // Query BOTH Server and Firestore so whichever Admin mode approved/reset latest ALWAYS wins
+      let serverRes: {
+        status: number;
+        ok: boolean;
+        code: string;
+        updatedAtMs: number;
+        account?: LibrarianAccount;
+      } | null = null;
+      try {
+        const res = await fetch('/api/library/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: id, password: cleanPassword }),
+        });
+        const ctype = res.headers.get('content-type') || '';
+        if (ctype.includes('application/json')) {
+          const data = await res.json();
+          serverRes = {
+            status: res.status,
+            ok: Boolean(res.ok && data?.ok),
+            code: String(data?.code || ''),
+            updatedAtMs: typeof data?.updatedAtMs === 'number' ? data.updatedAtMs : -1,
+            account:
+              res.ok && data?.account
+                ? mapDocToLibrarian(String(data.account.id || id), data.account as Record<string, unknown>)
+                : undefined,
+          };
+        }
+      } catch {
+        serverRes = null;
+      }
+
+      let cloudAcc: LibrarianAccount | null = null;
       try {
         const snap = await getDoc(doc(db, 'librarian_accounts', id));
         if (snap.exists()) {
-          found = mapDocToLibrarian(snap.id, snap.data() as Record<string, unknown>);
+          cloudAcc = mapDocToLibrarian(snap.id, snap.data() as Record<string, unknown>);
         }
       } catch {
-        // Fallback to local cache
+        cloudAcc = null;
       }
-      if (!found) {
-        found = accounts.find((a) => a.id === id) || null;
-      }
-      if (!found) {
+
+      const serverFound = Boolean(serverRes && serverRes.status !== 404);
+      const serverTs = serverFound ? serverRes!.updatedAtMs : -1;
+      const cloudTs = cloudAcc ? cloudAcc.updatedAtMs : -1;
+
+      // Helper to evaluate a Firestore/local account object
+      const evaluateAccount = async (found: LibrarianAccount): Promise<LibraryActionResult> => {
+        const candidateHash = await hashLibraryPassword(cleanPassword, found.passwordSalt);
+        if (candidateHash !== found.passwordHash) {
+          return {
+            ok: false,
+            messageEn: 'Incorrect Password. Please try again.',
+            messageHi: 'गलत पासवर्ड! कृपया सही पासवर्ड दर्ज करें।',
+          };
+        }
+        if (found.status === 'Pending') {
+          return {
+            ok: false,
+            messageEn: 'Your account is Pending Admin Approval. Please contact the Principal/Admin.',
+            messageHi: 'आपका User ID अभी एडमिन अनुमोदन (Admin Approval) की प्रतीक्षा में है।',
+          };
+        }
+        if (found.status === 'Rejected') {
+          return {
+            ok: false,
+            messageEn: 'Your Librarian registration was rejected by Admin.',
+            messageHi: 'आपका लाइब्रेरियन पंजीकरण एडमिन द्वारा अस्वीकृत कर दिया गया है।',
+          };
+        }
+        if (!found.isActive || found.status === 'Deactivated') {
+          return {
+            ok: false,
+            messageEn: 'This Librarian User ID has been Deactivated by Admin.',
+            messageHi: 'यह लाइब्रेरियन User ID एडमिन द्वारा निष्क्रिय (Deactivated) कर दिया गया है।',
+          };
+        }
+        const safeSession = sanitizeSessionLibrarian(found);
+        setLoggedInLibrarian(safeSession);
+        try {
+          window.localStorage.setItem(KEYS.session, JSON.stringify(safeSession));
+        } catch {
+          // ignore
+        }
+        return {
+          ok: true,
+          messageEn: `Welcome, ${found.fullName}!`,
+          messageHi: `स्वागत है, ${found.fullName}!`,
+        };
+      };
+
+      const evaluateServerCode = (code: string): LibraryActionResult => {
+        if (code === 'wrong_password') {
+          return {
+            ok: false,
+            messageEn: 'Incorrect Password. Please try again.',
+            messageHi: 'गलत पासवर्ड! कृपया सही पासवर्ड दर्ज करें।',
+          };
+        }
+        if (code === 'pending') {
+          return {
+            ok: false,
+            messageEn: 'Your account is Pending Admin Approval. Please contact the Principal/Admin.',
+            messageHi: 'आपका User ID अभी एडमिन अनुमोदन (Admin Approval) की प्रतीक्षा में है।',
+          };
+        }
+        if (code === 'rejected') {
+          return {
+            ok: false,
+            messageEn: 'Your Librarian registration was rejected by Admin.',
+            messageHi: 'आपका लाइब्रेरियन पंजीकरण एडमिन द्वारा अस्वीकृत कर दिया गया है।',
+          };
+        }
+        if (code === 'deactivated') {
+          return {
+            ok: false,
+            messageEn: 'This Librarian User ID has been Deactivated by Admin.',
+            messageHi: 'यह लाइब्रेरियन User ID एडमिन द्वारा निष्क्रिय (Deactivated) कर दिया गया है।',
+          };
+        }
         return {
           ok: false,
           messageEn: 'Librarian User ID not found. Please register first.',
           messageHi: 'यह लाइब्रेरियन User ID नहीं मिला। कृपया पहले पंजीकरण करें।',
         };
+      };
+
+      // Choose the NEWEST record between Server and Firestore
+      if (serverFound && (!cloudAcc || serverTs >= cloudTs)) {
+        if (serverRes!.ok && serverRes!.account) {
+          const safeSession = sanitizeSessionLibrarian(serverRes!.account);
+          setLoggedInLibrarian(safeSession);
+          try {
+            window.localStorage.setItem(KEYS.session, JSON.stringify(safeSession));
+          } catch {
+            // ignore
+          }
+          return {
+            ok: true,
+            messageEn: `Welcome, ${safeSession.fullName}!`,
+            messageHi: `स्वागत है, ${safeSession.fullName}!`,
+          };
+        }
+        // Only fall through to cloudAcc if timestamps are literally equal (rare race)
+        if (cloudAcc && cloudTs === serverTs && serverRes!.code === 'pending') {
+          return evaluateAccount(cloudAcc);
+        }
+        return evaluateServerCode(serverRes!.code);
       }
 
-      const candidateHash = await hashLibraryPassword(password, found.passwordSalt);
-      if (candidateHash !== found.passwordHash) {
-        return {
-          ok: false,
-          messageEn: 'Incorrect Password. Please try again.',
-          messageHi: 'गलत पासवर्ड! कृपया सही पासवर्ड दर्ज करें।',
-        };
+      if (cloudAcc) {
+        return evaluateAccount(cloudAcc);
       }
 
-      if (found.status === 'Pending') {
-        return {
-          ok: false,
-          messageEn: 'Your account is Pending Admin Approval. Please contact the Principal/Admin.',
-          messageHi: 'आपका User ID अभी एडमिन अनुमोदन (Admin Approval) की प्रतीक्षा में है।',
-        };
-      }
-      if (found.status === 'Rejected') {
-        return {
-          ok: false,
-          messageEn: 'Your Librarian registration was rejected by Admin.',
-          messageHi: 'आपका लाइब्रेरियन पंजीकरण एडमिन द्वारा अस्वीकृत कर दिया गया है।',
-        };
-      }
-      if (!found.isActive || found.status === 'Deactivated') {
-        return {
-          ok: false,
-          messageEn: 'This Librarian User ID has been Deactivated by Admin.',
-          messageHi: 'यह लाइब्रेरियन User ID एडमिन द्वारा निष्क्रिय (Deactivated) कर दिया गया है।',
-        };
+      // Final local cache fallback (only if neither server nor Firestore had it)
+      const localFound = accounts.find((a) => a.id === id);
+      if (localFound && localFound.passwordSalt && localFound.passwordHash) {
+        return evaluateAccount(localFound);
       }
 
-      setLoggedInLibrarian(found);
-      try {
-        window.localStorage.setItem(KEYS.session, JSON.stringify(found));
-      } catch {
-        // ignore
-      }
       return {
-        ok: true,
-        messageEn: `Welcome, ${found.fullName}!`,
-        messageHi: `स्वागत है, ${found.fullName}!`,
+        ok: false,
+        messageEn: 'Librarian User ID not found. Please register first.',
+        messageHi: 'यह लाइब्रेरियन User ID नहीं मिला। कृपया पहले पंजीकरण करें।',
       };
     },
     [accounts]
@@ -407,11 +659,81 @@ export function useLibraryStore(isAdmin: boolean) {
       id: string,
       status: LibrarianAccountStatus,
       note?: string
-    ) => {
-      if (!isAdmin) return;
+    ): Promise<LibraryActionResult> => {
+      if (!isAdmin) {
+        return {
+          ok: false,
+          messageEn: 'Admin permission required.',
+          messageHi: 'एडमिन अनुमति आवश्यक है।',
+        };
+      }
+      const target = accounts.find((a) => a.id === id);
       const isActive = status === 'Approved';
       const now = Date.now();
       const approver = auth.currentUser?.email || 'Admin';
+      const token = getRealServerAdminToken();
+
+      let savedServer = false;
+      let serverErr = '';
+      if (token) {
+        try {
+          const res = await fetch('/api/admin/librarians/status', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              id,
+              status,
+              note,
+              updatedAtMs: now,
+              approvedBy: approver,
+              account: target && target.passwordSalt && target.passwordHash ? target : undefined,
+            }),
+          });
+          const ctype = res.headers.get('content-type') || '';
+          if (ctype.includes('application/json')) {
+            const data = await res.json();
+            if (res.ok) {
+              savedServer = true;
+            } else {
+              serverErr = data?.error || 'Could not update librarian status on server.';
+            }
+          }
+        } catch {
+          serverErr = 'Server unreachable while updating librarian status.';
+        }
+      }
+
+      let savedCloud = false;
+      let cloudErr = '';
+      if (auth.currentUser) {
+        try {
+          await updateDoc(doc(db, 'librarian_accounts', id), {
+            status,
+            isActive,
+            updatedAtMs: now,
+            approvedBy: approver,
+            note: note ?? target?.note ?? '',
+            updatedAt: serverTimestamp(),
+          });
+          savedCloud = true;
+        } catch (err: any) {
+          cloudErr = err?.message || 'Could not update librarian status in cloud.';
+        }
+      }
+
+      if (!savedServer && !savedCloud) {
+        return {
+          ok: false,
+          messageEn:
+            cloudErr ||
+            serverErr ||
+            'Could not save status change. Please sign in again via Admin ID/Password or Google Admin.',
+          messageHi: 'स्टेटस अपडेट सेव नहीं हो सका। कृपया पुनः एडमिन लॉगिन करें।',
+        };
+      }
 
       setAccounts((prev) =>
         prev.map((a) =>
@@ -432,38 +754,73 @@ export function useLibraryStore(isAdmin: boolean) {
         logoutLibrarian();
       }
 
-      if (auth.currentUser) {
-        try {
-          await updateDoc(doc(db, 'librarian_accounts', id), {
-            status,
-            isActive,
-            updatedAtMs: now,
-            approvedBy: approver,
-            note: note ?? '',
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          console.warn('Firestore librarian status update note:', err);
-        }
-      }
+      const label =
+        status === 'Approved'
+          ? 'Approved & Activated'
+          : status === 'Deactivated'
+          ? 'Deactivated'
+          : status === 'Rejected'
+          ? 'Rejected'
+          : 'Moved to Pending';
+      return {
+        ok: true,
+        messageEn: `Librarian ID "${target?.userId || id}" — ${label}.`,
+        messageHi: `लाइब्रेरियन ID "${target?.userId || id}" — ${label}।`,
+      };
     },
-    [isAdmin, loggedInLibrarian?.id, logoutLibrarian]
+    [isAdmin, accounts, loggedInLibrarian?.id, logoutLibrarian]
   );
 
   const deleteLibrarianAccount = useCallback(
-    async (id: string) => {
-      if (!isAdmin) return;
-      setAccounts((prev) => prev.filter((a) => a.id !== id));
-      if (loggedInLibrarian?.id === id) {
-        logoutLibrarian();
+    async (id: string): Promise<LibraryActionResult> => {
+      if (!isAdmin) {
+        return {
+          ok: false,
+          messageEn: 'Admin permission required.',
+          messageHi: 'एडमिन अनुमति आवश्यक है।',
+        };
+      }
+      const token = getRealServerAdminToken();
+      let deletedServer = false;
+      let deletedCloud = false;
+
+      if (token) {
+        try {
+          const res = await fetch(`/api/admin/librarians/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (res.ok) deletedServer = true;
+        } catch {
+          // ignore
+        }
       }
       if (auth.currentUser) {
         try {
           await deleteDoc(doc(db, 'librarian_accounts', id));
-        } catch (err) {
-          console.warn('Firestore librarian delete note:', err);
+          deletedCloud = true;
+        } catch {
+          // ignore
         }
       }
+
+      if (!deletedServer && !deletedCloud) {
+        return {
+          ok: false,
+          messageEn: 'Could not delete Librarian account right now. Please sign in again and retry.',
+          messageHi: 'लाइब्रेरियन खाता हटाया नहीं जा सका। कृपया पुनः प्रयास करें।',
+        };
+      }
+
+      setAccounts((prev) => prev.filter((a) => a.id !== id));
+      if (loggedInLibrarian?.id === id) {
+        logoutLibrarian();
+      }
+      return {
+        ok: true,
+        messageEn: `Deleted Librarian ID "${id}".`,
+        messageHi: `लाइब्रेरियन ID "${id}" हटा दिया गया।`,
+      };
     },
     [isAdmin, loggedInLibrarian?.id, logoutLibrarian]
   );
@@ -473,7 +830,7 @@ export function useLibraryStore(isAdmin: boolean) {
       oldId: string,
       newUserIdRaw: string,
       newPasswordRaw: string
-    ): Promise<{ ok: boolean; messageEn: string; messageHi: string }> => {
+    ): Promise<LibraryActionResult> => {
       if (!isAdmin) {
         return {
           ok: false,
@@ -523,12 +880,12 @@ export function useLibraryStore(isAdmin: boolean) {
             if (existsSnap.exists()) {
               return {
                 ok: false,
-                messageEn: `User ID "${newId}" already exists on server.`,
+                messageEn: `User ID "${newId}" already exists on cloud.`,
                 messageHi: `User ID "${newId}" पहले से सर्वर पर मौजूद है।`,
               };
             }
           } catch {
-            // continue with local update if offline
+            // continue
           }
         }
       }
@@ -539,6 +896,40 @@ export function useLibraryStore(isAdmin: boolean) {
         : target.passwordHash;
       const now = Date.now();
       const approver = auth.currentUser?.email || 'Admin';
+      const token = getRealServerAdminToken();
+
+      let savedServer = false;
+      let serverErr = '';
+      if (token) {
+        try {
+          const res = await fetch('/api/admin/librarians/reset-credentials', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              oldId,
+              newUserId: nextUserIdDisplay,
+              newPassword: nextPassword,
+              updatedAtMs: now,
+              approvedBy: approver,
+              account: target.passwordSalt && target.passwordHash ? target : undefined,
+            }),
+          });
+          const ctype = res.headers.get('content-type') || '';
+          if (ctype.includes('application/json')) {
+            const data = await res.json();
+            if (res.ok) {
+              savedServer = true;
+            } else {
+              serverErr = data?.error || 'Could not reset librarian credentials on server.';
+            }
+          }
+        } catch {
+          serverErr = 'Server unreachable while resetting librarian credentials.';
+        }
+      }
 
       const updated: LibrarianAccount = {
         ...target,
@@ -550,14 +941,8 @@ export function useLibraryStore(isAdmin: boolean) {
         approvedBy: approver,
       };
 
-      setAccounts((prev) =>
-        prev.map((a) => (a.id === oldId ? updated : a))
-      );
-
-      if (loggedInLibrarian?.id === oldId) {
-        logoutLibrarian();
-      }
-
+      let savedCloud = false;
+      let cloudErr = '';
       if (auth.currentUser) {
         try {
           if (newId === oldId) {
@@ -591,9 +976,26 @@ export function useLibraryStore(isAdmin: boolean) {
             });
             await deleteDoc(doc(db, 'librarian_accounts', oldId));
           }
-        } catch (err) {
-          console.warn('Firestore librarian credential reset note:', err);
+          savedCloud = true;
+        } catch (err: any) {
+          cloudErr = err?.message || 'Could not reset librarian credentials in cloud.';
         }
+      }
+
+      if (!savedServer && !savedCloud) {
+        return {
+          ok: false,
+          messageEn:
+            cloudErr ||
+            serverErr ||
+            'Could not save new credentials. Please sign in again via Admin ID/Password or Google Admin.',
+          messageHi: 'नया User ID / पासवर्ड सेव नहीं हो सका। कृपया पुनः एडमिन लॉगिन करें।',
+        };
+      }
+
+      setAccounts((prev) => prev.map((a) => (a.id === oldId ? updated : a)));
+      if (loggedInLibrarian?.id === oldId) {
+        logoutLibrarian();
       }
 
       return {

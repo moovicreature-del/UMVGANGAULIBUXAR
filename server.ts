@@ -115,6 +115,7 @@ interface ServerStaffRecord {
 interface StaffCredentialHash {
   salt: string;
   passwordHash: string;
+  updatedAtMs: number;
 }
 
 const serverStaffDirectory = new Map<string, ServerStaffRecord>([
@@ -301,15 +302,82 @@ interface PublicStaffOverride {
   updatedAtMs: number;
 }
 
+interface ServerLibrarianAccount {
+  id: string;
+  userId: string;
+  fullName: string;
+  staffCode: string;
+  mobile: string;
+  email: string;
+  qualification: string;
+  designation: string;
+  passwordSalt: string;
+  passwordHash: string;
+  status: "Pending" | "Approved" | "Rejected" | "Deactivated";
+  isActive: boolean;
+  createdAtMs: number;
+  updatedAtMs: number;
+  approvedBy: string;
+  note: string;
+}
+
+function normalizeLibrarianUserIdServer(raw: string): string {
+  return String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]/g, "")
+    .slice(0, 48);
+}
+
+function hashLibraryPasswordServer(password: string, salt: string): string {
+  return crypto
+    .createHash("sha256")
+    .update(`umvg_lib_v1::${salt}::${password}`, "utf8")
+    .digest("hex");
+}
+
+function sanitizeLibrarianAccount(acc: ServerLibrarianAccount) {
+  return {
+    id: acc.id,
+    userId: acc.userId,
+    fullName: acc.fullName,
+    staffCode: acc.staffCode,
+    mobile: acc.mobile,
+    email: acc.email,
+    qualification: acc.qualification,
+    designation: acc.designation,
+    status: acc.status,
+    isActive: acc.isActive,
+    createdAtMs: acc.createdAtMs,
+    updatedAtMs: acc.updatedAtMs,
+    approvedBy: acc.approvedBy,
+    note: acc.note,
+  };
+}
+
 const staffOverrides = new Map<string, PublicStaffOverride>();
 const deletedStaffIds = new Set<string>();
 const blockedMobiles = new Set<string>();
+const serverLibrarianAccounts = new Map<string, ServerLibrarianAccount>();
+const deletedLibrarianIds = new Set<string>();
 
 function loadPortalDirectoryState() {
   try {
     if (!fs.existsSync(PORTAL_DIRECTORY_FILE)) return;
     const raw = fs.readFileSync(PORTAL_DIRECTORY_FILE, "utf8");
     const parsed = JSON.parse(raw);
+    if (
+      parsed?.claimedAdmin &&
+      typeof parsed.claimedAdmin.userId === "string" &&
+      typeof parsed.claimedAdmin.salt === "string" &&
+      typeof parsed.claimedAdmin.passwordHash === "string"
+    ) {
+      claimedAdmin = {
+        userId: parsed.claimedAdmin.userId,
+        salt: parsed.claimedAdmin.salt,
+        passwordHash: parsed.claimedAdmin.passwordHash,
+      };
+    }
     if (Array.isArray(parsed?.deletedStaffIds)) {
       for (const id of parsed.deletedStaffIds) {
         const cleanId = String(id || "").trim();
@@ -336,6 +404,65 @@ function loadPortalDirectoryState() {
           isActive: Boolean(d.isActive ?? true),
           isClassTeacher: Boolean(d.isClassTeacher && d.assignedClass),
           assignedClass: d.isClassTeacher ? String(d.assignedClass || "").slice(0, 30) : "",
+        });
+      }
+    }
+    if (parsed?.staffCredentials && typeof parsed.staffCredentials === "object") {
+      for (const [staffId, cred] of Object.entries<any>(parsed.staffCredentials)) {
+        if (
+          !staffId ||
+          deletedStaffIds.has(staffId) ||
+          typeof cred?.salt !== "string" ||
+          typeof cred?.passwordHash !== "string"
+        ) {
+          continue;
+        }
+        staffCredentials.set(staffId, {
+          salt: cred.salt,
+          passwordHash: cred.passwordHash,
+          updatedAtMs: Number(cred.updatedAtMs) || Date.now(),
+        });
+      }
+    }
+    if (Array.isArray(parsed?.deletedLibrarianIds)) {
+      for (const id of parsed.deletedLibrarianIds) {
+        const cleanId = normalizeLibrarianUserIdServer(String(id || ""));
+        if (cleanId) deletedLibrarianIds.add(cleanId);
+      }
+    }
+    if (parsed?.librarianAccounts && typeof parsed.librarianAccounts === "object") {
+      for (const [id, acc] of Object.entries<any>(parsed.librarianAccounts)) {
+        const cleanId = normalizeLibrarianUserIdServer(id);
+        if (
+          !cleanId ||
+          deletedLibrarianIds.has(cleanId) ||
+          typeof acc?.passwordSalt !== "string" ||
+          typeof acc?.passwordHash !== "string"
+        ) {
+          continue;
+        }
+        const status = ["Pending", "Approved", "Rejected", "Deactivated"].includes(
+          String(acc.status)
+        )
+          ? (String(acc.status) as ServerLibrarianAccount["status"])
+          : "Pending";
+        serverLibrarianAccounts.set(cleanId, {
+          id: cleanId,
+          userId: String(acc.userId || cleanId).slice(0, 48),
+          fullName: String(acc.fullName || "").slice(0, 100),
+          staffCode: String(acc.staffCode || "").slice(0, 40),
+          mobile: normalizeMobile(acc.mobile || ""),
+          email: String(acc.email || "").slice(0, 120),
+          qualification: String(acc.qualification || "").slice(0, 120),
+          designation: String(acc.designation || "Librarian").slice(0, 100),
+          passwordSalt: acc.passwordSalt,
+          passwordHash: acc.passwordHash,
+          status,
+          isActive: Boolean(acc.isActive && status === "Approved"),
+          createdAtMs: Number(acc.createdAtMs) || Date.now(),
+          updatedAtMs: Number(acc.updatedAtMs) || Date.now(),
+          approvedBy: String(acc.approvedBy || "").slice(0, 128),
+          note: String(acc.note || "").slice(0, 300),
         });
       }
     }
@@ -368,8 +495,12 @@ function loadPortalDirectoryState() {
 function savePortalDirectoryState() {
   try {
     const payload = {
+      claimedAdmin,
       staffOverrides: Object.fromEntries(staffOverrides.entries()),
+      staffCredentials: Object.fromEntries(staffCredentials.entries()),
       deletedStaffIds: Array.from(deletedStaffIds.values()),
+      librarianAccounts: Object.fromEntries(serverLibrarianAccounts.entries()),
+      deletedLibrarianIds: Array.from(deletedLibrarianIds.values()),
       registeredMobiles: Array.from(serverRegisteredMobiles.values()),
       blockedMobiles: Array.from(blockedMobiles.values()),
     };
@@ -437,6 +568,7 @@ app.post("/api/admin/claim", (req, res) => {
   const salt = crypto.randomBytes(16).toString("hex");
   const passwordHash = hashPasswordScrypt(password, salt);
   claimedAdmin = { userId, salt, passwordHash };
+  savePortalDirectoryState();
   const token = issueAdminBearerToken(userId);
   return res.json({ success: true, token, userId });
 });
@@ -505,6 +637,7 @@ app.post("/api/admin/reset-credentials", requireAdminAuth, (req, res) => {
   const salt = crypto.randomBytes(16).toString("hex");
   const passwordHash = hashPasswordScrypt(newPassword, salt);
   claimedAdmin = { userId: newUserId, salt, passwordHash };
+  savePortalDirectoryState();
   const token = issueAdminBearerToken(newUserId);
   return res.json({ success: true, token, userId: newUserId });
 });
@@ -684,12 +817,36 @@ app.delete("/api/admin/staff-sync/:id", requireAdminAuth, (req, res) => {
 app.post("/api/admin/staff-password", requireAdminAuth, (req, res) => {
   const staffId = String(req.body?.staffId || "").trim();
   const reset = Boolean(req.body?.reset);
-  if (!staffId || !serverStaffDirectory.has(staffId)) {
+  const staffMeta = req.body?.staffMeta;
+  if (!staffId) {
+    return res.status(400).json({ error: "Staff ID is required." });
+  }
+  if (!serverStaffDirectory.has(staffId) && staffMeta && typeof staffMeta === "object") {
+    const metaCode = String(staffMeta.staffCode || "").trim().slice(0, 40);
+    const metaName = String(staffMeta.name || "").trim().slice(0, 100);
+    if (metaCode && metaName) {
+      const isCt = Boolean(staffMeta.isClassTeacher && staffMeta.assignedClass);
+      deletedStaffIds.delete(staffId);
+      serverStaffDirectory.set(staffId, {
+        id: staffId,
+        staffCode: metaCode,
+        name: metaName,
+        mobile: normalizeMobile(staffMeta.mobileForIdCard || staffMeta.mobile || ""),
+        alternateMobile: normalizeMobile(staffMeta.alternateMobile || ""),
+        isActive: Boolean(staffMeta.isActive ?? true),
+        isClassTeacher: isCt,
+        assignedClass: isCt ? String(staffMeta.assignedClass || "").trim().slice(0, 30) : "",
+      });
+    }
+  }
+  if (!serverStaffDirectory.has(staffId)) {
     return res.status(404).json({ error: "Registered staff member not found." });
   }
+  const nowMs = Number(req.body?.updatedAtMs) || Date.now();
   if (reset) {
     staffCredentials.delete(staffId);
-    return res.json({ success: true, reset: true });
+    savePortalDirectoryState();
+    return res.json({ success: true, reset: true, updatedAtMs: nowMs });
   }
   const password = String(req.body?.password || "").trim();
   if (password.length < 4 || password.length > 64) {
@@ -697,8 +854,9 @@ app.post("/api/admin/staff-password", requireAdminAuth, (req, res) => {
   }
   const salt = crypto.randomBytes(16).toString("hex");
   const passwordHash = hashPasswordScrypt(password, salt);
-  staffCredentials.set(staffId, { salt, passwordHash });
-  return res.json({ success: true });
+  staffCredentials.set(staffId, { salt, passwordHash, updatedAtMs: nowMs });
+  savePortalDirectoryState();
+  return res.json({ success: true, updatedAtMs: nowMs });
 });
 
 // Staff Auth Endpoints (Lookup, First-Time Claim, Login, Session)
@@ -760,11 +918,14 @@ app.post("/api/staff/claim-password", (req, res) => {
 
   const salt = crypto.randomBytes(16).toString("hex");
   const passwordHash = hashPasswordScrypt(password, salt);
-  staffCredentials.set(matched.id, { salt, passwordHash });
+  const nowMs = Date.now();
+  staffCredentials.set(matched.id, { salt, passwordHash, updatedAtMs: nowMs });
+  savePortalDirectoryState();
   const token = issueStaffBearerToken(matched);
   return res.json({
     success: true,
     token,
+    updatedAtMs: nowMs,
     staff: {
       id: matched.id,
       staffCode: matched.staffCode,
@@ -791,19 +952,26 @@ app.post("/api/staff/login", (req, res) => {
   if (!cred) {
     return res.status(428).json({
       needsPasswordSetup: true,
+      staffId: staff.id,
+      updatedAtMs: 0,
       error: "Staff password not activated yet. Complete First-Time Password Setup using your Staff Code & Registered Mobile.",
     });
   }
 
   const candidateHash = hashPasswordScrypt(password, cred.salt);
   if (!safeEqual(candidateHash, cred.passwordHash)) {
-    return res.status(401).json({ error: "Invalid Staff password." });
+    return res.status(401).json({
+      staffId: staff.id,
+      updatedAtMs: cred.updatedAtMs,
+      error: "Invalid Staff password.",
+    });
   }
 
   const token = issueStaffBearerToken(staff);
   return res.json({
     success: true,
     token,
+    updatedAtMs: cred.updatedAtMs,
     staff: {
       id: staff.id,
       staffCode: staff.staffCode,
@@ -826,6 +994,280 @@ app.get("/api/staff/session", requireStaffAuth, (req, res) => {
       assignedClass: staff.assignedClass,
     },
   });
+});
+
+// School Library Librarian Auth & Admin Approval/Reset Endpoints
+app.post("/api/library/register", (req, res) => {
+  const userIdDisplay = String(req.body?.userId || "").trim().slice(0, 48);
+  const id = normalizeLibrarianUserIdServer(userIdDisplay);
+  const fullName = String(req.body?.fullName || "").trim().slice(0, 100);
+  const staffCode = String(req.body?.staffCode || "").trim().slice(0, 40);
+  const mobile = normalizeMobile(req.body?.mobile || "");
+  const email = String(req.body?.email || "").trim().slice(0, 120);
+  const qualification = String(req.body?.qualification || "").trim().slice(0, 120);
+  const designation = String(req.body?.designation || "Librarian").trim().slice(0, 100) || "Librarian";
+  const password = String(req.body?.password || "").trim();
+
+  if (id.length < 4) {
+    return res.status(400).json({ error: "User ID must be at least 4 characters (letters, digits, _, ., -)." });
+  }
+  if (fullName.length < 2) {
+    return res.status(400).json({ error: "Full name is required." });
+  }
+  if (mobile.length !== 10) {
+    return res.status(400).json({ error: "Please enter a valid 10-digit mobile number." });
+  }
+  if (password.length < 6 || password.length > 64) {
+    return res.status(400).json({ error: "Password must be 6 to 64 characters." });
+  }
+  if (serverLibrarianAccounts.has(id)) {
+    return res.status(409).json({ error: `User ID "${id}" is already registered on the server.` });
+  }
+
+  const salt =
+    typeof req.body?.passwordSalt === "string" && req.body.passwordSalt.length >= 16 && req.body.passwordSalt.length <= 64
+      ? req.body.passwordSalt
+      : crypto.randomBytes(16).toString("hex");
+  const passwordHash = hashLibraryPasswordServer(password, salt);
+  const nowMs = Number(req.body?.createdAtMs) || Date.now();
+
+  const account: ServerLibrarianAccount = {
+    id,
+    userId: userIdDisplay,
+    fullName,
+    staffCode,
+    mobile,
+    email,
+    qualification,
+    designation,
+    passwordSalt: salt,
+    passwordHash,
+    status: "Pending",
+    isActive: false,
+    createdAtMs: nowMs,
+    updatedAtMs: nowMs,
+    approvedBy: "",
+    note: "",
+  };
+  deletedLibrarianIds.delete(id);
+  serverLibrarianAccounts.set(id, account);
+  savePortalDirectoryState();
+  return res.json({ success: true, account: sanitizeLibrarianAccount(account) });
+});
+
+app.post("/api/library/login", (req, res) => {
+  const id = normalizeLibrarianUserIdServer(String(req.body?.userId || ""));
+  const password = String(req.body?.password || "").trim();
+  if (!id || !password) {
+    return res.status(400).json({ ok: false, code: "invalid", error: "Enter both User ID and Password." });
+  }
+  const acc = serverLibrarianAccounts.get(id);
+  if (!acc) {
+    return res.status(404).json({ ok: false, code: "not_found", error: "Librarian User ID not found." });
+  }
+  const candidate = hashLibraryPasswordServer(password, acc.passwordSalt);
+  if (!safeEqual(candidate, acc.passwordHash)) {
+    return res.status(401).json({
+      ok: false,
+      code: "wrong_password",
+      updatedAtMs: acc.updatedAtMs,
+      error: "Incorrect Password.",
+    });
+  }
+  if (acc.status === "Pending") {
+    return res.status(403).json({
+      ok: false,
+      code: "pending",
+      status: acc.status,
+      isActive: false,
+      updatedAtMs: acc.updatedAtMs,
+      error: "Your account is Pending Admin Approval.",
+    });
+  }
+  if (acc.status === "Rejected") {
+    return res.status(403).json({
+      ok: false,
+      code: "rejected",
+      status: acc.status,
+      isActive: false,
+      updatedAtMs: acc.updatedAtMs,
+      error: "Your Librarian registration was rejected by Admin.",
+    });
+  }
+  if (!acc.isActive || acc.status === "Deactivated") {
+    return res.status(403).json({
+      ok: false,
+      code: "deactivated",
+      status: acc.status,
+      isActive: false,
+      updatedAtMs: acc.updatedAtMs,
+      error: "This Librarian User ID has been Deactivated by Admin.",
+    });
+  }
+  return res.json({
+    ok: true,
+    updatedAtMs: acc.updatedAtMs,
+    account: sanitizeLibrarianAccount(acc),
+  });
+});
+
+app.post("/api/library/status-check", (req, res) => {
+  const id = normalizeLibrarianUserIdServer(String(req.body?.userId || req.body?.id || ""));
+  if (!id) return res.json({ found: false });
+  const acc = serverLibrarianAccounts.get(id);
+  if (!acc) return res.json({ found: false, deleted: deletedLibrarianIds.has(id) });
+  return res.json({
+    found: true,
+    id: acc.id,
+    status: acc.status,
+    isActive: acc.isActive,
+    updatedAtMs: acc.updatedAtMs,
+  });
+});
+
+app.get("/api/admin/librarians", requireAdminAuth, (_req, res) => {
+  const accounts = Array.from(serverLibrarianAccounts.values())
+    .sort((a, b) => b.createdAtMs - a.createdAtMs)
+    .map(sanitizeLibrarianAccount);
+  res.json({
+    accounts,
+    deletedIds: Array.from(deletedLibrarianIds.values()),
+  });
+});
+
+app.post("/api/admin/librarians/status", requireAdminAuth, (req, res) => {
+  const id = normalizeLibrarianUserIdServer(String(req.body?.id || ""));
+  const status = String(req.body?.status || "");
+  if (!id || !["Pending", "Approved", "Rejected", "Deactivated"].includes(status)) {
+    return res.status(400).json({ error: "Valid Librarian ID and status are required." });
+  }
+  const typedStatus = status as ServerLibrarianAccount["status"];
+  const isActive = typedStatus === "Approved";
+  const nowMs = Number(req.body?.updatedAtMs) || Date.now();
+  const approver = String(req.body?.approvedBy || (req as any).adminUser?.sub || "Admin").slice(0, 128);
+  const note = req.body?.note !== undefined ? String(req.body.note).slice(0, 300) : undefined;
+
+  let existing = serverLibrarianAccounts.get(id);
+  if (!existing && req.body?.account && typeof req.body.account === "object") {
+    const a = req.body.account;
+    if (typeof a.passwordSalt === "string" && typeof a.passwordHash === "string" && a.passwordHash.length === 64) {
+      existing = {
+        id,
+        userId: String(a.userId || id).slice(0, 48),
+        fullName: String(a.fullName || "").slice(0, 100),
+        staffCode: String(a.staffCode || "").slice(0, 40),
+        mobile: normalizeMobile(a.mobile || ""),
+        email: String(a.email || "").slice(0, 120),
+        qualification: String(a.qualification || "").slice(0, 120),
+        designation: String(a.designation || "Librarian").slice(0, 100),
+        passwordSalt: a.passwordSalt,
+        passwordHash: a.passwordHash,
+        status: typedStatus,
+        isActive,
+        createdAtMs: Number(a.createdAtMs) || nowMs,
+        updatedAtMs: nowMs,
+        approvedBy: approver,
+        note: note ?? "",
+      };
+    }
+  }
+  if (!existing) {
+    return res.status(404).json({ error: "Librarian account not found on server." });
+  }
+  existing.status = typedStatus;
+  existing.isActive = isActive;
+  existing.updatedAtMs = nowMs;
+  existing.approvedBy = approver;
+  if (note !== undefined) existing.note = note;
+  deletedLibrarianIds.delete(id);
+  serverLibrarianAccounts.set(id, existing);
+  savePortalDirectoryState();
+  return res.json({ success: true, account: sanitizeLibrarianAccount(existing) });
+});
+
+app.post("/api/admin/librarians/reset-credentials", requireAdminAuth, (req, res) => {
+  const oldId = normalizeLibrarianUserIdServer(String(req.body?.oldId || ""));
+  const newUserIdDisplay = String(req.body?.newUserId || "").trim().slice(0, 48);
+  const newPassword = String(req.body?.newPassword || "").trim();
+  if (!oldId) {
+    return res.status(400).json({ error: "Original Librarian ID is required." });
+  }
+  let target = serverLibrarianAccounts.get(oldId);
+  if (!target && req.body?.account && typeof req.body.account === "object") {
+    const a = req.body.account;
+    if (typeof a.passwordSalt === "string" && typeof a.passwordHash === "string" && a.passwordHash.length === 64) {
+      target = {
+        id: oldId,
+        userId: String(a.userId || oldId).slice(0, 48),
+        fullName: String(a.fullName || "").slice(0, 100),
+        staffCode: String(a.staffCode || "").slice(0, 40),
+        mobile: normalizeMobile(a.mobile || ""),
+        email: String(a.email || "").slice(0, 120),
+        qualification: String(a.qualification || "").slice(0, 120),
+        designation: String(a.designation || "Librarian").slice(0, 100),
+        passwordSalt: a.passwordSalt,
+        passwordHash: a.passwordHash,
+        status: ["Pending", "Approved", "Rejected", "Deactivated"].includes(String(a.status))
+          ? (String(a.status) as ServerLibrarianAccount["status"])
+          : "Pending",
+        isActive: Boolean(a.isActive && a.status === "Approved"),
+        createdAtMs: Number(a.createdAtMs) || Date.now(),
+        updatedAtMs: Number(a.updatedAtMs) || Date.now(),
+        approvedBy: String(a.approvedBy || "").slice(0, 128),
+        note: String(a.note || "").slice(0, 300),
+      };
+    }
+  }
+  if (!target) {
+    return res.status(404).json({ error: "Librarian account not found on server." });
+  }
+
+  const finalDisplayId = newUserIdDisplay || target.userId;
+  const newId = normalizeLibrarianUserIdServer(finalDisplayId);
+  if (newId.length < 4) {
+    return res.status(400).json({ error: "New User ID must be at least 4 characters." });
+  }
+  if (newPassword && (newPassword.length < 6 || newPassword.length > 64)) {
+    return res.status(400).json({ error: "New Password must be 6 to 64 characters." });
+  }
+  if (newId !== oldId && serverLibrarianAccounts.has(newId)) {
+    return res.status(409).json({ error: `User ID "${newId}" is already used by another librarian.` });
+  }
+
+  const nowMs = Number(req.body?.updatedAtMs) || Date.now();
+  const approver = String(req.body?.approvedBy || (req as any).adminUser?.sub || "Admin").slice(0, 128);
+  const nextSalt = newPassword ? crypto.randomBytes(16).toString("hex") : target.passwordSalt;
+  const nextHash = newPassword
+    ? hashLibraryPasswordServer(newPassword, nextSalt)
+    : target.passwordHash;
+
+  const updated: ServerLibrarianAccount = {
+    ...target,
+    id: newId,
+    userId: finalDisplayId,
+    passwordSalt: nextSalt,
+    passwordHash: nextHash,
+    updatedAtMs: nowMs,
+    approvedBy: approver,
+  };
+
+  if (newId !== oldId) {
+    serverLibrarianAccounts.delete(oldId);
+    deletedLibrarianIds.add(oldId);
+  }
+  deletedLibrarianIds.delete(newId);
+  serverLibrarianAccounts.set(newId, updated);
+  savePortalDirectoryState();
+  return res.json({ success: true, account: sanitizeLibrarianAccount(updated) });
+});
+
+app.delete("/api/admin/librarians/:id", requireAdminAuth, (req, res) => {
+  const id = normalizeLibrarianUserIdServer(String(req.params.id || ""));
+  if (!id) return res.status(400).json({ error: "Invalid ID." });
+  serverLibrarianAccounts.delete(id);
+  deletedLibrarianIds.add(id);
+  savePortalDirectoryState();
+  return res.json({ success: true });
 });
 
 // Admin-protected Registered Mobile management

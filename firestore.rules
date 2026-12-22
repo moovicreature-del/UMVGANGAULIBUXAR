@@ -611,18 +611,50 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidLibrarianId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 48 && id.matches('^[a-zA-Z0-9_.\\-]+$');
+    }
+
     match /librarian_accounts/{accountId} {
-      allow get: if isValidId(accountId);
+      allow get: if isValidLibrarianId(accountId);
       allow list: if isAdmin();
-      allow create: if isValidId(accountId) && isValidLibrarianAccount(incoming()) &&
+      allow create: if isValidLibrarianId(accountId) && isValidLibrarianAccount(incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         (isAdmin() || (incoming().status == 'Pending' && incoming().isActive == false && incoming().approvedBy == ''));
-      allow update: if isValidId(accountId) && isAdmin() && isValidLibrarianAccount(incoming()) &&
+      allow update: if isValidLibrarianId(accountId) && isAdmin() && isValidLibrarianAccount(incoming()) &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'passwordSalt', 'passwordHash', 'status', 'isActive', 'approvedBy', 'note', 'updatedAtMs', 'updatedAt']);
-      allow delete: if isValidId(accountId) && isAdmin();
+      allow delete: if isValidLibrarianId(accountId) && isAdmin();
+    }
+
+    // Staff Login Credentials (PBKDF2-SHA256 salted hash only, never plaintext; non-listable)
+    function isValidStaffCredential(data) {
+      return data.keys().hasAll(['staffId', 'staffCode', 'saltHex', 'hashHex', 'isReset', 'updatedAtMs', 'updatedAt', 'updatedBy']) &&
+        data.keys().hasOnly(['staffId', 'staffCode', 'saltHex', 'hashHex', 'isReset', 'updatedAtMs', 'updatedAt', 'updatedBy']) &&
+        data.staffId is string && data.staffId.size() >= 1 && data.staffId.size() <= 128 &&
+        data.staffCode is string && data.staffCode.size() >= 1 && data.staffCode.size() <= 40 &&
+        data.saltHex is string && data.saltHex.size() <= 64 &&
+        data.hashHex is string && data.hashHex.size() <= 128 &&
+        data.isReset is bool &&
+        (data.isReset == true || (data.saltHex.size() >= 16 && data.hashHex.size() == 64)) &&
+        data.updatedAtMs is number &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() <= 128 && data.updatedBy == request.auth.uid;
+    }
+
+    match /staff_credentials/{staffId} {
+      allow get: if isValidId(staffId);
+      allow list: if isAdmin();
+      allow create: if isValidId(staffId) && isAdmin() && isValidStaffCredential(incoming()) &&
+        incoming().staffId == staffId &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(staffId) && isAdmin() && isValidStaffCredential(incoming()) &&
+        incoming().staffId == staffId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['staffCode', 'saltHex', 'hashHex', 'isReset', 'updatedAtMs', 'updatedAt', 'updatedBy']);
+      allow delete: if isValidId(staffId) && isAdmin();
     }
 
     // Class-Wise Student Data Live Activation Registry (non-PII; Admin activates/deactivates classes)

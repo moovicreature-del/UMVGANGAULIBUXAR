@@ -4008,9 +4008,12 @@ export function useSchoolData() {
       if (!isAdmin) {
         return { success: false, error: 'Admin permission required.' };
       }
-      const res = await setStaffPasswordByAdmin(staffId, password, reset);
+      const target = staffList.find((s) => s.id === staffId);
+      const res = await setStaffPasswordByAdmin(staffId, password, reset, {
+        staffMeta: target,
+        hasFirestoreAdmin,
+      });
       if (res.success) {
-        const target = staffList.find((s) => s.id === staffId);
         setCloudNotice(
           reset
             ? `Login password cleared for ${target?.name || 'staff member'}.`
@@ -4019,7 +4022,7 @@ export function useSchoolData() {
       }
       return res;
     },
-    [isAdmin, staffList]
+    [isAdmin, hasFirestoreAdmin, staffList]
   );
 
   const setStaffApprovalStatus = useCallback(

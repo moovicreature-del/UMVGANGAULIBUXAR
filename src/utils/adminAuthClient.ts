@@ -45,6 +45,13 @@ export function getAdminBearerToken(): string | null {
   return inMemoryBearerToken;
 }
 
+export function getRealServerAdminToken(): string | null {
+  if (!inMemoryBearerToken || inMemoryBearerToken.startsWith('preview-session-')) {
+    return null;
+  }
+  return inMemoryBearerToken;
+}
+
 export function clearAdminBearerToken(): void {
   inMemoryBearerToken = null;
 }
@@ -154,7 +161,7 @@ export async function resetAdminCredentialsOnServer(
     };
   }
 
-  const token = getAdminBearerToken();
+  const token = getRealServerAdminToken();
   if (token) {
     try {
       const res = await fetch('/api/admin/reset-credentials', {
@@ -175,14 +182,16 @@ export async function resetAdminCredentialsOnServer(
         return { success: true, userId: data.userId || cleanId };
       }
     } catch {
-      // Fall through to preview fallback only if server is unreachable
+      return {
+        success: false,
+        error: 'Server unreachable. Please retry in a moment.',
+      };
     }
   }
 
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const saltHex = bytesToHex(salt);
-  const hashHex = await derivePbkdf2Hex(cleanPass, saltHex);
-  inMemoryPreviewClaim = { userId: cleanId, saltHex, hashHex };
-  inMemoryBearerToken = `preview-session-${cleanId}`;
-  return { success: true, userId: cleanId };
+  return {
+    success: false,
+    error:
+      'To reset Admin User ID & Password, please sign in using Admin User ID & Password (not Google-only session) so the change saves on the server.',
+  };
 }

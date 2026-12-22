@@ -230,8 +230,10 @@ interface AdminControlCenterProps {
     id: string,
     status: LibrarianAccountStatus,
     note?: string
-  ) => Promise<void>;
-  onDeleteLibrarianAccount?: (id: string) => Promise<void>;
+  ) => Promise<{ ok: boolean; messageEn: string; messageHi: string }>;
+  onDeleteLibrarianAccount?: (
+    id: string
+  ) => Promise<{ ok: boolean; messageEn: string; messageHi: string }>;
   // Class-Wise Students Live Activation
   activeClasses?: string[];
   isClassActive?: (className: string) => boolean;
@@ -1993,7 +1995,11 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     <button
                       type="button"
                       onClick={async () => {
-                        await onSetStaffPassword(passwordEditStaffId, '', true);
+                        const res = await onSetStaffPassword(passwordEditStaffId, '', true);
+                        if (!res.success) {
+                          flagError(res.error || 'Could not clear staff password.');
+                          return;
+                        }
                         notify('Password reset. Staff can use First-Time Password Setup.');
                         setInlinePasswordValue('');
                         setPasswordEditStaffId(null);

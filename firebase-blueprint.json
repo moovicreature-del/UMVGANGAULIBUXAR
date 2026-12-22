@@ -391,6 +391,22 @@
         "updatedBy": { "type": "string", "maxLength": 128 }
       },
       "required": ["activeClasses", "updatedAt", "updatedBy"]
+    },
+    "StaffCredential": {
+      "title": "StaffCredential",
+      "description": "Hashed staff portal login password (PBKDF2-SHA256) synced across devices when Admin sets/resets/clears a staff password",
+      "type": "object",
+      "properties": {
+        "staffId": { "type": "string", "maxLength": 128 },
+        "staffCode": { "type": "string", "maxLength": 40 },
+        "saltHex": { "type": "string", "maxLength": 64 },
+        "hashHex": { "type": "string", "maxLength": 128 },
+        "isReset": { "type": "boolean" },
+        "updatedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["staffId", "staffCode", "saltHex", "hashHex", "isReset", "updatedAtMs", "updatedAt", "updatedBy"]
     }
   },
   "firestore": {
@@ -465,6 +481,10 @@
     "/class_activation/{docId}": {
       "schema": { "$ref": "#/entities/ClassActivation" },
       "description": "Admin-controlled class-wise student data activation/deactivation registry"
+    },
+    "/staff_credentials/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffCredential" },
+      "description": "Non-listable salted PBKDF2-SHA256 staff password hashes for cross-device login after Admin approval or reset"
     }
   }
 }
