@@ -9,7 +9,9 @@ export type PortalSection =
   | 'download-print'
   | 'motivational-quotes'
   | 'tds-form'
-  | 'assets-declaration';
+  | 'assets-declaration'
+  | 'e-shikshakosh'
+  | 'school-library';
 
 export interface TimingPeriod {
   label: string;

@@ -355,6 +355,42 @@
         "updatedBy": { "type": "string", "maxLength": 128 }
       },
       "required": ["isActive", "fullName", "role", "updatedAt", "updatedBy"]
+    },
+    "LibrarianAccount": {
+      "title": "LibrarianAccount",
+      "description": "Self-registered School Librarian User ID with salted SHA-256 password hash, activated only after Admin approval and deactivatable by Admin",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 4, "maxLength": 48 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "staffCode": { "type": "string", "maxLength": 40 },
+        "mobile": { "type": "string", "minLength": 10, "maxLength": 15 },
+        "email": { "type": "string", "maxLength": 120 },
+        "qualification": { "type": "string", "maxLength": 120 },
+        "designation": { "type": "string", "maxLength": 100 },
+        "passwordSalt": { "type": "string", "maxLength": 64 },
+        "passwordHash": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected", "Deactivated"] },
+        "isActive": { "type": "boolean" },
+        "createdAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "staffCode", "mobile", "email", "qualification", "designation", "passwordSalt", "passwordHash", "status", "isActive", "createdAtMs", "updatedAtMs", "approvedBy", "note", "createdAt", "updatedAt"]
+    },
+    "ClassActivation": {
+      "title": "ClassActivation",
+      "description": "Admin-controlled list of classes whose uploaded student data is activated (live) on the portal",
+      "type": "object",
+      "properties": {
+        "activeClasses": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["activeClasses", "updatedAt", "updatedBy"]
     }
   },
   "firestore": {
@@ -421,6 +457,14 @@
     "/mobile_passes/{passKey}": {
       "schema": { "$ref": "#/entities/MobilePassLookup" },
       "description": "SHA-256 hash-keyed mobile verification passes and approved Student I-Cards for non-admin devices"
+    },
+    "/librarian_accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/LibrarianAccount" },
+      "description": "School Librarian login accounts requiring Admin verification & approval before activation"
+    },
+    "/class_activation/{docId}": {
+      "schema": { "$ref": "#/entities/ClassActivation" },
+      "description": "Admin-controlled class-wise student data activation/deactivation registry"
     }
   }
 }

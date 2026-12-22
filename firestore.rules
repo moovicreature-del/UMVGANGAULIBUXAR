@@ -587,5 +587,68 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'fullName', 'role', 'approvedAdmissions', 'updatedAt', 'updatedBy']);
       allow delete: if isValidId(passKey) && isAdmin();
     }
+
+    // School Library — Librarian self-registration accounts (Admin approval activates ID; Admin can deactivate anytime)
+    function isValidLibrarianAccount(data) {
+      return data.keys().hasAll(['userId', 'fullName', 'staffCode', 'mobile', 'email', 'qualification', 'designation', 'passwordSalt', 'passwordHash', 'status', 'isActive', 'createdAtMs', 'updatedAtMs', 'approvedBy', 'note', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'fullName', 'staffCode', 'mobile', 'email', 'qualification', 'designation', 'passwordSalt', 'passwordHash', 'status', 'isActive', 'createdAtMs', 'updatedAtMs', 'approvedBy', 'note', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId.size() >= 4 && data.userId.size() <= 48 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.staffCode is string && data.staffCode.size() <= 40 &&
+        data.mobile is string && data.mobile.size() >= 10 && data.mobile.size() <= 15 &&
+        data.email is string && data.email.size() <= 120 &&
+        data.qualification is string && data.qualification.size() <= 120 &&
+        data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 100 &&
+        data.passwordSalt is string && data.passwordSalt.size() >= 16 && data.passwordSalt.size() <= 64 &&
+        data.passwordHash is string && data.passwordHash.size() == 64 &&
+        data.status in ['Pending', 'Approved', 'Rejected', 'Deactivated'] &&
+        data.isActive is bool &&
+        data.createdAtMs is number &&
+        data.updatedAtMs is number &&
+        data.approvedBy is string && data.approvedBy.size() <= 128 &&
+        data.note is string && data.note.size() <= 300 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /librarian_accounts/{accountId} {
+      allow get: if isValidId(accountId);
+      allow list: if isAdmin();
+      allow create: if isValidId(accountId) && isValidLibrarianAccount(incoming()) &&
+        incoming().status == 'Pending' &&
+        incoming().isActive == false &&
+        incoming().approvedBy == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(accountId) && isAdmin() && isValidLibrarianAccount(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().userId == existing().userId &&
+        incoming().passwordSalt == existing().passwordSalt &&
+        incoming().passwordHash == existing().passwordHash &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'isActive', 'approvedBy', 'note', 'updatedAtMs', 'updatedAt']);
+      allow delete: if isValidId(accountId) && isAdmin();
+    }
+
+    // Class-Wise Student Data Live Activation Registry (non-PII; Admin activates/deactivates classes)
+    function isValidClassActivation(data) {
+      return data.keys().hasAll(['activeClasses', 'updatedAt', 'updatedBy']) &&
+        data.keys().hasOnly(['activeClasses', 'updatedAt', 'updatedBy']) &&
+        data.activeClasses is list && data.activeClasses.size() <= 30 &&
+        (data.activeClasses.size() == 0 || data.activeClasses[0] is string) &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() <= 128 && data.updatedBy == request.auth.uid;
+    }
+
+    match /class_activation/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if true;
+      allow create: if isValidId(docId) && isAdmin() && isValidClassActivation(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) && isAdmin() && isValidClassActivation(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['activeClasses', 'updatedAt', 'updatedBy']);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
   }
 }

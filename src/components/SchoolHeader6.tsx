@@ -58,6 +58,8 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
     { id: 'download-print', label: t('Download & Print', 'डाउनलोड व प्रिंट') },
     { id: 'tds-form', label: t('TDS Form', 'TDS फॉर्म') },
     { id: 'assets-declaration', label: t('Assets Declaration', 'संपत्ति घोषणा') },
+    { id: 'e-shikshakosh', label: t('e-Shikshakosh', 'ई-शिक्षाकोष') },
+    { id: 'school-library', label: t('School Library', 'स्कूल लाइब्रेरी') },
     { id: 'syllabus-notice', label: t('Syllabus & Notice', 'पाठ्यक्रम व सूचना') },
     { id: 'timings-holiday', label: t('Timings & Holiday', 'समय व अवकाश') },
   ];
@@ -177,20 +179,27 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
           <span>{t('UMV Gangauli Simri', 'उ० मा० वि० गंगौली सिमरी')}</span>
         </button>
 
-        <nav className="hidden lg:flex items-center gap-2.5 xl:gap-4" aria-label="Primary Navigation">
+        <nav
+          className="hidden lg:flex items-center gap-2 xl:gap-3 overflow-x-auto max-w-full"
+          aria-label="Primary Navigation"
+        >
           {navItems.map((item) => {
             const isActive = activeSection === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => handleSelect(item.id)}
-                className={`text-xs xl:text-[13px] font-medium whitespace-nowrap shrink-0 pb-1 transition-colors border-b-2 ${
+                className={`text-[11.5px] xl:text-[12.5px] font-medium whitespace-nowrap shrink-0 pb-1 transition-colors border-b-2 ${
                   isActive
                     ? 'text-[#1E3A8A] border-[#1E3A8A] font-semibold'
                     : item.id === 'staff-portal'
                     ? 'text-[#15803D] border-transparent hover:text-[#166534] hover:border-[#BBF7D0]'
                     : item.id === 'motivational-quotes'
                     ? 'text-[#9A3412] border-transparent hover:text-[#7C2D12] hover:border-[#FED7AA]'
+                    : item.id === 'e-shikshakosh'
+                    ? 'text-[#1D4ED8] border-transparent hover:text-[#1E3A8A] hover:border-[#BFDBFE]'
+                    : item.id === 'school-library'
+                    ? 'text-[#6D28D9] border-transparent hover:text-[#5B21B6] hover:border-[#DDD6FE]'
                     : 'text-[#44403C] border-transparent hover:text-[#1C1917] hover:border-[#D6CEBE]'
                 }`}
               >

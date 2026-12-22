@@ -7,7 +7,9 @@ import {
   Cloud,
   CreditCard,
   Edit3,
+  GraduationCap,
   ImagePlus,
+  Library,
   Printer,
   RefreshCw,
   SlidersHorizontal,
@@ -32,6 +34,10 @@ import { DownloadPrintCenter } from './components/DownloadPrintCenter7';
 import { MotivationalQuotesPortal } from './components/MotivationalQuotesPortal';
 import { TdsFormPortal } from './components/TdsFormPortal';
 import { AssetsDeclarationPortal } from './components/AssetsDeclarationPortal';
+import { EShikshakoshPortal } from './components/EShikshakoshPortal';
+import { SchoolLibraryPortal } from './components/SchoolLibraryPortal';
+import { useLibraryStore } from './hooks/useLibraryStore';
+import { useClassActivation } from './hooks/useClassActivation';
 import { SchoolFooter } from './components/SchoolFooter8';
 import { LogoManagerModal } from './components/LogoManagerModal';
 import { AdminAuthModal } from './components/AdminAuthModal';
@@ -179,6 +185,39 @@ function SchoolPortalContent() {
     activateSchoolLogo,
     deleteSchoolLogo,
   } = useSchoolData();
+
+  const libraryStore = useLibraryStore(isAdmin);
+  const classActivation = useClassActivation(isAdmin);
+
+  const pendingLibrarianCount = useMemo(
+    () => libraryStore.accounts.filter((a) => a.status === 'Pending').length,
+    [libraryStore.accounts]
+  );
+
+  // Only approved students belonging to Admin-activated classes are LIVE on the portal
+  const liveAdmissions = useMemo(
+    () =>
+      admissions.filter((a) => {
+        const st = resolveApprovalStatus(
+          a.approvalStatus || a.status,
+          a.downloadApproved ?? a.status === 'Approved'
+        );
+        return st === 'Approved' && classActivation.isClassActive(a.className);
+      }),
+    [admissions, classActivation.isClassActive]
+  );
+
+  const pendingClassStudentsCount = useMemo(
+    () =>
+      admissions.filter(
+        (a) =>
+          resolveApprovalStatus(
+            a.approvalStatus || a.status,
+            a.downloadApproved ?? a.status === 'Approved'
+          ) === 'Pending'
+      ).length,
+    [admissions]
+  );
 
   useEffect(() => {
     preloadDarkenedInks([
@@ -476,6 +515,40 @@ function SchoolPortalContent() {
               </button>
               <button
                 type="button"
+                onClick={() => openControlCenterAt('librarians')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#6D28D9] rounded-lg hover:bg-[#5B21B6] transition-colors"
+              >
+                <Library className="w-3.5 h-3.5" />
+                <span>
+                  {t(
+                    pendingLibrarianCount > 0
+                      ? `Librarian IDs (${pendingLibrarianCount} Pending)`
+                      : 'Librarian IDs',
+                    pendingLibrarianCount > 0
+                      ? `लाइब्रेरियन आईडी (${pendingLibrarianCount} लंबित)`
+                      : 'लाइब्रेरियन आईडी'
+                  )}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openControlCenterAt('class-activation')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0E7490] rounded-lg hover:bg-[#155E75] transition-colors"
+              >
+                <GraduationCap className="w-3.5 h-3.5" />
+                <span>
+                  {t(
+                    pendingClassStudentsCount > 0
+                      ? `Class Data Live/Off (${pendingClassStudentsCount} Pending)`
+                      : 'Class Data Live/Off',
+                    pendingClassStudentsCount > 0
+                      ? `कक्षा-वार छात्र लाइव/बंद (${pendingClassStudentsCount} लंबित)`
+                      : 'कक्षा-वार छात्र लाइव/बंद'
+                  )}
+                </span>
+              </button>
+              <button
+                type="button"
                 onClick={() => openControlCenterAt('signatures')}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#B45309] rounded-lg hover:bg-[#92400E] transition-colors"
               >
@@ -636,7 +709,7 @@ function SchoolPortalContent() {
             settings={settings}
             logoUrl={activeLogoUrl}
             staffList={staffList}
-            admissions={admissions}
+            admissions={isAdmin ? admissions : liveAdmissions}
             certificates={certificates}
             marksheets={marksheets}
             occasions={occasions}
@@ -658,7 +731,7 @@ function SchoolPortalContent() {
             settings={settings}
             logoUrl={activeLogoUrl}
             staffList={staffList}
-            admissions={admissions}
+            admissions={isAdmin ? admissions : liveAdmissions}
             marksheets={marksheets}
             loggedInStaff={loggedInStaff}
             onLoginStaff={loginStaff}
@@ -676,7 +749,7 @@ function SchoolPortalContent() {
           <AdmissionAndIdSection
             settings={settings}
             logoUrl={activeLogoUrl}
-            admissions={admissions}
+            admissions={isAdmin ? admissions : liveAdmissions}
             staffList={staffList}
             isAdmin={isAdmin}
             verifiedMobile={verifiedDownloadUser?.mobile || ''}
@@ -723,7 +796,7 @@ function SchoolPortalContent() {
           <DownloadPrintCenter
             settings={settings}
             logoUrl={activeLogoUrl}
-            admissions={admissions}
+            admissions={isAdmin ? admissions : liveAdmissions}
             staffList={staffList}
             marksheets={marksheets}
             certificates={certificates}
@@ -774,7 +847,7 @@ function SchoolPortalContent() {
           <AppreciationCertificatePortal
             settings={settings}
             logoUrl={activeLogoUrl}
-            admissions={admissions}
+            admissions={isAdmin ? admissions : liveAdmissions}
             staffList={staffList}
             certificates={certificates}
             isAdmin={isAdmin}
@@ -798,6 +871,52 @@ function SchoolPortalContent() {
 
         {activeSection === 'assets-declaration' && (
           <AssetsDeclarationPortal
+            onBackToHome={() => {
+              setActiveSection('home');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {activeSection === 'e-shikshakosh' && (
+          <EShikshakoshPortal
+            settings={settings}
+            admissions={admissions}
+            liveAdmissions={liveAdmissions}
+            activeClasses={classActivation.activeClasses}
+            isClassActive={classActivation.isClassActive}
+            isAdmin={isAdmin}
+            onSubmitAdmission={submitAdmission}
+            onNavigate={setActiveSection}
+            onBackToHome={() => {
+              setActiveSection('home');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {activeSection === 'school-library' && (
+          <SchoolLibraryPortal
+            settings={settings}
+            admissions={liveAdmissions}
+            staffList={staffList}
+            isAdmin={isAdmin}
+            adminLabel={adminSessionId || user?.email || 'Principal / Admin'}
+            loggedInLibrarian={libraryStore.loggedInLibrarian}
+            onLoginLibrarian={libraryStore.loginLibrarian}
+            onRegisterLibrarian={libraryStore.registerLibrarian}
+            onLoginAsAdminOverride={libraryStore.loginAsAdminOverride}
+            onLogoutLibrarian={libraryStore.logoutLibrarian}
+            books={libraryStore.books}
+            setBooks={libraryStore.setBooks}
+            members={libraryStore.members}
+            setMembers={libraryStore.setMembers}
+            circulations={libraryStore.circulations}
+            setCirculations={libraryStore.setCirculations}
+            periodicals={libraryStore.periodicals}
+            setPeriodicals={libraryStore.setPeriodicals}
+            audits={libraryStore.audits}
+            setAudits={libraryStore.setAudits}
             onBackToHome={() => {
               setActiveSection('home');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -897,6 +1016,13 @@ function SchoolPortalContent() {
         onDeleteMarksheet={deleteMarksheet}
         onSetCertificateApproval={setCertificateApprovalStatus}
         onDeleteCertificate={deleteCertificate}
+        librarianAccounts={libraryStore.accounts}
+        onUpdateLibrarianStatus={libraryStore.updateLibrarianStatus}
+        onDeleteLibrarianAccount={libraryStore.deleteLibrarianAccount}
+        activeClasses={classActivation.activeClasses}
+        isClassActive={classActivation.isClassActive}
+        onSetClassActive={classActivation.setClassActive}
+        onSetManyClassesActive={classActivation.setManyClassesActive}
       />
 
       <MobileDownloadGateModal

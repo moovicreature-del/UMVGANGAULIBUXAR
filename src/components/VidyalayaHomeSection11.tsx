@@ -15,6 +15,8 @@ import {
   Facebook,
   MessageCircle,
   Phone,
+  ExternalLink,
+  Library,
 } from 'lucide-react';
 import { SchoolLogoEmblem } from './SchoolLogoEmblem';
 import {
@@ -281,6 +283,22 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                     <span>
                       {t('Current Assets Declaration', 'Current Assets Declaration')}
                     </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('e-shikshakosh')}
+                    className="inline-flex items-center gap-1.5 px-5 py-3 text-sm font-semibold text-white bg-[#1D4ED8] rounded-lg hover:bg-[#1E40AF] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    <span>{t('e-Shikshakosh Bihar', 'ई-शिक्षाकोष (e-Shikshakosh)')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('school-library')}
+                    className="inline-flex items-center gap-1.5 px-5 py-3 text-sm font-semibold text-white bg-[#6D28D9] rounded-lg hover:bg-[#5B21B6] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Library className="w-4 h-4" />
+                    <span>{t('School Library', 'स्कूल लाइब्रेरी (Library)')}</span>
                   </button>
                   <button
                     type="button"
@@ -837,6 +855,30 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                 'ऑटो-अलाइनमेंट, प्रिंट प्रीव्यू और हूबहू 4-पेज PDF डाउनलोड (पेज 1 लैंडस्केप, पेज 2–4 पोर्ट्रेट) के साथ वार्षिक चल-अचल संपत्ति घोषणा पत्र।'
               ),
               target: 'assets-declaration' as PortalSection,
+            },
+            {
+              icon: ExternalLink,
+              title: t(
+                'e-Shikshakosh Bihar (Login & Class-Wise Sync)',
+                'ई-शिक्षाकोष बिहार (लॉगिन व कक्षा-वार छात्र कॉपी)'
+              ),
+              desc: t(
+                'Direct official link to eshikshakosh.bihar.gov.in/login plus 1-click class-wise student CSV/Excel copy into this school portal.',
+                'eshikshakosh.bihar.gov.in/login का सीधा आधिकारिक लिंक और ई-शिक्षाकोष CSV/Excel से छात्रों को एक क्लिक में कक्षा-वार कॉपी करने की सुविधा।'
+              ),
+              target: 'e-shikshakosh' as PortalSection,
+            },
+            {
+              icon: Library,
+              title: t(
+                'School Library (Login & New Librarian Registration)',
+                'स्कूल लाइब्रेरी (लॉगिन व नया लाइब्रेरियन पंजीकरण)'
+              ),
+              desc: t(
+                'Complete 9-module Library system: Accession, Barcode Labels, Student/Staff Cards, Issue-Return, Book Bank, Periodicals, Audit, No-Dues & Reports. Admin approval required for new IDs.',
+                '9 मॉड्यूल वाला पूर्ण पुस्तकालय सॉफ्टवेयर: अधिग्रहण, बारकोड लेबल, आई-कार्ड, इश्यू-रिटर्न, बुक बैंक, पत्रिकाएँ, स्टॉक वेरिफिकेशन, नो-ड्यूज व रिपोर्ट्स।'
+              ),
+              target: 'school-library' as PortalSection,
             },
           ].map((item) => {
             const Icon = item.icon;

@@ -15,6 +15,7 @@ import {
   Image as ImageIcon,
   ImagePlus,
   KeyRound,
+  Library,
   Newspaper,
   Phone,
   Plus,
@@ -88,6 +89,9 @@ import {
   resolvePrincipalStampUrl,
 } from './PrincipalSignStampBlock';
 import { SubmitFingerTap } from './SubmitFingerTap';
+import { LibrarianAccount, LibrarianAccountStatus } from '../types/library';
+import { AdminLibrariansTab } from './AdminLibrariansTab';
+import { AdminClassActivationTab } from './AdminClassActivationTab';
 
 export type AdminCmsTab =
   | 'approvals-mobiles'
@@ -100,7 +104,9 @@ export type AdminCmsTab =
   | 'occasions'
   | 'notices'
   | 'calendar-settings'
-  | 'certs-exams';
+  | 'certs-exams'
+  | 'librarians'
+  | 'class-activation';
 
 export type ApprovalCategoryFilter =
   | 'all'
@@ -216,6 +222,19 @@ interface AdminControlCenterProps {
   onDeleteMarksheet: (id: string) => Promise<unknown>;
   onSetCertificateApproval: (id: string, nextStatus: ApprovalStatus) => Promise<unknown>;
   onDeleteCertificate: (id: string) => Promise<unknown>;
+  // Librarians
+  librarianAccounts?: LibrarianAccount[];
+  onUpdateLibrarianStatus?: (
+    id: string,
+    status: LibrarianAccountStatus,
+    note?: string
+  ) => Promise<void>;
+  onDeleteLibrarianAccount?: (id: string) => Promise<void>;
+  // Class-Wise Students Live Activation
+  activeClasses?: string[];
+  isClassActive?: (className: string) => boolean;
+  onSetClassActive?: (className: string, active: boolean) => Promise<void>;
+  onSetManyClassesActive?: (classNames: string[], active: boolean) => Promise<void>;
 }
 
 const TAB_ITEMS: Array<{
@@ -234,6 +253,8 @@ const TAB_ITEMS: Array<{
   { id: 'notices', label: 'News & Notices', icon: Newspaper },
   { id: 'calendar-settings', label: 'Calendar & School Info', icon: Calendar },
   { id: 'certs-exams', label: 'Certificates, Marks & Exams', icon: Award },
+  { id: 'librarians', label: 'Librarian IDs · लाइब्रेरियन आईडी सत्यापन', icon: Library },
+  { id: 'class-activation', label: 'Class Data Live/Off · कक्षा-वार छात्र सक्रिय/निष्क्रिय', icon: GraduationCap },
 ];
 
 function renderAdminStatusBadge(status: ApprovalStatus) {
@@ -325,6 +346,13 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
   onDeleteMarksheet,
   onSetCertificateApproval,
   onDeleteCertificate,
+  librarianAccounts = [],
+  onUpdateLibrarianStatus,
+  onDeleteLibrarianAccount,
+  activeClasses = [],
+  isClassActive,
+  onSetClassActive,
+  onSetManyClassesActive,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminCmsTab>(initialTab || 'approvals-mobiles');
   const [syncBusy, setSyncBusy] = useState(false);
@@ -3971,6 +3999,30 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
               </div>
             </div>
           )}
+
+          {activeTab === 'librarians' && onUpdateLibrarianStatus && onDeleteLibrarianAccount && (
+            <AdminLibrariansTab
+              accounts={librarianAccounts}
+              onUpdateStatus={onUpdateLibrarianStatus}
+              onDelete={onDeleteLibrarianAccount}
+              onNotify={notify}
+            />
+          )}
+
+          {activeTab === 'class-activation' &&
+            isClassActive &&
+            onSetClassActive &&
+            onSetManyClassesActive && (
+              <AdminClassActivationTab
+                admissions={admissions}
+                activeClasses={activeClasses}
+                isClassActive={isClassActive}
+                onSetClassActive={onSetClassActive}
+                onSetManyClassesActive={onSetManyClassesActive}
+                onSetAdmissionApproval={onSetAdmissionApproval}
+                onNotify={notify}
+              />
+            )}
         </div>
       </div>
 
