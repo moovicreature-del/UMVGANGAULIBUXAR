@@ -70,6 +70,7 @@ import {
   clearAdminBearerToken,
   getAdminBearerToken,
   loginAdminWithCredentials,
+  resetAdminCredentialsOnServer,
 } from '../utils/adminAuthClient';
 import {
   claimStaffPassword,
@@ -2977,6 +2978,21 @@ export function useSchoolData() {
     return res;
   }, []);
 
+  const resetAdminCredentials = useCallback(
+    async (newUserId: string, newPassword: string) => {
+      if (!isAdmin) {
+        return { success: false, error: 'Admin permission required.' };
+      }
+      const res = await resetAdminCredentialsOnServer(newUserId, newPassword);
+      if (res.success && res.userId) {
+        setAdminSessionId(res.userId);
+        setCloudNotice(`Admin User ID & Password reset successfully (New ID: ${res.userId}).`);
+      }
+      return res;
+    },
+    [isAdmin]
+  );
+
   const logout = useCallback(async () => {
     clearAdminBearerToken();
     setAdminSessionId(null);
@@ -5760,6 +5776,7 @@ export function useSchoolData() {
     importAndSyncPortalSnapshot,
     claimAdminCredentials,
     loginWithAdminCredentials,
+    resetAdminCredentials,
     logout,
     loggedInStaff,
     loginStaff,

@@ -92,6 +92,7 @@ import { SubmitFingerTap } from './SubmitFingerTap';
 import { LibrarianAccount, LibrarianAccountStatus } from '../types/library';
 import { AdminLibrariansTab } from './AdminLibrariansTab';
 import { AdminClassActivationTab } from './AdminClassActivationTab';
+import { AdminCredentialsResetTab } from './AdminCredentialsResetTab';
 
 export type AdminCmsTab =
   | 'approvals-mobiles'
@@ -106,7 +107,8 @@ export type AdminCmsTab =
   | 'calendar-settings'
   | 'certs-exams'
   | 'librarians'
-  | 'class-activation';
+  | 'class-activation'
+  | 'credentials-reset';
 
 export type ApprovalCategoryFilter =
   | 'all'
@@ -235,6 +237,16 @@ interface AdminControlCenterProps {
   isClassActive?: (className: string) => boolean;
   onSetClassActive?: (className: string, active: boolean) => Promise<void>;
   onSetManyClassesActive?: (classNames: string[], active: boolean) => Promise<void>;
+  // All-Users ID & Password Reset
+  onResetAdminCredentials?: (
+    newUserId: string,
+    newPassword: string
+  ) => Promise<{ success: boolean; userId?: string; error?: string }>;
+  onResetLibrarianCredentials?: (
+    oldId: string,
+    newUserId: string,
+    newPassword: string
+  ) => Promise<{ ok: boolean; messageEn: string; messageHi: string }>;
 }
 
 const TAB_ITEMS: Array<{
@@ -255,6 +267,7 @@ const TAB_ITEMS: Array<{
   { id: 'certs-exams', label: 'Certificates, Marks & Exams', icon: Award },
   { id: 'librarians', label: 'Librarian IDs · लाइब्रेरियन आईडी सत्यापन', icon: Library },
   { id: 'class-activation', label: 'Class Data Live/Off · कक्षा-वार छात्र सक्रिय/निष्क्रिय', icon: GraduationCap },
+  { id: 'credentials-reset', label: 'Reset IDs & Passwords · सभी के ID/Password रीसेट', icon: KeyRound },
 ];
 
 function renderAdminStatusBadge(status: ApprovalStatus) {
@@ -353,6 +366,8 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
   isClassActive,
   onSetClassActive,
   onSetManyClassesActive,
+  onResetAdminCredentials,
+  onResetLibrarianCredentials,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminCmsTab>(initialTab || 'approvals-mobiles');
   const [syncBusy, setSyncBusy] = useState(false);
@@ -4020,6 +4035,22 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                 onSetClassActive={onSetClassActive}
                 onSetManyClassesActive={onSetManyClassesActive}
                 onSetAdmissionApproval={onSetAdmissionApproval}
+                onNotify={notify}
+              />
+            )}
+
+          {activeTab === 'credentials-reset' &&
+            onResetAdminCredentials &&
+            onResetLibrarianCredentials && (
+              <AdminCredentialsResetTab
+                adminSessionId={adminSessionId}
+                adminGoogleEmail={adminGoogleEmail}
+                staffList={staffList}
+                librarianAccounts={librarianAccounts}
+                onResetAdminCredentials={onResetAdminCredentials}
+                onUpdateStaff={onUpdateStaff}
+                onSetStaffPassword={onSetStaffPassword}
+                onResetLibrarianCredentials={onResetLibrarianCredentials}
                 onNotify={notify}
               />
             )}

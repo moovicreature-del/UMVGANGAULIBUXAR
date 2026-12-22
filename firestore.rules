@@ -615,18 +615,13 @@ service cloud.firestore {
       allow get: if isValidId(accountId);
       allow list: if isAdmin();
       allow create: if isValidId(accountId) && isValidLibrarianAccount(incoming()) &&
-        incoming().status == 'Pending' &&
-        incoming().isActive == false &&
-        incoming().approvedBy == '' &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (incoming().status == 'Pending' && incoming().isActive == false && incoming().approvedBy == ''));
       allow update: if isValidId(accountId) && isAdmin() && isValidLibrarianAccount(incoming()) &&
         incoming().createdAt == existing().createdAt &&
-        incoming().userId == existing().userId &&
-        incoming().passwordSalt == existing().passwordSalt &&
-        incoming().passwordHash == existing().passwordHash &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'isActive', 'approvedBy', 'note', 'updatedAtMs', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'passwordSalt', 'passwordHash', 'status', 'isActive', 'approvedBy', 'note', 'updatedAtMs', 'updatedAt']);
       allow delete: if isValidId(accountId) && isAdmin();
     }
 

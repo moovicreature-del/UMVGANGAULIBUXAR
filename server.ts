@@ -482,6 +482,33 @@ app.get("/api/admin/session", requireAdminAuth, (req, res) => {
   res.json({ authenticated: true, adminUser: (req as any).adminUser });
 });
 
+// Admin-protected self credential reset (User ID & Password)
+app.post("/api/admin/reset-credentials", requireAdminAuth, (req, res) => {
+  if (isEnvAdminConfigured()) {
+    return res.status(409).json({
+      error:
+        "Admin User ID & Password are managed by environment secrets (ADMIN_USER_ID / ADMIN_PASSWORD). Update them in Settings → Secrets.",
+    });
+  }
+  const newUserId = String(req.body?.newUserId || "").trim();
+  const newPassword = String(req.body?.newPassword || "").trim();
+  if (
+    newUserId.length < 4 ||
+    newUserId.length > 64 ||
+    newPassword.length < 4 ||
+    newPassword.length > 64
+  ) {
+    return res.status(400).json({
+      error: "New User ID and Password must be between 4 and 64 characters.",
+    });
+  }
+  const salt = crypto.randomBytes(16).toString("hex");
+  const passwordHash = hashPasswordScrypt(newPassword, salt);
+  claimedAdmin = { userId: newUserId, salt, passwordHash };
+  const token = issueAdminBearerToken(newUserId);
+  return res.json({ success: true, token, userId: newUserId });
+});
+
 // Public non-PII staff I-Card overrides (keeps Home/Staff views synced even without Google sign-in)
 app.get("/api/public/staff-directory", (_req, res) => {
   res.json({

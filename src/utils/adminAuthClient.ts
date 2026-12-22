@@ -140,3 +140,49 @@ export async function loginAdminWithCredentials(
   }
   return { success: false, error: 'Invalid Admin User ID or Password.' };
 }
+
+export async function resetAdminCredentialsOnServer(
+  newUserId: string,
+  newPassword: string
+): Promise<{ success: boolean; userId?: string; error?: string }> {
+  const cleanId = newUserId.trim();
+  const cleanPass = newPassword.trim();
+  if (cleanId.length < 4 || cleanId.length > 64 || cleanPass.length < 4 || cleanPass.length > 64) {
+    return {
+      success: false,
+      error: 'New User ID and Password must be between 4 and 64 characters.',
+    };
+  }
+
+  const token = getAdminBearerToken();
+  if (token) {
+    try {
+      const res = await fetch('/api/admin/reset-credentials', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ newUserId: cleanId, newPassword: cleanPass }),
+      });
+      const ctype = res.headers.get('content-type') || '';
+      if (ctype.includes('application/json')) {
+        const data = await res.json();
+        if (!res.ok) {
+          return { success: false, error: data?.error || 'Could not reset Admin credentials.' };
+        }
+        inMemoryBearerToken = data.token || token;
+        return { success: true, userId: data.userId || cleanId };
+      }
+    } catch {
+      // Fall through to preview fallback only if server is unreachable
+    }
+  }
+
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const saltHex = bytesToHex(salt);
+  const hashHex = await derivePbkdf2Hex(cleanPass, saltHex);
+  inMemoryPreviewClaim = { userId: cleanId, saltHex, hashHex };
+  inMemoryBearerToken = `preview-session-${cleanId}`;
+  return { success: true, userId: cleanId };
+}

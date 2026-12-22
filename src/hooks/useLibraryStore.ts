@@ -468,6 +468,147 @@ export function useLibraryStore(isAdmin: boolean) {
     [isAdmin, loggedInLibrarian?.id, logoutLibrarian]
   );
 
+  const resetLibrarianCredentials = useCallback(
+    async (
+      oldId: string,
+      newUserIdRaw: string,
+      newPasswordRaw: string
+    ): Promise<{ ok: boolean; messageEn: string; messageHi: string }> => {
+      if (!isAdmin) {
+        return {
+          ok: false,
+          messageEn: 'Admin permission required.',
+          messageHi: 'एडमिन अनुमति आवश्यक है।',
+        };
+      }
+      const target = accounts.find((a) => a.id === oldId);
+      if (!target) {
+        return {
+          ok: false,
+          messageEn: 'Librarian account not found.',
+          messageHi: 'लाइब्रेरियन खाता नहीं मिला।',
+        };
+      }
+
+      const nextUserIdDisplay = newUserIdRaw.trim() || target.userId;
+      const newId = normalizeLibrarianUserId(nextUserIdDisplay);
+      if (newId.length < 4) {
+        return {
+          ok: false,
+          messageEn: 'New User ID must be at least 4 characters (letters, digits, _, ., -).',
+          messageHi: 'नया User ID कम से कम 4 अक्षर/अंक का होना चाहिए।',
+        };
+      }
+
+      const nextPassword = newPasswordRaw.trim();
+      if (nextPassword && nextPassword.length < 6) {
+        return {
+          ok: false,
+          messageEn: 'New Password must be at least 6 characters (or leave blank to keep current password).',
+          messageHi: 'नया पासवर्ड कम से कम 6 अक्षर/अंक का होना चाहिए।',
+        };
+      }
+
+      if (newId !== oldId) {
+        if (accounts.some((a) => a.id === newId)) {
+          return {
+            ok: false,
+            messageEn: `User ID "${newId}" is already used by another librarian.`,
+            messageHi: `User ID "${newId}" पहले से उपयोग में है।`,
+          };
+        }
+        if (auth.currentUser) {
+          try {
+            const existsSnap = await getDoc(doc(db, 'librarian_accounts', newId));
+            if (existsSnap.exists()) {
+              return {
+                ok: false,
+                messageEn: `User ID "${newId}" already exists on server.`,
+                messageHi: `User ID "${newId}" पहले से सर्वर पर मौजूद है।`,
+              };
+            }
+          } catch {
+            // continue with local update if offline
+          }
+        }
+      }
+
+      const nextSalt = nextPassword ? generatePasswordSalt() : target.passwordSalt;
+      const nextHash = nextPassword
+        ? await hashLibraryPassword(nextPassword, nextSalt)
+        : target.passwordHash;
+      const now = Date.now();
+      const approver = auth.currentUser?.email || 'Admin';
+
+      const updated: LibrarianAccount = {
+        ...target,
+        id: newId,
+        userId: nextUserIdDisplay,
+        passwordSalt: nextSalt,
+        passwordHash: nextHash,
+        updatedAtMs: now,
+        approvedBy: approver,
+      };
+
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === oldId ? updated : a))
+      );
+
+      if (loggedInLibrarian?.id === oldId) {
+        logoutLibrarian();
+      }
+
+      if (auth.currentUser) {
+        try {
+          if (newId === oldId) {
+            await updateDoc(doc(db, 'librarian_accounts', oldId), {
+              userId: updated.userId,
+              passwordSalt: updated.passwordSalt,
+              passwordHash: updated.passwordHash,
+              updatedAtMs: now,
+              approvedBy: approver,
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            await setDoc(doc(db, 'librarian_accounts', newId), {
+              userId: updated.userId,
+              fullName: updated.fullName,
+              staffCode: updated.staffCode,
+              mobile: updated.mobile,
+              email: updated.email,
+              qualification: updated.qualification,
+              designation: updated.designation,
+              passwordSalt: updated.passwordSalt,
+              passwordHash: updated.passwordHash,
+              status: updated.status,
+              isActive: updated.isActive,
+              createdAtMs: updated.createdAtMs,
+              updatedAtMs: now,
+              approvedBy: approver,
+              note: updated.note,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            await deleteDoc(doc(db, 'librarian_accounts', oldId));
+          }
+        } catch (err) {
+          console.warn('Firestore librarian credential reset note:', err);
+        }
+      }
+
+      return {
+        ok: true,
+        messageEn: nextPassword
+          ? `Credentials reset for ${target.fullName} (User ID: ${updated.userId}).`
+          : `User ID updated to "${updated.userId}" for ${target.fullName}.`,
+        messageHi: nextPassword
+          ? `${target.fullName} का User ID (${updated.userId}) व पासवर्ड रीसेट हो गया।`
+          : `${target.fullName} का User ID बदलकर "${updated.userId}" किया गया।`,
+      };
+    },
+    [isAdmin, accounts, loggedInLibrarian?.id, logoutLibrarian]
+  );
+
   return {
     accounts,
     loggedInLibrarian,
@@ -477,6 +618,7 @@ export function useLibraryStore(isAdmin: boolean) {
     logoutLibrarian,
     updateLibrarianStatus,
     deleteLibrarianAccount,
+    resetLibrarianCredentials,
     books,
     setBooks,
     members,

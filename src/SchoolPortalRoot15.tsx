@@ -9,6 +9,7 @@ import {
   Edit3,
   GraduationCap,
   ImagePlus,
+  KeyRound,
   Library,
   Printer,
   RefreshCw,
@@ -117,6 +118,7 @@ function SchoolPortalContent() {
     importAndSyncPortalSnapshot,
     claimAdminCredentials,
     loginWithAdminCredentials,
+    resetAdminCredentials,
     logout,
     loggedInStaff,
     loginStaff,
@@ -546,6 +548,14 @@ function SchoolPortalContent() {
                       : 'कक्षा-वार छात्र लाइव/बंद'
                   )}
                 </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openControlCenterAt('credentials-reset')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#9F1239] rounded-lg hover:bg-[#881337] transition-colors"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>{t('Reset IDs & Passwords', 'ID/Password रीसेट')}</span>
               </button>
               <button
                 type="button"
@@ -1023,6 +1033,8 @@ function SchoolPortalContent() {
         isClassActive={classActivation.isClassActive}
         onSetClassActive={classActivation.setClassActive}
         onSetManyClassesActive={classActivation.setManyClassesActive}
+        onResetAdminCredentials={resetAdminCredentials}
+        onResetLibrarianCredentials={libraryStore.resetLibrarianCredentials}
       />
 
       <MobileDownloadGateModal
