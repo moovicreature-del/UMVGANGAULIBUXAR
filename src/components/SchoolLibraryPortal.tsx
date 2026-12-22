@@ -60,6 +60,13 @@ import {
   ReportsRegistersPanel,
   StockAuditPanel,
 } from './LibraryModulesPanels';
+import {
+  LibraryPvcCardModal,
+  LibraryPvcCardPreview,
+  PVC_THEME_OPTIONS,
+  PvcCardThemeKey,
+  printLibraryPvcCards,
+} from './LibraryPvcMemberCard';
 
 type LibraryModuleTab =
   | 'accession'
@@ -74,6 +81,7 @@ type LibraryModuleTab =
 
 interface SchoolLibraryPortalProps {
   settings: SchoolSettings;
+  logoUrl?: string;
   admissions: AdmissionRecord[];
   staffList: StaffMember[];
   isAdmin: boolean;
@@ -130,6 +138,7 @@ function getNextAccessionNumber(existing: LibraryBook[]): string {
 
 export const SchoolLibraryPortal: React.FC<SchoolLibraryPortalProps> = ({
   settings,
+  logoUrl,
   admissions,
   staffList,
   isAdmin,
@@ -215,6 +224,9 @@ export const SchoolLibraryPortal: React.FC<SchoolLibraryPortalProps> = ({
   const [memberSearch, setMemberSearch] = useState('');
   const [memberClassFilter, setMemberClassFilter] = useState('ALL');
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [pvcThemeKey, setPvcThemeKey] = useState<PvcCardThemeKey>('auto');
+  const [pvcPreviewMemberId, setPvcPreviewMemberId] = useState<string | null>(null);
+  const [showPvcGallery, setShowPvcGallery] = useState(true);
   const [manualMember, setManualMember] = useState({
     memberType: 'Student' as MemberType,
     name: '',
@@ -772,6 +784,7 @@ export const SchoolLibraryPortal: React.FC<SchoolLibraryPortalProps> = ({
         session: a.academicYear || `${today.slice(0, 4)}-${Number(today.slice(2, 4)) + 1}`,
         status: 'Active',
         maxBooksAllowed: 3,
+        photoDataUrl: a.photoDataUrl || '',
         createdAtMs: Date.now(),
       });
       added++;
@@ -805,6 +818,7 @@ export const SchoolLibraryPortal: React.FC<SchoolLibraryPortalProps> = ({
         session: `${today.slice(0, 4)}-${Number(today.slice(2, 4)) + 1}`,
         status: 'Active',
         maxBooksAllowed: 6,
+        photoDataUrl: s.photoDataUrl || '',
         createdAtMs: Date.now(),
       });
       added++;
@@ -870,35 +884,52 @@ export const SchoolLibraryPortal: React.FC<SchoolLibraryPortalProps> = ({
     );
   };
 
-  const handlePrintMemberCards = (targetMembers: LibraryMember[]) => {
-    if (targetMembers.length === 0) return;
-    const html = targetMembers
-      .map((m) => {
-        const svgUrl = renderBarcodeSvgDataUrl(m.memberCode, 9);
-        return `<div class="card">
-          <div class="chdr">
-            <div style="font-size:10px;font-weight:800;">${escapeHtml(settings.schoolNameHi)}</div>
-            <div style="font-size:8.5px;opacity:0.9;">LIBRARY MEMBER CARD · पुस्तकालय पहचान-पत्र</div>
-          </div>
-          <div class="cbody">
-            <div><strong>${escapeHtml(m.name)}</strong> (${escapeHtml(m.memberType)})</div>
-            ${m.fatherName ? `<div>F/N: ${escapeHtml(m.fatherName)}</div>` : ''}
-            <div>${m.memberType === 'Student' ? `Class: <strong>${escapeHtml(m.className)}</strong>${m.rollNo ? ` | Roll: ${escapeHtml(m.rollNo)}` : ''}` : `Post: <strong>${escapeHtml(m.className)}</strong>`}</div>
-            <div>Session: ${escapeHtml(m.session)} | Max Books: ${m.maxBooksAllowed}</div>
-            <div style="margin-top:5px;text-align:center;">
-              ${svgUrl ? `<img src="${svgUrl}" style="max-width:100%;height:34px;object-fit:contain;" />` : `<strong>${escapeHtml(m.memberCode)}</strong>`}
-            </div>
-          </div>
-        </div>`;
-      })
-      .join('');
-    printLibraryHtml(
-      'Library Member ID Cards',
-      `<div class="grid">${html}</div>`,
-      `.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;}
-       .card{border:1.5px solid #1e3a8a;border-radius:8px;overflow:hidden;page-break-inside:avoid;}
-       .chdr{background:#1e3a8a;color:#fff;padding:6px 8px;text-align:center;}
-       .cbody{padding:8px;font-size:10.5px;line-height:1.45;}`
+  const resolveMemberPhoto = (m: LibraryMember): string => {
+    if (m.photoDataUrl) return m.photoDataUrl;
+    const upperCode = (m.memberCode || '').toUpperCase();
+    if (m.memberType === 'Staff') {
+      const matched = staffList.find((s) => {
+        const expected = `STF-${(s.staffCode || s.id).replace(/[^a-zA-Z0-9-]/g, '').toUpperCase()}`;
+        return expected === upperCode || s.name.trim().toLowerCase() === m.name.trim().toLowerCase();
+      });
+      return matched?.photoDataUrl || '';
+    }
+    const matched = admissions.find((a) => {
+      const expected = `STU-${(a.admissionNo || a.id).replace(/[^a-zA-Z0-9-]/g, '').toUpperCase()}`;
+      return (
+        expected === upperCode ||
+        (a.studentName.trim().toLowerCase() === m.name.trim().toLowerCase() &&
+          (!m.className || a.className === m.className))
+      );
+    });
+    return matched?.photoDataUrl || '';
+  };
+
+  const handleUpdateMemberPhoto = (memberId: string, photoDataUrl: string) => {
+    setMembers((prev) =>
+      prev.map((m) => (m.id === memberId ? { ...m, photoDataUrl } : m))
+    );
+  };
+
+  const handlePrintMemberCards = async (targetMembers: LibraryMember[]) => {
+    if (targetMembers.length === 0) {
+      notify(
+        t('Select at least one member to print PVC ID cards.', 'PVC आई-कार्ड प्रिंट करने के लिए कम से कम एक सदस्य चुनें।'),
+        'err'
+      );
+      return;
+    }
+    await printLibraryPvcCards(targetMembers, settings, {
+      logoUrl,
+      themeKey: pvcThemeKey,
+      includeBack: true,
+      resolvePhotoUrl: resolveMemberPhoto,
+    });
+    notify(
+      t(
+        `Opened colorful PVC print sheet for ${targetMembers.length} member(s).`,
+        `${targetMembers.length} सदस्यों का रंगीन PVC कार्ड प्रिंट तैयार है।`
+      )
     );
   };
 
@@ -1710,7 +1741,26 @@ export const SchoolLibraryPortal: React.FC<SchoolLibraryPortalProps> = ({
                   ))}
                 </select>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={pvcThemeKey}
+                  onChange={(e) => setPvcThemeKey(e.target.value as PvcCardThemeKey)}
+                  aria-label="PVC Card Color Theme"
+                  className="px-2.5 py-1.5 text-xs font-semibold border border-[#BFDBFE] bg-[#EFF6FF] text-[#1E3A8A] rounded-lg"
+                >
+                  {PVC_THEME_OPTIONS.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {isHi ? opt.labelHi : opt.labelEn}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setShowPvcGallery((v) => !v)}
+                  className="px-2.5 py-1.5 text-xs font-semibold text-[#1E3A8A] bg-white border border-[#BFDBFE] rounded-lg hover:bg-[#EFF6FF]"
+                >
+                  {showPvcGallery ? t('Hide PVC Preview', 'PVC प्रीव्यू छुपाएं') : t('Show PVC Preview', 'PVC प्रीव्यू देखें')}
+                </button>
                 <button
                   type="button"
                   onClick={() => handleBulkPromoteOrPassOut('promote')}
@@ -1731,13 +1781,61 @@ export const SchoolLibraryPortal: React.FC<SchoolLibraryPortalProps> = ({
                   onClick={() =>
                     handlePrintMemberCards(members.filter((m) => selectedMemberIds.includes(m.id)))
                   }
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554]"
                 >
                   <CreditCard className="w-3.5 h-3.5" />
-                  <span>{t(`Print ID Cards (${selectedMemberIds.length})`, `आई-कार्ड प्रिंट (${selectedMemberIds.length})`)}</span>
+                  <span>{t(`Print PVC Cards (${selectedMemberIds.length})`, `PVC कार्ड प्रिंट (${selectedMemberIds.length})`)}</span>
                 </button>
               </div>
             </div>
+
+            {showPvcGallery && filteredMembers.length > 0 && (() => {
+              const firstStudent = filteredMembers.find((m) => m.memberType === 'Student');
+              const firstStaff = filteredMembers.find((m) => m.memberType === 'Staff');
+              const showcase: LibraryMember[] = [];
+              if (firstStudent) showcase.push(firstStudent);
+              if (firstStaff) showcase.push(firstStaff);
+              if (showcase.length === 0) showcase.push(filteredMembers[0]);
+              return (
+                <div className="rounded-xl border border-[#E5E0D8] bg-gradient-to-br from-slate-50 via-blue-50/40 to-amber-50/40 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-[#1E3A8A] flex items-center gap-1.5">
+                      <CreditCard className="w-4 h-4" />
+                      <span>{t('Live Colorful PVC Card Preview (CR80 · 85.6mm × 54mm)', 'रंगीन PVC लाइब्रेरी कार्ड प्रीव्यू (CR80)')}</span>
+                    </div>
+                    <span className="text-[11px] text-[#57534E]">
+                      {t('Click any card or "PVC Card" button for Front + Back, Theme & Photo', 'आगे-पीछे, कलर थीम व फोटो के लिए किसी भी कार्ड पर क्लिक करें')}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {showcase.map((sample) => (
+                      <div
+                        key={sample.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setPvcPreviewMemberId(sample.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setPvcPreviewMemberId(sample.id);
+                          }
+                        }}
+                        className="max-w-[390px] w-full mx-auto cursor-pointer transition-transform duration-200 hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] rounded-[14px]"
+                      >
+                        <LibraryPvcCardPreview
+                          member={sample}
+                          settings={settings}
+                          logoUrl={logoUrl}
+                          photoUrl={resolveMemberPhoto(sample)}
+                          themeKey={pvcThemeKey}
+                          side="front"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs border-collapse">
@@ -1804,14 +1902,25 @@ export const SchoolLibraryPortal: React.FC<SchoolLibraryPortalProps> = ({
                             {m.status}
                           </span>
                         </td>
-                        <td className="p-2 border border-[#E5E0D8] text-center">
-                          <button
-                            type="button"
-                            onClick={() => handlePrintMemberCards([m])}
-                            className="text-[#1E3A8A] hover:underline font-semibold"
-                          >
-                            ID Card
-                          </button>
+                        <td className="p-2 border border-[#E5E0D8] text-center whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setPvcPreviewMemberId(m.id)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-[#EFF6FF] text-[#1E3A8A] border border-[#BFDBFE] hover:bg-[#DBEAFE]"
+                            >
+                              <CreditCard className="w-3 h-3" />
+                              <span>PVC Card</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handlePrintMemberCards([m])}
+                              title="Quick Print Front+Back PVC"
+                              className="p-1 rounded-md text-[#44403C] border border-[#D6CEBE] bg-white hover:bg-[#F5F0E6]"
+                            >
+                              <Printer className="w-3 h-3" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -1820,6 +1929,23 @@ export const SchoolLibraryPortal: React.FC<SchoolLibraryPortalProps> = ({
               </table>
             </div>
           </div>
+
+          {pvcPreviewMemberId && (() => {
+            const target = members.find((m) => m.id === pvcPreviewMemberId);
+            if (!target) return null;
+            return (
+              <LibraryPvcCardModal
+                member={target}
+                settings={settings}
+                logoUrl={logoUrl}
+                photoUrl={resolveMemberPhoto(target)}
+                initialThemeKey={pvcThemeKey}
+                onClose={() => setPvcPreviewMemberId(null)}
+                onUpdateMemberPhoto={handleUpdateMemberPhoto}
+                onThemeChange={setPvcThemeKey}
+              />
+            );
+          })()}
         </div>
       )}
 

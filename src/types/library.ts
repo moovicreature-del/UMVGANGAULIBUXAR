@@ -71,6 +71,7 @@ export interface LibraryMember {
   session: string;
   status: MemberStatus;
   maxBooksAllowed: number;
+  photoDataUrl?: string;
   createdAtMs: number;
 }
 

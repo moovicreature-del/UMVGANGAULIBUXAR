@@ -139,7 +139,12 @@ export function printLibraryHtml(title: string, bodyHtml: string, extraCss = '')
   <meta charset="UTF-8" />
   <title>${escapeHtml(title)}</title>
   <style>
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      color-adjust: exact !important;
+    }
     body {
       font-family: "Noto Sans Devanagari", "Segoe UI", Arial, sans-serif;
       color: #111827;
@@ -155,7 +160,7 @@ export function printLibraryHtml(title: string, bodyHtml: string, extraCss = '')
     .meta { font-size: 11px; color: #374151; }
     .hdr { border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; margin-bottom: 12px; text-align: center; }
     @media print {
-      @page { margin: 10mm; }
+      @page { margin: 8mm; }
       body { margin: 0; }
     }
     ${extraCss}
@@ -176,6 +181,6 @@ export function printLibraryHtml(title: string, bodyHtml: string, extraCss = '')
       if (iframe.parentNode) {
         iframe.parentNode.removeChild(iframe);
       }
-    }, 3000);
-  }, 300);
+    }, 4500);
+  }, 550);
 }

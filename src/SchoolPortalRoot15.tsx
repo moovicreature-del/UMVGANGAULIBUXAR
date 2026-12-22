@@ -908,6 +908,7 @@ function SchoolPortalContent() {
         {activeSection === 'school-library' && (
           <SchoolLibraryPortal
             settings={settings}
+            logoUrl={activeLogoUrl}
             admissions={liveAdmissions}
             staffList={staffList}
             isAdmin={isAdmin}
