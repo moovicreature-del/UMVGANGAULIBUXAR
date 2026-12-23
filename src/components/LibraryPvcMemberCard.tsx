@@ -156,7 +156,7 @@ export const PVC_THEME_OPTIONS: Array<{ key: PvcCardThemeKey; labelEn: string; l
 
 export function resolveMemberPvcTheme(
   member: LibraryMember,
-  themeKey: PvcCardThemeKey = 'auto'
+  themeKey: PvcCardThemeKey = 'emerald'
 ): PvcThemePreset {
   if (themeKey === 'auto') {
     return member.memberType === 'Staff'
@@ -311,7 +311,7 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
   if (side === 'back') {
     return (
       <div
-        className={`relative w-full aspect-[85.6/54] rounded-[14px] overflow-hidden select-none shadow-[0_14px_30px_-10px_rgba(15,23,42,0.45)] flex flex-col ${className}`}
+        className={`relative w-full min-h-[232px] rounded-[14px] overflow-hidden select-none shadow-[0_14px_30px_-10px_rgba(15,23,42,0.45)] flex flex-col ${className}`}
         style={{
           background: theme.bodyGradient,
           border: `1.5px solid ${theme.borderColor}`,
@@ -335,10 +335,10 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
 
         {/* Magnetic/Smart stripe band */}
         <div
-          className="relative px-3.5 py-2 flex items-center justify-between gap-2 text-white shrink-0"
+          className="relative px-3 py-2 flex items-center justify-between gap-2 text-white shrink-0"
           style={{ background: theme.magStripeGradient }}
         >
-          <span className="flex items-center gap-1.5 text-[9.5px] font-bold tracking-wide min-w-0 truncate">
+          <span className="flex items-center gap-1.5 text-[9px] sm:text-[9.5px] font-bold tracking-wide min-w-0 truncate">
             {isStaff && (
               <span className="w-4 h-4 rounded-full bg-white p-[1px] inline-flex items-center justify-center shrink-0 overflow-hidden">
                 <img
@@ -350,7 +350,7 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
             )}
             <span className="truncate">पुस्तकालय नियम एवं शर्तें · Library Rules</span>
           </span>
-          <span className="text-[9px] font-mono tabular-nums text-amber-200 font-semibold shrink-0">
+          <span className="text-[8.5px] sm:text-[9px] font-mono tabular-nums text-amber-200 font-semibold shrink-0">
             {member.memberCode}
           </span>
         </div>
@@ -358,8 +358,8 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
         <div className="h-[3px] shrink-0" style={{ background: theme.ribbonGradient }} />
 
         {/* Body */}
-        <div className="relative flex-1 px-3.5 py-2 flex items-stretch gap-2.5 min-h-0">
-          <div className="flex-1 flex flex-col justify-between min-w-0 text-[8.5px] sm:text-[9px] text-slate-800 leading-[1.32]">
+        <div className="relative flex-1 px-3 py-2.5 flex items-start gap-2.5">
+          <div className="flex-1 flex flex-col justify-between gap-2 min-w-0 text-[8.2px] sm:text-[8.8px] text-slate-800 leading-[1.3]">
             <ol className="list-decimal pl-3.5 space-y-0.5 font-medium">
               <li>यह कार्ड अहस्तांतरणीय (Non-Transferable) है।</li>
               <li>पुस्तकें निर्धारित तिथि तक लौटाएँ, अन्यथा विलंब शुल्क देय होगा।</li>
@@ -367,7 +367,7 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
               <li>TC / बोर्ड परीक्षा से पूर्व No-Dues हेतु कार्ड अनिवार्य है।</li>
             </ol>
 
-            <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-300/70 text-[8px]">
+            <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-slate-300/70 text-[8px]">
               <div>
                 <div className="text-slate-500">Session · सत्र</div>
                 <div className="font-bold text-slate-900 tabular-nums">{member.session || '2026-27'}</div>
@@ -378,12 +378,12 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
               </div>
             </div>
 
-            <div className="flex items-end justify-between gap-2 pt-1">
-              <div className="text-[7.5px] text-slate-600 text-center min-w-[78px]">
+            <div className="flex items-end justify-between gap-2 pt-0.5">
+              <div className="text-[7.2px] text-slate-600 text-center flex-1 min-w-0">
                 <div className="h-5 border-b border-dashed border-slate-400" />
-                <span className="font-semibold">धारक का हस्ताक्षर</span>
+                <span className="font-semibold block truncate">धारक का हस्ताक्षर</span>
               </div>
-              <div className="text-[7.5px] text-center min-w-[92px]" style={{ color: theme.accentDeep }}>
+              <div className="text-[7.2px] text-center flex-1 min-w-0" style={{ color: theme.accentDeep }}>
                 <div className="h-5 border-b border-dashed border-slate-400 flex items-end justify-center gap-1 overflow-hidden">
                   {settings.principalSignatureUrl && (
                     <img
@@ -393,15 +393,15 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
                     />
                   )}
                 </div>
-                <span className="font-bold">Librarian / Principal</span>
+                <span className="font-bold block truncate">Librarian / Principal</span>
               </div>
             </div>
           </div>
 
           {/* QR Code & Stamp */}
-          <div className="w-[78px] shrink-0 flex flex-col items-center justify-between gap-1">
+          <div className="w-[74px] sm:w-[78px] shrink-0 flex flex-col items-center gap-1">
             <div
-              className="w-[74px] h-[74px] rounded-lg bg-white p-1 flex items-center justify-center shadow-sm"
+              className="w-[70px] h-[70px] sm:w-[74px] sm:h-[74px] rounded-lg bg-white p-1 flex items-center justify-center shadow-sm"
               style={{ border: `1.5px solid ${theme.accentColor}` }}
             >
               {qrUrl ? (
@@ -421,7 +421,7 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
               <img
                 src={settings.principalStampUrl}
                 alt="School Seal"
-                className="w-10 h-10 object-contain opacity-90 -mt-1"
+                className="w-10 h-10 object-contain opacity-90"
               />
             )}
           </div>
@@ -432,7 +432,7 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
           className="relative px-3 py-1.5 text-center text-white shrink-0"
           style={{ background: theme.footerGradient }}
         >
-          <div className="text-[7.8px] font-semibold truncate">
+          <div className="text-[7.6px] font-semibold truncate">
             {settings.address || 'Gangauli, Simri, Buxar, Bihar'}
             {settings.phone ? ` · Ph: ${settings.phone}` : ''}
           </div>
@@ -443,7 +443,7 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
 
   return (
     <div
-      className={`relative w-full aspect-[85.6/54] rounded-[14px] overflow-hidden select-none shadow-[0_14px_30px_-10px_rgba(15,23,42,0.45)] flex flex-col ${className}`}
+      className={`relative w-full min-h-[232px] rounded-[14px] overflow-hidden select-none shadow-[0_14px_30px_-10px_rgba(15,23,42,0.45)] flex flex-col ${className}`}
       style={{
         background: theme.bodyGradient,
         border: `1.5px solid ${theme.borderColor}`,
@@ -489,10 +489,10 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
           <div className="text-[11px] sm:text-[11.5px] font-extrabold tracking-tight truncate drop-shadow-sm">
             {settings.schoolNameHi || 'उच्च माध्यमिक विद्यालय गंगौली, सिमरी'}
           </div>
-          <div className="text-[7.6px] font-semibold tracking-wide text-white/95 truncate">
+          <div className="text-[7.2px] sm:text-[7.6px] font-semibold tracking-wide text-white/95 truncate">
             {settings.schoolNameEn || 'UCHCH MADHYAMIK VIDYALAYA GANGAULI SIMRI BUXAR'}
           </div>
-          <div className="text-[6.8px] text-amber-200 font-medium truncate">
+          <div className="text-[6.6px] sm:text-[6.8px] text-amber-200 font-medium truncate">
             {settings.udiseCode ? `UDISE: ${settings.udiseCode} · ` : ''}Bihar School Library · पुस्तकालय विभाग
           </div>
         </div>
@@ -501,23 +501,23 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
 
       {/* Metallic Foil Ribbon */}
       <div
-        className="relative px-3 py-[3px] flex items-center justify-between text-[8px] font-extrabold tracking-wide shrink-0"
+        className="relative z-[1] px-3 py-1 flex items-center justify-between gap-2 text-[7px] sm:text-[7.8px] font-extrabold tracking-wide shrink-0"
         style={{ background: theme.ribbonGradient, color: theme.ribbonText }}
       >
-        <span>
+        <span className="truncate">
           {isStaff
             ? 'FACULTY / STAFF LIBRARY CARD · शिक्षक पुस्तकालय कार्ड'
             : 'STUDENT LIBRARY CARD · छात्र पुस्तकालय पहचान-पत्र'}
         </span>
-        <span className="font-mono tabular-nums">{member.session || '2026-27'}</span>
+        <span className="font-mono tabular-nums shrink-0">{member.session || '2026-27'}</span>
       </div>
 
       {/* Main Content */}
-      <div className="relative flex-1 px-3 py-2 flex items-center gap-3 min-h-0">
+      <div className="relative z-[1] flex-1 px-3 py-3 flex items-center gap-3">
         {/* Member Photo / Initials Frame */}
         <div className="flex flex-col items-center gap-1 shrink-0">
           <div
-            className="w-[62px] h-[74px] rounded-lg overflow-hidden shadow-md flex items-center justify-center text-white font-extrabold text-xl"
+            className="w-[62px] h-[74px] sm:w-[66px] sm:h-[80px] rounded-lg overflow-hidden shadow-md flex items-center justify-center text-white font-extrabold text-xl"
             style={{
               background: showPhoto ? '#ffffff' : theme.avatarGradient,
               border: `2px solid ${theme.accentColor}`,
@@ -944,7 +944,7 @@ export async function printLibraryPvcCards(
 
   const {
     logoUrl = '',
-    themeKey = 'auto',
+    themeKey = 'emerald',
     includeBack = true,
     resolvePhotoUrl,
   } = options;
@@ -1197,15 +1197,16 @@ export async function printLibraryPvcCards(
       display: flex;
       align-items: center;
       gap: 2.5mm;
-      padding: 2mm 2.6mm;
+      padding: 1.5mm 2.5mm;
       min-height: 0;
+      overflow: hidden;
     }
-    .photo-col { display: flex; flex-direction: column; align-items: center; gap: 0.8mm; flex-shrink: 0; }
+    .photo-col { display: flex; flex-direction: column; align-items: center; gap: 0.6mm; flex-shrink: 0; }
     .photo-frame {
-      width: 15.5mm;
-      height: 18.5mm;
-      border-radius: 2mm;
-      border: 1.2pt solid #1d4ed8;
+      width: 14.5mm;
+      height: 17.5mm;
+      border-radius: 1.8mm;
+      border: 1.1pt solid #1d4ed8;
       overflow: hidden;
       background: #ffffff;
       display: flex;
@@ -1267,24 +1268,25 @@ export async function printLibraryPvcCards(
       position: relative;
       flex: 1;
       display: flex;
-      gap: 2.2mm;
-      padding: 2mm 2.6mm 1.2mm;
+      gap: 2mm;
+      padding: 1.5mm 2.5mm 1mm;
       min-height: 0;
+      overflow: hidden;
     }
     .back-left { flex: 1; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
-    .rules { margin: 0; padding-left: 3.2mm; font-size: 5.3pt; line-height: 1.3; color: #1e293b; font-weight: 600; }
-    .rules li { margin-bottom: 0.35mm; }
-    .meta-grid { display: flex; gap: 5mm; border-top: 0.4pt solid #cbd5e1; padding-top: 1mm; font-size: 5.4pt; color: #0f172a; }
-    .m-lbl { font-size: 4.5pt; color: #64748b; }
-    .sig-row { display: flex; justify-content: space-between; gap: 2mm; margin-top: 0.8mm; }
-    .sig-slot { flex: 1; text-align: center; font-size: 4.7pt; color: #475569; }
-    .sig-line { height: 4.8mm; border-bottom: 0.5pt dashed #64748b; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
-    .sig-img { max-height: 4.6mm; max-width: 18mm; object-fit: contain; }
-    .back-right { width: 19.5mm; display: flex; flex-direction: column; align-items: center; justify-content: space-between; flex-shrink: 0; }
-    .qr-box { width: 18.5mm; height: 18.5mm; background: #ffffff; border: 1.1pt solid #1d4ed8; border-radius: 1.6mm; padding: 0.7mm; display: flex; align-items: center; justify-content: center; }
+    .rules { margin: 0; padding-left: 3.1mm; font-size: 4.85pt; line-height: 1.24; color: #1e293b; font-weight: 600; }
+    .rules li { margin-bottom: 0.25mm; }
+    .meta-grid { display: flex; gap: 4mm; border-top: 0.4pt solid #cbd5e1; padding-top: 0.8mm; font-size: 5.1pt; color: #0f172a; }
+    .m-lbl { font-size: 4.3pt; color: #64748b; }
+    .sig-row { display: flex; justify-content: space-between; gap: 2mm; margin-top: 0.6mm; }
+    .sig-slot { flex: 1; text-align: center; font-size: 4.5pt; color: #475569; }
+    .sig-line { height: 4.2mm; border-bottom: 0.5pt dashed #64748b; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
+    .sig-img { max-height: 4mm; max-width: 17mm; object-fit: contain; }
+    .back-right { width: 18.5mm; display: flex; flex-direction: column; align-items: center; justify-content: space-between; flex-shrink: 0; }
+    .qr-box { width: 17.5mm; height: 17.5mm; background: #ffffff; border: 1.1pt solid #1d4ed8; border-radius: 1.6mm; padding: 0.6mm; display: flex; align-items: center; justify-content: center; }
     .qr-img { width: 100%; height: 100%; object-fit: contain; }
-    .qr-cap { font-size: 4.5pt; font-weight: 700; color: #475569; text-align: center; }
-    .stamp-img { width: 10.5mm; height: 10.5mm; object-fit: contain; opacity: 0.9; }
+    .qr-cap { font-size: 4.3pt; font-weight: 700; color: #475569; text-align: center; }
+    .stamp-img { width: 8.8mm; height: 8.8mm; object-fit: contain; opacity: 0.9; }
     .back-ftr {
       position: relative;
       padding: 1.2mm 2.5mm;

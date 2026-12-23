@@ -550,7 +550,7 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
     if (format === 'print' && item.category === 'library-id') {
       await printLibraryPvcCards([item.record], settings, {
         logoUrl,
-        themeKey: 'auto',
+        themeKey: 'emerald',
         includeBack: true,
         resolvePhotoUrl: () => item.photoUrl || item.record.photoDataUrl || '',
       });
@@ -1121,7 +1121,7 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
                                 settings={settings}
                                 logoUrl={logoUrl}
                                 photoUrl={activePreviewItem.photoUrl}
-                                themeKey="auto"
+                                themeKey="emerald"
                                 side="front"
                               />
                             </div>
@@ -1136,7 +1136,7 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
                                 settings={settings}
                                 logoUrl={logoUrl}
                                 photoUrl={activePreviewItem.photoUrl}
-                                themeKey="auto"
+                                themeKey="emerald"
                                 side="back"
                               />
                             </div>
