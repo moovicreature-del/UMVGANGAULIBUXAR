@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { User } from 'firebase/auth';
-import { Download, Globe, Home, Languages, Menu, Share2, X } from 'lucide-react';
+import { Download, ExternalLink, Globe, Home, Languages, Menu, Share2, X } from 'lucide-react';
 import { PortalSection, StaffMember } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -9,6 +9,8 @@ import {
   PendingApprovalCategory,
   PendingApprovalNotificationItem,
 } from './PendingApprovalBell';
+
+const UDISE_PLUS_LOGIN_URL = 'https://udiseplus.gov.in/#/en/page/statelogin';
 
 interface SchoolHeaderProps {
   activeSection: PortalSection;
@@ -186,25 +188,37 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
           {navItems.map((item) => {
             const isActive = activeSection === item.id;
             return (
-              <button
-                key={item.id}
-                onClick={() => handleSelect(item.id)}
-                className={`text-[11.5px] xl:text-[12.5px] font-medium whitespace-nowrap shrink-0 pb-1 transition-colors border-b-2 ${
-                  isActive
-                    ? 'text-[#1E3A8A] border-[#1E3A8A] font-semibold'
-                    : item.id === 'staff-portal'
-                    ? 'text-[#15803D] border-transparent hover:text-[#166534] hover:border-[#BBF7D0]'
-                    : item.id === 'motivational-quotes'
-                    ? 'text-[#9A3412] border-transparent hover:text-[#7C2D12] hover:border-[#FED7AA]'
-                    : item.id === 'e-shikshakosh'
-                    ? 'text-[#1D4ED8] border-transparent hover:text-[#1E3A8A] hover:border-[#BFDBFE]'
-                    : item.id === 'school-library'
-                    ? 'text-[#6D28D9] border-transparent hover:text-[#5B21B6] hover:border-[#DDD6FE]'
-                    : 'text-[#44403C] border-transparent hover:text-[#1C1917] hover:border-[#D6CEBE]'
-                }`}
-              >
-                {item.label}
-              </button>
+              <React.Fragment key={item.id}>
+                <button
+                  onClick={() => handleSelect(item.id)}
+                  className={`text-[11.5px] xl:text-[12.5px] font-medium whitespace-nowrap shrink-0 pb-1 transition-colors border-b-2 ${
+                    isActive
+                      ? 'text-[#1E3A8A] border-[#1E3A8A] font-semibold'
+                      : item.id === 'staff-portal'
+                      ? 'text-[#15803D] border-transparent hover:text-[#166534] hover:border-[#BBF7D0]'
+                      : item.id === 'motivational-quotes'
+                      ? 'text-[#9A3412] border-transparent hover:text-[#7C2D12] hover:border-[#FED7AA]'
+                      : item.id === 'e-shikshakosh'
+                      ? 'text-[#1D4ED8] border-transparent hover:text-[#1E3A8A] hover:border-[#BFDBFE]'
+                      : item.id === 'school-library'
+                      ? 'text-[#6D28D9] border-transparent hover:text-[#5B21B6] hover:border-[#DDD6FE]'
+                      : 'text-[#44403C] border-transparent hover:text-[#1C1917] hover:border-[#D6CEBE]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+                {item.id === 'e-shikshakosh' && (
+                  <a
+                    href={UDISE_PLUS_LOGIN_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11.5px] xl:text-[12.5px] font-medium whitespace-nowrap shrink-0 pb-1 transition-colors border-b-2 border-transparent text-[#0E7490] hover:text-[#155E75] hover:border-[#A5F3FC]"
+                  >
+                    <span>{t('UDISE+ Login', 'UDISE+ लॉगिन')}</span>
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
+                )}
+              </React.Fragment>
             );
           })}
         </nav>
@@ -248,17 +262,30 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
       {mobileOpen && (
         <div className="lg:hidden bg-[#FBF9F5] border-t border-[#E5E0D8] px-4 py-4 space-y-2">
           {navItems.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => handleSelect(item.id)}
-              className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium ${
-                activeSection === item.id
-                  ? 'bg-[#1E3A8A] text-white'
-                  : 'text-[#1C1917] hover:bg-[#F2EDE4]'
-              }`}
-            >
-              {item.label}
-            </button>
+            <React.Fragment key={item.id}>
+              <button
+                onClick={() => handleSelect(item.id)}
+                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium ${
+                  activeSection === item.id
+                    ? 'bg-[#1E3A8A] text-white'
+                    : 'text-[#1C1917] hover:bg-[#F2EDE4]'
+                }`}
+              >
+                {item.label}
+              </button>
+              {item.id === 'e-shikshakosh' && (
+                <a
+                  href={UDISE_PLUS_LOGIN_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMobileOpen(false)}
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-semibold text-[#0E7490] bg-[#ECFEFF] border border-[#A5F3FC]"
+                >
+                  <span>{t('UDISE+ Login', 'UDISE+ लॉगिन')}</span>
+                  <ExternalLink className="w-4 h-4 shrink-0" />
+                </a>
+              )}
+            </React.Fragment>
           ))}
           <div className="pt-2 border-t border-[#E5E0D8] grid grid-cols-2 gap-2">
             <button

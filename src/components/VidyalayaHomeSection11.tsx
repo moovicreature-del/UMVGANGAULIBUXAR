@@ -47,6 +47,8 @@ import {
   OFFICIAL_WHATSAPP_DISPLAY,
 } from '../utils/pdfPosterBuilder';
 
+const UDISE_PLUS_LOGIN_URL = 'https://udiseplus.gov.in/#/en/page/statelogin';
+
 interface HomeSectionProps {
   settings: SchoolSettings;
   logoUrl: string;
@@ -295,6 +297,15 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                     <ExternalLink className="w-4 h-4" />
                     <span>{t('e-Shikshakosh Bihar', 'ई-शिक्षाकोष (e-Shikshakosh)')}</span>
                   </button>
+                  <a
+                    href={UDISE_PLUS_LOGIN_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-5 py-3 text-sm font-semibold text-white bg-[#0E7490] rounded-lg hover:bg-[#155E75] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    <span>{t('UDISE+ Login', 'UDISE+ लॉगिन')}</span>
+                  </a>
                   <button
                     type="button"
                     onClick={() => onNavigate('school-library')}
@@ -528,19 +539,21 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
         {currentStaff && (
           <div className="bg-white border border-[#E5E0D8] rounded-xl overflow-hidden">
             <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
-              <div className="md:col-span-4 bg-[#F5F0E6] relative min-h-[280px] flex items-center justify-center overflow-hidden">
-                {currentStaff.photoDataUrl ? (
-                  <img
-                    src={currentStaff.photoDataUrl}
-                    alt={currentStaff.name}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full max-h-[360px] object-cover"
-                  />
-                ) : (
-                  <div className="p-8 text-center text-[#78716C] text-sm font-medium">
-                    {currentStaff.name}
-                  </div>
-                )}
+              <div className="md:col-span-4 bg-[#F5F0E6] border-b md:border-b-0 md:border-r border-[#E5E0D8] p-5 sm:p-6 flex items-center justify-center">
+                <div className="w-full max-w-[270px] aspect-[4/5] rounded-xl overflow-hidden border border-[#D6CEBE] bg-white p-1.5 shadow-sm flex items-center justify-center">
+                  {currentStaff.photoDataUrl ? (
+                    <img
+                      src={currentStaff.photoDataUrl}
+                      alt={currentStaff.name}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-contain object-top rounded-lg"
+                    />
+                  ) : (
+                    <div className="p-6 text-center text-[#78716C] text-sm font-medium">
+                      {currentStaff.name}
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="md:col-span-8 p-6 sm:p-8 flex flex-col justify-between space-y-6">
@@ -669,19 +682,19 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
               key={staff.id}
               type="button"
               onClick={() => setSlideIndex(idx)}
-              className={`text-left p-3 rounded-xl border transition-colors bg-white ${
+              className={`text-left p-3 rounded-xl border transition-colors bg-white flex flex-col h-full ${
                 idx === safeIndex
                   ? 'border-[#1E3A8A] ring-1 ring-[#1E3A8A]'
                   : 'border-[#E5E0D8] hover:border-[#A8A29E]'
               }`}
             >
-              <div className="aspect-square rounded-lg overflow-hidden bg-[#F5F0E6] mb-2.5">
+              <div className="w-full aspect-[4/5] rounded-lg overflow-hidden bg-[#FBF9F5] border border-[#E5E0D8] p-1 mb-2.5 flex items-center justify-center">
                 {staff.photoDataUrl ? (
                   <img
                     src={staff.photoDataUrl}
                     alt={staff.name}
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain object-top rounded-md"
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-xs text-[#78716C]">
@@ -689,15 +702,17 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                   </div>
                 )}
               </div>
-              <p className="text-sm font-semibold text-[#1C1917] truncate">
-                {isHi && staff.nameHi ? staff.nameHi : staff.name}
-              </p>
-              <p className="text-xs text-[#57534E] truncate">{staff.designation}</p>
-              <p className="text-xs text-[#9A3412] leading-snug mt-0.5">
-                {staff.isClassTeacher && staff.assignedClass
-                  ? `${t('Class Teacher (कक्षाध्यापक)', 'कक्षाध्यापक (Class Teacher)')} · ${staff.assignedClass}`
-                  : staff.subject}
-              </p>
+              <div className="flex-1 flex flex-col justify-start">
+                <p className="text-sm font-semibold text-[#1C1917] truncate">
+                  {isHi && staff.nameHi ? staff.nameHi : staff.name}
+                </p>
+                <p className="text-xs text-[#57534E] truncate">{staff.designation}</p>
+                <p className="text-xs text-[#9A3412] leading-snug mt-0.5">
+                  {staff.isClassTeacher && staff.assignedClass
+                    ? `${t('Class Teacher (कक्षाध्यापक)', 'कक्षाध्यापक (Class Teacher)')} · ${staff.assignedClass}`
+                    : staff.subject}
+                </p>
+              </div>
             </button>
           ))}
         </div>
@@ -884,8 +899,40 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
               ),
               target: 'school-library' as PortalSection,
             },
+            {
+              icon: ExternalLink,
+              title: t(
+                'UDISE+ Login (Official State Login)',
+                'UDISE+ लॉगिन (आधिकारिक राज्य लॉगिन)'
+              ),
+              desc: t(
+                'Direct official link to udiseplus.gov.in/#/en/page/statelogin for school UDISE+ state login, student profile, teacher profile, and school report updates.',
+                'स्कूल UDISE+ स्टेट लॉगिन, छात्र प्रोफाइल, शिक्षक प्रोफाइल और स्कूल रिपोर्ट अपडेट करने के लिए udiseplus.gov.in/#/en/page/statelogin का सीधा आधिकारिक लिंक।'
+              ),
+              externalUrl: UDISE_PLUS_LOGIN_URL,
+            },
           ].map((item) => {
             const Icon = item.icon;
+            if ('externalUrl' in item && item.externalUrl) {
+              return (
+                <a
+                  key={item.title}
+                  href={item.externalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-left p-6 bg-white border border-[#E5E0D8] rounded-xl hover:border-[#0E7490] transition-colors flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-2.5">
+                    <Icon className="w-5 h-5 text-[#0E7490]" />
+                    <h3 className="text-base font-bold text-[#1C1917]">{item.title}</h3>
+                    <p className="text-sm text-[#57534E] leading-relaxed">{item.desc}</p>
+                  </div>
+                  <span className="text-xs font-semibold text-[#0E7490]">
+                    {t('Open UDISE+ Login →', 'UDISE+ लॉगिन खोलें →')}
+                  </span>
+                </a>
+              );
+            }
             return (
               <button
                 key={item.target + item.title}
