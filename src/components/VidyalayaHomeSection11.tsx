@@ -31,6 +31,7 @@ import {
   SchoolSettings,
   StaffMember,
 } from '../types';
+import { LibraryMember } from '../types/library';
 import { SCHOOL_IMAGES } from '../data/vidyalayaData2';
 import { OccasionSlider } from './OccasionSlider4';
 import { LeadershipStrip } from './LeadershipStrip4';
@@ -53,6 +54,7 @@ interface HomeSectionProps {
   admissions: AdmissionRecord[];
   certificates: AppreciationCertificate[];
   marksheets: MarksheetRecord[];
+  libraryMembers?: LibraryMember[];
   occasions: OccasionPhoto[];
   leadershipList: LeadershipProfile[];
   notices: SchoolNotice[];
@@ -73,6 +75,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
   admissions,
   certificates,
   marksheets,
+  libraryMembers = [],
   occasions,
   leadershipList,
   notices,
@@ -417,6 +420,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
         staffList={staffList}
         certificates={certificates}
         marksheets={marksheets}
+        libraryMembers={libraryMembers}
         isAdmin={isAdmin}
         onVerifyMobile={onVerifyMobile}
       />

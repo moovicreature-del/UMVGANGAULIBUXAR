@@ -601,13 +601,24 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
         style={{ background: theme.footerGradient }}
       >
         <div className="flex-1 bg-white rounded-[5px] px-1.5 py-[2px] flex items-center justify-center overflow-hidden shadow-inner">
-          <LibraryBarcodeTag
-            value={member.memberCode}
-            heightMm={7}
-            scale={1.5}
-            includeText={true}
-            className="max-h-[30px] w-auto"
-          />
+          {(() => {
+            const svgBarcodeUrl = renderBarcodeSvgDataUrl(member.memberCode, 7);
+            return svgBarcodeUrl ? (
+              <img
+                src={svgBarcodeUrl}
+                alt={`Barcode ${member.memberCode}`}
+                className="max-h-[30px] max-w-full w-auto object-contain block"
+              />
+            ) : (
+              <LibraryBarcodeTag
+                value={member.memberCode}
+                heightMm={7}
+                scale={1.5}
+                includeText={true}
+                className="max-h-[30px] w-auto"
+              />
+            );
+          })()}
         </div>
         <div className="shrink-0 text-right leading-tight text-white">
           <div className="text-[7px] text-amber-200 font-semibold">Status</div>

@@ -722,6 +722,7 @@ function SchoolPortalContent() {
             admissions={isAdmin ? admissions : liveAdmissions}
             certificates={certificates}
             marksheets={marksheets}
+            libraryMembers={libraryStore.members}
             occasions={occasions}
             leadershipList={leadershipList}
             leadershipReady={leadershipReady}

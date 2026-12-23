@@ -253,6 +253,26 @@ export async function captureElementToJpegDataUrl(
   // Strip interactive/no-print controls nested inside printable wrappers
   clone.querySelectorAll('.no-print').forEach((node) => node.remove());
 
+  // Preserve live <canvas> contents (e.g., Code-128 barcodes) as raster <img> in the clone
+  const liveCanvases = Array.from(element.querySelectorAll('canvas'));
+  const clonedCanvases = Array.from(clone.querySelectorAll('canvas'));
+  liveCanvases.forEach((liveCanvas, idx) => {
+    const clonedCanvas = clonedCanvases[idx];
+    if (!clonedCanvas) return;
+    try {
+      const dataUrl = liveCanvas.toDataURL('image/png');
+      if (!dataUrl || dataUrl === 'data:,') return;
+      const img = document.createElement('img');
+      img.setAttribute('src', dataUrl);
+      img.setAttribute('alt', liveCanvas.getAttribute('aria-label') || 'Canvas graphic');
+      img.className = clonedCanvas.className;
+      img.style.cssText = clonedCanvas.style.cssText;
+      clonedCanvas.replaceWith(img);
+    } catch {
+      // Ignore tainted canvases
+    }
+  });
+
   // Freeze target sizing, flatten shadows, and apply crisp export contrast rules
   clone.classList.add('export-crisp-surface');
   clone.style.width = `${width}px`;

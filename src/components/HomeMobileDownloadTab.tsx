@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Award,
   Ban,
+  BookOpen,
   CheckCircle2,
   Clock,
   CreditCard,
@@ -37,6 +38,8 @@ import { buildAdmissionFormQrPayload } from '../utils/documentQrPayloads';
 import { useLanguage } from '../contexts/LanguageContext';
 import { ProtectedDocumentFrame } from './ProtectedDocumentFrame';
 import { SubmitFingerTap } from './SubmitFingerTap';
+import { LibraryMember } from '../types/library';
+import { LibraryPvcCardPreview, printLibraryPvcCards } from './LibraryPvcMemberCard';
 
 interface HomeMobileDownloadTabProps {
   settings: SchoolSettings;
@@ -45,12 +48,13 @@ interface HomeMobileDownloadTabProps {
   staffList: StaffMember[];
   certificates: AppreciationCertificate[];
   marksheets: MarksheetRecord[];
+  libraryMembers?: LibraryMember[];
   isAdmin?: boolean;
   onVerifyMobile?: (mobile: string) => Promise<unknown>;
 }
 
-type DocCategory = 'form' | 'student-id' | 'staff-id' | 'certificate' | 'marksheet';
-type FilterMode = 'all' | 'forms' | 'icards' | 'certificates' | 'marksheets';
+type DocCategory = 'form' | 'student-id' | 'staff-id' | 'library-id' | 'certificate' | 'marksheet';
+type FilterMode = 'all' | 'forms' | 'icards' | 'library-icards' | 'certificates' | 'marksheets';
 
 type MatchedDocumentItem =
   | {
@@ -107,6 +111,18 @@ type MatchedDocumentItem =
       approvalStatus: ApprovalStatus;
       isApproved: boolean;
       record: MarksheetRecord;
+    }
+  | {
+      key: string;
+      category: 'library-id';
+      typeLabel: string;
+      title: string;
+      subtitle: string;
+      referenceNo: string;
+      approvalStatus: ApprovalStatus;
+      isApproved: boolean;
+      record: LibraryMember;
+      photoUrl: string;
     };
 
 export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
@@ -116,6 +132,7 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
   staffList,
   certificates,
   marksheets,
+  libraryMembers = [],
   isAdmin = false,
   onVerifyMobile,
 }) => {
@@ -235,14 +252,192 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
       });
     });
 
+    // 5. Library PVC I-Cards (Explicit libraryMembers first, then portal students/staff)
+    const coveredLibraryCodes = new Set<string>();
+    const coveredLibraryNames = new Set<string>();
+    const currentYearNum = new Date().getFullYear();
+    const defaultSession = `${currentYearNum}-${String((currentYearNum + 1) % 100).padStart(2, '0')}`;
+
+    const makeStuCode = (a: AdmissionRecord) =>
+      `STU-${(a.admissionNo || a.id).replace(/[^a-zA-Z0-9-]/g, '').toUpperCase()}`;
+    const makeStfCode = (s: StaffMember) =>
+      `STF-${(s.staffCode || s.id).replace(/[^a-zA-Z0-9-]/g, '').toUpperCase()}`;
+
+    libraryMembers.forEach((lm) => {
+      const upperCode = (lm.memberCode || '').toUpperCase();
+      const isStaffMember = lm.memberType === 'Staff';
+
+      const linkedAdmission = !isStaffMember
+        ? admissions.find(
+            (a) =>
+              makeStuCode(a) === upperCode ||
+              (a.studentName.trim().toLowerCase() === lm.name.trim().toLowerCase() &&
+                (!lm.className || a.className === lm.className))
+          )
+        : undefined;
+      const linkedStaff = isStaffMember
+        ? staffList.find(
+            (s) =>
+              makeStfCode(s) === upperCode ||
+              s.name.trim().toLowerCase() === lm.name.trim().toLowerCase()
+          )
+        : undefined;
+
+      const phoneMatchesMember = normalizeMobileDigits(lm.phone) === searchedMobile;
+      const phoneMatchesLinked = linkedAdmission
+        ? normalizeMobileDigits(linkedAdmission.phone) === searchedMobile ||
+          normalizeMobileDigits(linkedAdmission.alternatePhone) === searchedMobile
+        : linkedStaff
+          ? normalizeMobileDigits(linkedStaff.mobileForIdCard) === searchedMobile ||
+            normalizeMobileDigits(linkedStaff.alternateMobile) === searchedMobile
+          : false;
+
+      if (!phoneMatchesMember && !phoneMatchesLinked) return;
+
+      let status: ApprovalStatus = 'Approved';
+      if (lm.status === 'Inactive') {
+        status = 'Rejected';
+      } else if (linkedAdmission) {
+        status = resolveApprovalStatus(
+          linkedAdmission.approvalStatus || linkedAdmission.status,
+          linkedAdmission.downloadApproved ?? linkedAdmission.status === 'Approved'
+        );
+      } else if (linkedStaff) {
+        status = resolveApprovalStatus(
+          linkedStaff.approvalStatus,
+          linkedStaff.downloadApproved ?? false
+        );
+      } else {
+        status = lm.status === 'Active' || lm.status === 'Promoted' ? 'Approved' : 'Pending';
+      }
+
+      if (upperCode) coveredLibraryCodes.add(upperCode);
+      coveredLibraryNames.add(`${lm.memberType}::${lm.name.trim().toLowerCase()}`);
+
+      items.push({
+        key: `libid-${lm.id}`,
+        category: 'library-id',
+        typeLabel: isStaffMember
+          ? t('Staff Library PVC I-Card', 'स्टाफ पुस्तकालय PVC आई-कार्ड')
+          : t('Student Library PVC I-Card', 'छात्र पुस्तकालय PVC आई-कार्ड'),
+        title: lm.name,
+        subtitle: isStaffMember
+          ? `${lm.className || 'Teacher'}${lm.stream ? ` · ${lm.stream}` : ''} · ${lm.session || defaultSession}`
+          : `${lm.className}${lm.rollNo ? ` · Roll: ${lm.rollNo}` : ''} · ${lm.session || defaultSession}`,
+        referenceNo: lm.memberCode,
+        approvalStatus: status,
+        isApproved: status === 'Approved',
+        record: lm,
+        photoUrl: lm.photoDataUrl || linkedAdmission?.photoDataUrl || linkedStaff?.photoDataUrl || '',
+      });
+    });
+
+    // Synthesize Student Library I-Card if student matches mobile and is not yet imported in libraryMembers
+    admissions.forEach((a) => {
+      const p1 = normalizeMobileDigits(a.phone);
+      const p2 = normalizeMobileDigits(a.alternatePhone);
+      if (p1 !== searchedMobile && p2 !== searchedMobile) return;
+
+      const code = makeStuCode(a);
+      const nameKey = `Student::${a.studentName.trim().toLowerCase()}`;
+      if (coveredLibraryCodes.has(code) || coveredLibraryNames.has(nameKey)) return;
+      coveredLibraryCodes.add(code);
+      coveredLibraryNames.add(nameKey);
+
+      const status = resolveApprovalStatus(
+        a.approvalStatus || a.status,
+        a.downloadApproved ?? a.status === 'Approved'
+      );
+      const synthesized: LibraryMember = {
+        id: `stu_portal_${a.id}`,
+        memberCode: code,
+        memberType: 'Student',
+        name: a.studentName,
+        fatherName: a.fatherName || '',
+        className: a.className || 'Class 9',
+        stream: a.stream || '',
+        rollNo: a.rollNo || '',
+        phone: a.phone || '',
+        session: a.academicYear || defaultSession,
+        status: 'Active',
+        maxBooksAllowed: 3,
+        photoDataUrl: a.photoDataUrl || '',
+        createdAtMs: Date.now(),
+      };
+
+      items.push({
+        key: `libid-stu-${a.id}`,
+        category: 'library-id',
+        typeLabel: t('Student Library PVC I-Card', 'छात्र पुस्तकालय PVC आई-कार्ड'),
+        title: a.studentName,
+        subtitle: `${a.className}${a.rollNo ? ` · Roll: ${a.rollNo}` : ''} · ${synthesized.session}`,
+        referenceNo: code,
+        approvalStatus: status,
+        isApproved: status === 'Approved',
+        record: synthesized,
+        photoUrl: a.photoDataUrl || '',
+      });
+    });
+
+    // Synthesize Staff Library I-Card if staff matches mobile and is not yet imported in libraryMembers
+    staffList.forEach((s) => {
+      const p1 = normalizeMobileDigits(s.mobileForIdCard);
+      const p2 = normalizeMobileDigits(s.alternateMobile);
+      if (p1 !== searchedMobile && p2 !== searchedMobile) return;
+
+      const code = makeStfCode(s);
+      const nameKey = `Staff::${s.name.trim().toLowerCase()}`;
+      if (coveredLibraryCodes.has(code) || coveredLibraryNames.has(nameKey)) return;
+      coveredLibraryCodes.add(code);
+      coveredLibraryNames.add(nameKey);
+
+      const status = resolveApprovalStatus(s.approvalStatus, s.downloadApproved ?? false);
+      const synthesized: LibraryMember = {
+        id: `stf_portal_${s.id}`,
+        memberCode: code,
+        memberType: 'Staff',
+        name: s.name,
+        fatherName: '',
+        className: s.designation || 'Teacher',
+        stream: s.subject || '',
+        rollNo: '',
+        phone: s.mobileForIdCard || '',
+        session: defaultSession,
+        status: 'Active',
+        maxBooksAllowed: 6,
+        photoDataUrl: s.photoDataUrl || '',
+        createdAtMs: Date.now(),
+      };
+
+      items.push({
+        key: `libid-stf-${s.id}`,
+        category: 'library-id',
+        typeLabel: t('Staff Library PVC I-Card', 'स्टाफ पुस्तकालय PVC आई-कार्ड'),
+        title: s.name,
+        subtitle: `${s.designation || 'Teacher'}${s.subject ? ` · ${s.subject}` : ''} · ${defaultSession}`,
+        referenceNo: code,
+        approvalStatus: status,
+        isApproved: status === 'Approved',
+        record: synthesized,
+        photoUrl: s.photoDataUrl || '',
+      });
+    });
+
     return items;
-  }, [searchedMobile, admissions, staffList, certificates, marksheets, t]);
+  }, [searchedMobile, admissions, staffList, certificates, marksheets, libraryMembers, t]);
 
   const filteredItems = useMemo(() => {
     if (filterMode === 'all') return matchedItems;
     if (filterMode === 'forms') return matchedItems.filter((i) => i.category === 'form');
     if (filterMode === 'icards')
-      return matchedItems.filter((i) => i.category === 'student-id' || i.category === 'staff-id');
+      return matchedItems.filter(
+        (i) =>
+          i.category === 'student-id' ||
+          i.category === 'staff-id' ||
+          i.category === 'library-id'
+      );
+    if (filterMode === 'library-icards')
+      return matchedItems.filter((i) => i.category === 'library-id');
     if (filterMode === 'certificates')
       return matchedItems.filter((i) => i.category === 'certificate');
     return matchedItems.filter((i) => i.category === 'marksheet');
@@ -324,6 +519,15 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
       setSelectedDocKey(`ms-${hasMsApproved.id}`);
       return;
     }
+    const hasLibApproved = libraryMembers.find(
+      (lm) =>
+        normalizeMobileDigits(lm.phone) === digits &&
+        (lm.status === 'Active' || lm.status === 'Promoted')
+    );
+    if (hasLibApproved) {
+      setSelectedDocKey(`libid-${hasLibApproved.id}`);
+      return;
+    }
     setSelectedDocKey(null);
   };
 
@@ -343,10 +547,25 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
 
   const handleDirectExport = async (item: MatchedDocumentItem, format: 'jpg' | 'pdf' | 'print') => {
     if (!item.isApproved) return;
+    if (format === 'print' && item.category === 'library-id') {
+      await printLibraryPvcCards([item.record], settings, {
+        logoUrl,
+        themeKey: 'auto',
+        includeBack: true,
+        resolvePhotoUrl: () => item.photoUrl || item.record.photoDataUrl || '',
+      });
+      setExportNotice(
+        t(
+          'Colorful PVC Library I-Card print sheet opened.',
+          'रंगीन PVC पुस्तकालय आई-कार्ड प्रिंट शीट खुल गई है।'
+        )
+      );
+      return;
+    }
     const needsSwitch = selectedDocKey !== item.key;
     if (needsSwitch) {
       setSelectedDocKey(item.key);
-      await new Promise((resolve) => setTimeout(resolve, 260));
+      await new Promise((resolve) => setTimeout(resolve, item.category === 'library-id' ? 420 : 260));
     }
     const base = getFileBaseName(item);
     if (format === 'jpg') {
@@ -372,6 +591,7 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
     if (cat === 'form') return <FileText className="w-4 h-4 text-[#1E3A8A] shrink-0" />;
     if (cat === 'student-id' || cat === 'staff-id')
       return <CreditCard className="w-4 h-4 text-[#9A3412] shrink-0" />;
+    if (cat === 'library-id') return <BookOpen className="w-4 h-4 text-[#6D28D9] shrink-0" />;
     if (cat === 'certificate') return <Award className="w-4 h-4 text-[#B45309] shrink-0" />;
     return <UserCheck className="w-4 h-4 text-[#15803D] shrink-0" />;
   };
@@ -450,8 +670,8 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
             </h2>
             <p className="text-xs sm:text-sm text-[#57534E] leading-relaxed">
               {t(
-                'Enter the mandatory 10-digit mobile number submitted in your Admission Form, Student/Staff I-Card, Certificate, or Marksheet. Approved records unlock instantly in JPG & PDF formats.',
-                'नामांकन फॉर्म, छात्र/स्टाफ आई-कार्ड, प्रमाण-पत्र या अंकपत्र में दर्ज अपना अनिवार्य 10-अंकीय मोबाइल नंबर डालें। एडमिन अप्रूवल के बाद JPG और PDF तुरंत डाउनलोड करें।'
+                'Enter the mandatory 10-digit mobile number submitted in your Admission Form, Student/Staff I-Card, Library I-Card, Certificate, or Marksheet. Approved records unlock instantly in JPG & PDF formats.',
+                'नामांकन फॉर्म, छात्र/स्टाफ आई-कार्ड, पुस्तकालय आई-कार्ड, प्रमाण-पत्र या अंकपत्र में दर्ज अपना अनिवार्य 10-अंकीय मोबाइल नंबर डालें। एडमिन अप्रूवल के बाद JPG और PDF तुरंत डाउनलोड करें।'
               )}
             </p>
           </div>
@@ -565,6 +785,7 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
                       { id: 'all' as FilterMode, label: t('All', 'सभी') },
                       { id: 'forms' as FilterMode, label: t('Forms', 'फॉर्म') },
                       { id: 'icards' as FilterMode, label: t('I-Cards', 'आई-कार्ड') },
+                      { id: 'library-icards' as FilterMode, label: t('Library I-Cards', 'पुस्तकालय कार्ड') },
                       { id: 'certificates' as FilterMode, label: t('Certificates', 'प्रमाण-पत्र') },
                       { id: 'marksheets' as FilterMode, label: t('Marksheets', 'अंकपत्र') },
                     ].map((tab) => (
@@ -865,6 +1086,63 @@ export const HomeMobileDownloadTab: React.FC<HomeMobileDownloadTabProps> = ({
                         logoUrl={logoUrl}
                         sheetRef={previewRef}
                       />
+                    )}
+
+                    {/* 6. Library PVC Member I-Card Preview (Front & Back CR80) */}
+                    {activePreviewItem.category === 'library-id' && (
+                      <div
+                        ref={previewRef}
+                        className="print-only-area bg-white border border-[#D6CEBE] rounded-2xl p-4 sm:p-6 max-w-4xl mx-auto space-y-3"
+                      >
+                        <div className="text-center space-y-0.5">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-[#6D28D9]">
+                            {activePreviewItem.record.memberType === 'Staff'
+                              ? t(
+                                  'Staff Library PVC Member Card (Front & Back)',
+                                  'स्टाफ पुस्तकालय PVC पहचान-पत्र (अगला व पिछला भाग)'
+                                )
+                              : t(
+                                  'Student Library PVC Member Card (Front & Back)',
+                                  'छात्र पुस्तकालय PVC पहचान-पत्र (अगला व पिछला भाग)'
+                                )}
+                          </p>
+                          <p className="text-xs text-[#57534E]">
+                            {activePreviewItem.record.memberCode} · CR80 Standard PVC Size (85.6mm × 54mm)
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+                          <div className="space-y-1.5">
+                            <p className="text-center text-[11px] font-bold text-[#475569]">
+                              {t('FRONT SIDE · अगला भाग', 'अगला भाग (Front)')}
+                            </p>
+                            <div className="max-w-[390px] mx-auto">
+                              <LibraryPvcCardPreview
+                                member={activePreviewItem.record}
+                                settings={settings}
+                                logoUrl={logoUrl}
+                                photoUrl={activePreviewItem.photoUrl}
+                                themeKey="auto"
+                                side="front"
+                              />
+                            </div>
+                          </div>
+                          <div className="space-y-1.5">
+                            <p className="text-center text-[11px] font-bold text-[#475569]">
+                              {t('BACK SIDE · पिछला भाग (QR + नियम)', 'पिछला भाग (QR + नियम)')}
+                            </p>
+                            <div className="max-w-[390px] mx-auto">
+                              <LibraryPvcCardPreview
+                                member={activePreviewItem.record}
+                                settings={settings}
+                                logoUrl={logoUrl}
+                                photoUrl={activePreviewItem.photoUrl}
+                                themeKey="auto"
+                                side="back"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
                     )}
                     </ProtectedDocumentFrame>
                   </div>
