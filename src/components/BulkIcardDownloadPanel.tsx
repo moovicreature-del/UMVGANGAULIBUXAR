@@ -757,7 +757,7 @@ export const BulkIcardDownloadPanel: React.FC<BulkIcardDownloadPanelProps> = ({
                           <img
                             src={st.photoDataUrl || SCHOOL_IMAGES.teacherMale}
                             alt={st.name}
-                            className="w-8 h-9 rounded object-cover border border-[#D6CEBE] shrink-0"
+                            className="w-9 h-10 rounded bg-white object-contain object-top border border-[#D6CEBE] shrink-0 p-[1px]"
                           />
                           <div>
                             <p className="font-semibold text-[#1C1917]">{st.name}</p>
@@ -859,7 +859,7 @@ export const BulkIcardDownloadPanel: React.FC<BulkIcardDownloadPanelProps> = ({
                         <img
                           src={adm.photoDataUrl || SCHOOL_IMAGES.classroom}
                           alt={adm.studentName}
-                          className="w-8 h-9 rounded object-cover border border-[#D6CEBE] shrink-0"
+                          className="w-9 h-10 rounded bg-white object-contain object-top border border-[#D6CEBE] shrink-0 p-[1px]"
                         />
                         <div>
                           <p className="font-semibold text-[#1C1917]">{adm.studentName}</p>

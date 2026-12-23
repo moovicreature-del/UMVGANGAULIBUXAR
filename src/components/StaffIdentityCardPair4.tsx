@@ -227,12 +227,12 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
               </div>
 
               <div className="p-4 flex flex-col items-center space-y-2.5">
-                <div className="w-24 h-28 rounded-lg overflow-hidden border-2 border-[#9A3412] bg-[#F5F0E6] shadow-xs">
+                <div className="w-[104px] h-[126px] rounded-lg overflow-hidden border-2 border-[#9A3412] bg-white p-0.5 shadow-xs flex items-center justify-center shrink-0">
                   <img
                     src={card.photoDataUrl}
                     alt={card.name || 'Staff Photo'}
                     style={{ filter: 'contrast(1.04) saturate(1.06)' }}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain object-top rounded-[5px]"
                   />
                 </div>
 

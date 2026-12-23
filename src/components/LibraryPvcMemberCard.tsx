@@ -522,6 +522,7 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
               background: showPhoto ? '#ffffff' : theme.avatarGradient,
               border: `2px solid ${theme.accentColor}`,
               boxShadow: `0 0 0 1.5px ${theme.ringColor}`,
+              padding: showPhoto ? '1.5px' : '0px',
             }}
           >
             {showPhoto ? (
@@ -529,7 +530,7 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
                 src={photoUrl}
                 alt={member.name}
                 onError={() => setPhotoFailed(true)}
-                className="w-full h-full object-cover object-top"
+                className="w-full h-full object-contain object-center rounded-[5px]"
               />
             ) : (
               <span className="tracking-wider drop-shadow-sm">{initials}</span>
@@ -1211,7 +1212,7 @@ export async function printLibraryPvcCards(
       align-items: center;
       justify-content: center;
     }
-    .photo-img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+    .photo-img { width: 100%; height: 100%; object-fit: contain; object-position: center; background: #ffffff; padding: 0.4mm; box-sizing: border-box; }
     .photo-fallback {
       width: 100%;
       height: 100%;

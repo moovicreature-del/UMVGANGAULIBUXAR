@@ -93,12 +93,12 @@ export const StudentIdentityCard: React.FC<StudentIdentityCardProps> = ({
         </div>
 
         <div className="p-4 flex flex-col items-center space-y-3">
-          <div className="w-24 h-28 rounded-lg overflow-hidden border-2 border-[#1E3A8A] bg-[#F5F0E6] shadow-xs">
+          <div className="w-[104px] h-[126px] rounded-lg overflow-hidden border-2 border-[#1E3A8A] bg-white p-0.5 shadow-xs flex items-center justify-center shrink-0">
             <img
               src={student.photoDataUrl || SCHOOL_IMAGES.classroom}
               alt={student.studentName || 'Student Photo'}
               style={{ filter: 'contrast(1.04) saturate(1.06)' }}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain object-top rounded-[5px]"
             />
           </div>
 

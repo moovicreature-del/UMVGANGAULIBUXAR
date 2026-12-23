@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { User } from 'firebase/auth';
-import { Download, ExternalLink, Globe, Home, Languages, Menu, Share2, X } from 'lucide-react';
+import { Download, ExternalLink, Globe, Home, Languages, LogIn, Menu, Share2, X } from 'lucide-react';
 import { PortalSection, StaffMember } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -45,6 +45,15 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
   const { lang, setLang, toggleLang, t } = useLanguage();
   const { isInstallable, isInstalled } = usePWAInstall();
   const isSignedIn = isAdmin || Boolean(user);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileOpen]);
 
   const navItems: Array<{ id: PortalSection; label: string }> = [
     { id: 'home', label: t('Home & Staff', 'होम व शिक्षक') },
@@ -260,86 +269,104 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
       </div>
 
       {mobileOpen && (
-        <div className="lg:hidden bg-[#FBF9F5] border-t border-[#E5E0D8] px-4 py-4 space-y-2">
-          {navItems.map((item) => (
-            <React.Fragment key={item.id}>
-              <button
-                onClick={() => handleSelect(item.id)}
-                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium ${
-                  activeSection === item.id
-                    ? 'bg-[#1E3A8A] text-white'
-                    : 'text-[#1C1917] hover:bg-[#F2EDE4]'
-                }`}
-              >
-                {item.label}
-              </button>
-              {item.id === 'e-shikshakosh' && (
-                <a
-                  href={UDISE_PLUS_LOGIN_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => setMobileOpen(false)}
-                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-semibold text-[#0E7490] bg-[#ECFEFF] border border-[#A5F3FC]"
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setMobileOpen(false)}
+            className="lg:hidden absolute inset-x-0 top-full z-40 h-[100dvh] bg-black/35"
+          />
+          <div className="lg:hidden absolute inset-x-0 top-full z-50 bg-[#FBF9F5] border-t border-[#E5E0D8] shadow-xl flex flex-col max-h-[calc(100dvh-7rem)]">
+            {/* Pinned Admin Login / Sign Out Action (Always visible without scrolling) */}
+            <div className="shrink-0 px-4 py-2.5 bg-white border-b border-[#E5E0D8]">
+              {isSignedIn ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onLogout();
+                    setMobileOpen(false);
+                  }}
+                  className="w-full py-2.5 px-3 text-xs font-bold text-[#1C1917] bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg hover:bg-[#F2EDE4]"
                 >
-                  <span>{t('UDISE+ Login', 'UDISE+ लॉगिन')}</span>
-                  <ExternalLink className="w-4 h-4 shrink-0" />
-                </a>
+                  {isAdmin
+                    ? t(
+                        `Admin (${adminSessionId || user?.email}) · Sign Out`,
+                        `एडमिन (${adminSessionId || user?.email}) · लॉग आउट`
+                      )
+                    : t('Sign Out', 'लॉग आउट')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onLogin();
+                    setMobileOpen(false);
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-bold text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg shadow-xs"
+                >
+                  <LogIn className="w-4 h-4 shrink-0" />
+                  <span>{t('Admin Login', 'एडमिन लॉगिन')}</span>
+                </button>
               )}
-            </React.Fragment>
-          ))}
-          <div className="pt-2 border-t border-[#E5E0D8] grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                onOpenDownloadWebsite();
-                setMobileOpen(false);
-              }}
-              className="inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-white bg-[#15803D] rounded-lg"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>{t('Download Website', 'वेबसाइट डाउनलोड')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onOpenShareWebsite();
-                setMobileOpen(false);
-              }}
-              className="inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-white bg-[#B45309] rounded-lg"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              <span>{t('Share Website', 'वेबसाइट शेयर')}</span>
-            </button>
-          </div>
-          <div className="pt-2 border-t border-[#E5E0D8]">
-            {isSignedIn ? (
+            </div>
+
+            {/* Smooth Scrollable Navigation List */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-4 py-2.5 space-y-1">
+              {navItems.map((item) => (
+                <React.Fragment key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleSelect(item.id)}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium ${
+                      activeSection === item.id
+                        ? 'bg-[#1E3A8A] text-white'
+                        : 'text-[#1C1917] hover:bg-[#F2EDE4]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                  {item.id === 'e-shikshakosh' && (
+                    <a
+                      href={UDISE_PLUS_LOGIN_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setMobileOpen(false)}
+                      className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-semibold text-[#0E7490] bg-[#ECFEFF] border border-[#A5F3FC]"
+                    >
+                      <span>{t('UDISE+ Login', 'UDISE+ लॉगिन')}</span>
+                      <ExternalLink className="w-4 h-4 shrink-0" />
+                    </a>
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
+
+            {/* Pinned Bottom Utility Actions */}
+            <div className="shrink-0 px-4 py-2.5 border-t border-[#E5E0D8] bg-[#FBF9F5] grid grid-cols-2 gap-2">
               <button
+                type="button"
                 onClick={() => {
-                  onLogout();
+                  onOpenDownloadWebsite();
                   setMobileOpen(false);
                 }}
-                className="w-full py-2.5 px-3 text-xs font-semibold text-[#1C1917] bg-white border border-[#D6CEBE] rounded-lg"
+                className="inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-white bg-[#15803D] rounded-lg"
               >
-                {isAdmin
-                  ? t(
-                      `Admin (${adminSessionId || user?.email}) · Sign Out`,
-                      `एडमिन (${adminSessionId || user?.email}) · लॉग आउट`
-                    )
-                  : t('Sign Out', 'लॉग आउट')}
+                <Download className="w-3.5 h-3.5" />
+                <span>{t('Download Website', 'वेबसाइट डाउनलोड')}</span>
               </button>
-            ) : (
               <button
+                type="button"
                 onClick={() => {
-                  onLogin();
+                  onOpenShareWebsite();
                   setMobileOpen(false);
                 }}
-                className="w-full py-2.5 px-3 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg"
+                className="inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-white bg-[#B45309] rounded-lg"
               >
-                {t('Admin Login', 'एडमिन लॉगिन')}
+                <Share2 className="w-3.5 h-3.5" />
+                <span>{t('Share Website', 'वेबसाइट शेयर')}</span>
               </button>
-            )}
+            </div>
           </div>
-        </div>
+        </>
       )}
     </header>
   );
