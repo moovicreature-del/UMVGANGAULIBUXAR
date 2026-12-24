@@ -1,7 +1,7 @@
 import QRCode from 'qrcode';
 import { SchoolSettings } from '../types';
 import {
-  OFFICIAL_SCHOOL_WEBSITE_URL,
+  OFFICIAL_SCHOOL_SHARE_URL,
   PdfPageLink,
   buildPdfFromJpegPages,
   dataUrlToUint8Array,
@@ -48,7 +48,7 @@ export async function renderSchoolWebsitePoster(options: {
     }
   }
 
-  const { settings, logoUrl, websiteUrl = OFFICIAL_SCHOOL_WEBSITE_URL } = options;
+  const { settings, logoUrl, websiteUrl = OFFICIAL_SCHOOL_SHARE_URL } = options;
   const W = 1080;
   const H = 1480;
 

@@ -1,6 +1,5 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { registerSW } from 'virtual:pwa-register';
 import SchoolPortalRoot from './SchoolPortalRoot15.tsx';
 import './schoolPortal.css';
 
@@ -145,18 +144,24 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
         window.location.reload();
       });
 
-      const updateSW = registerSW({
-        immediate: true,
-        onRegisteredSW(_swUrl, registration) {
+      navigator.serviceWorker
+        .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+        .then((registration) => {
+          registration.update().catch(() => {});
+          registration.addEventListener('updatefound', () => {
+            const installing = registration.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                installing.postMessage({ type: 'SKIP_WAITING' });
+              }
+            });
+          });
           startVersionAutoUpdater(registration);
-        },
-        onNeedRefresh() {
-          updateSW(true).catch(() => {});
-        },
-        onRegisterError() {
+        })
+        .catch(() => {
           startVersionAutoUpdater(undefined);
-        },
-      });
+        });
     }
   } catch {
     if (!import.meta.env.DEV) {

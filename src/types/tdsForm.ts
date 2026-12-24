@@ -1,3 +1,13 @@
+export interface MonthlyAppliedRates {
+  daPercent?: string;
+  hraPercent?: string;
+  cpfPercent?: string;
+  medical?: string;
+  cityTransport?: string;
+  otherAllowance?: string;
+  groupInsurance?: string;
+}
+
 export interface TdsMonthlyRow {
   id: string;
   monthLabel: string;
@@ -13,6 +23,7 @@ export interface TdsMonthlyRow {
   professionalTax: string;
   hbaRecovery: string;
   incomeTax: string;
+  appliedRates?: MonthlyAppliedRates;
 }
 
 export interface TdsQuarterRow {
@@ -546,71 +557,281 @@ export function numberToIndianWords(num: number): string {
 
 export interface MonthlyAutoRates {
   enabled: boolean;
-  daPercent: string; // e.g. '50', '53', '55', '58'
-  hraPercent: string; // e.g. '4', '6', '8', '10', '16', '20'
-  cpfPercent: string; // e.g. '10' (on Basic + DA)
-  defaultMedical: string; // e.g. '1000'
-  defaultGroupInsurance: string; // e.g. '30'
+  daPercent: string; // default '66'
+  hraPercent: string; // default '5'
+  cpfPercent: string; // default '10' (0-100, on Basic + DA)
+  defaultMedical: string; // default '1000'
+  defaultCityTransport: string; // default '0'
+  defaultOtherAllowance: string; // default '0'
+  defaultGroupInsurance: string; // default '30'
 }
 
+export const DEFAULT_MONTHLY_AUTO_RATES: MonthlyAutoRates = {
+  enabled: true,
+  daPercent: '',
+  hraPercent: '',
+  cpfPercent: '',
+  defaultMedical: '',
+  defaultCityTransport: '',
+  defaultOtherAllowance: '',
+  defaultGroupInsurance: '',
+};
+
 export function createDefaultMonthlyAutoRates(): MonthlyAutoRates {
-  return {
-    enabled: true,
-    daPercent: '',
-    hraPercent: '',
-    cpfPercent: '10',
-    defaultMedical: '',
-    defaultGroupInsurance: '',
-  };
+  return { ...DEFAULT_MONTHLY_AUTO_RATES };
 }
 
 /**
- * Automatically calculates DA, HRA, Transport DA, CPF/NPS, default Medical & GIS
- * on a monthly salary row based on configured percentages/defaults.
- * Only fills values when a row has Basic Pay (or City Transport / DA Arrear) entered.
+ * Checks whether a monthly row is a regular selectable salary month (indices 0-11,
+ * non-empty label, and not a DA Arrear row).
  */
-export function applyAutoRatesToMonthlyRow(
-  row: TdsMonthlyRow,
-  rates: MonthlyAutoRates,
-  forceOverwriteDefaults = false
-): TdsMonthlyRow {
-  const basic = parseNum(row.basicPay);
-  const existingDa = parseNum(row.da);
-  const cityTransport = parseNum(row.cityTransport);
-  const daPct = parseNum(rates.daPercent);
-  const hraPct = parseNum(rates.hraPercent);
-  const cpfPct = parseNum(rates.cpfPercent);
-  const medDefault = parseNum(rates.defaultMedical);
-  const gisDefault = parseNum(rates.defaultGroupInsurance);
+export function isRegularMonthRow(row: TdsMonthlyRow, idx: number): boolean {
+  return (
+    idx >= 0 &&
+    idx < 12 &&
+    hasAnyValue(row.monthLabel) &&
+    !row.monthLabel.toLowerCase().includes('arrear')
+  );
+}
 
+/**
+ * Sanitizes a raw numeric/percent string for input fields.
+ * For percent fields, rejects values outside [0, maxPercent].
+ */
+export function sanitizeRateNumberString(
+  raw: string,
+  options: { allowDecimal?: boolean; max?: number } = {}
+): string | null {
+  const { allowDecimal = true, max } = options;
+  let cleaned = String(raw ?? '').replace(allowDecimal ? /[^0-9.]/g : /[^0-9]/g, '');
+  if (allowDecimal) {
+    const firstDot = cleaned.indexOf('.');
+    if (firstDot !== -1) {
+      cleaned = cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, '');
+    }
+  }
+  if (cleaned === '') return '';
+  if (cleaned === '.') return '0.';
+  const num = Number(cleaned);
+  if (!Number.isFinite(num) || num < 0) return null;
+  if (typeof max === 'number' && num > max) return null;
+  return cleaned;
+}
+
+/**
+ * Extracts only the non-blank fields entered by the user into a partial
+ * MonthlyAppliedRates patch. Blank is ignored (never treated as 0).
+ * Explicit "0" IS kept as "0".
+ */
+export function extractRatePatchFromInputs(rates: MonthlyAutoRates): MonthlyAppliedRates {
+  const patch: MonthlyAppliedRates = {};
+  const addPct = (val: string, max: number): string | undefined => {
+    const s = String(val ?? '').trim();
+    if (!s) return undefined;
+    const n = Number(s);
+    if (!Number.isFinite(n) || n < 0 || n > max) return undefined;
+    return String(n);
+  };
+  const addAmt = (val: string): string | undefined => {
+    const s = String(val ?? '').trim();
+    if (!s) return undefined;
+    const n = Number(s);
+    if (!Number.isFinite(n) || n < 0) return undefined;
+    return String(Math.round(n));
+  };
+
+  const da = addPct(rates.daPercent, 500);
+  if (da !== undefined) patch.daPercent = da;
+  const hra = addPct(rates.hraPercent, 100);
+  if (hra !== undefined) patch.hraPercent = hra;
+  const cpf = addPct(rates.cpfPercent, 100);
+  if (cpf !== undefined) patch.cpfPercent = cpf;
+  const med = addAmt(rates.defaultMedical);
+  if (med !== undefined) patch.medical = med;
+  const ta = addAmt(rates.defaultCityTransport);
+  if (ta !== undefined) patch.cityTransport = ta;
+  const oth = addAmt(rates.defaultOtherAllowance);
+  if (oth !== undefined) patch.otherAllowance = oth;
+  const gis = addAmt(rates.defaultGroupInsurance);
+  if (gis !== undefined) patch.groupInsurance = gis;
+
+  return patch;
+}
+
+/**
+ * Formats a compact screen-only badge text summarizing the rates applied to a month.
+ */
+export function formatAppliedRatesBadge(rates?: MonthlyAppliedRates): string {
+  if (!rates) return '';
+  const parts: string[] = [];
+  if (rates.daPercent !== undefined) parts.push(`DA ${rates.daPercent}%`);
+  if (rates.hraPercent !== undefined) parts.push(`HRA ${rates.hraPercent}%`);
+  if (rates.cpfPercent !== undefined) parts.push(`CPF ${rates.cpfPercent}%`);
+  if (rates.medical !== undefined) parts.push(`Med ₹${formatIndianAmount(Number(rates.medical), false) || '0'}`);
+  if (rates.cityTransport !== undefined) parts.push(`TA ₹${formatIndianAmount(Number(rates.cityTransport), false) || '0'}`);
+  if (rates.otherAllowance !== undefined) parts.push(`Oth ₹${formatIndianAmount(Number(rates.otherAllowance), false) || '0'}`);
+  if (rates.groupInsurance !== undefined) parts.push(`Ins ₹${formatIndianAmount(Number(rates.groupInsurance), false) || '0'}`);
+  return parts.join(' • ');
+}
+
+/**
+ * Formats a human-readable Hindi summary of a newly applied rate patch.
+ */
+export function formatRatePatchSummaryHi(patch: MonthlyAppliedRates): string {
+  const parts: string[] = [];
+  if (patch.daPercent !== undefined) parts.push(`DA ${patch.daPercent}%`);
+  if (patch.hraPercent !== undefined) parts.push(`HRA ${patch.hraPercent}%`);
+  if (patch.cpfPercent !== undefined) parts.push(`CPF ${patch.cpfPercent}%`);
+  if (patch.medical !== undefined) parts.push(`Medical ₹${formatIndianAmount(Number(patch.medical), false) || '0'}`);
+  if (patch.cityTransport !== undefined) parts.push(`TA ₹${formatIndianAmount(Number(patch.cityTransport), false) || '0'}`);
+  if (patch.otherAllowance !== undefined) parts.push(`Other ₹${formatIndianAmount(Number(patch.otherAllowance), false) || '0'}`);
+  if (patch.groupInsurance !== undefined) parts.push(`Insurance ₹${formatIndianAmount(Number(patch.groupInsurance), false) || '0'}`);
+  return parts.join(', ');
+}
+
+/**
+ * Applies a partial rate patch to a single monthly row, preserving any columns
+ * not present in the patch. Saves merged rates on `row.appliedRates` even if
+ * Basic Pay is not yet entered, so future Basic Pay entry auto-fills with them.
+ */
+export function applyRatePatchToMonthlyRow(
+  row: TdsMonthlyRow,
+  patch: MonthlyAppliedRates
+): TdsMonthlyRow {
+  const mergedRates: MonthlyAppliedRates = { ...(row.appliedRates || {}), ...patch };
+  const next: TdsMonthlyRow = { ...row, appliedRates: mergedRates };
+  const basic = parseNum(row.basicPay);
+
+  if (basic <= 0) {
+    return next;
+  }
+
+  let daChanged = false;
+
+  if (patch.daPercent !== undefined) {
+    const daPct = parseNum(patch.daPercent);
+    next.da = String(Math.round((basic * daPct) / 100));
+    daChanged = true;
+  }
+
+  if (patch.hraPercent !== undefined) {
+    const hraPct = parseNum(patch.hraPercent);
+    next.hra = String(Math.round((basic * hraPct) / 100));
+  }
+
+  if (patch.medical !== undefined) {
+    next.medical = String(Math.round(Math.max(0, parseNum(patch.medical))));
+  }
+
+  if (patch.cityTransport !== undefined) {
+    next.cityTransport = String(Math.round(Math.max(0, parseNum(patch.cityTransport))));
+  }
+
+  if (patch.daPercent !== undefined || patch.cityTransport !== undefined) {
+    const effectiveDaPct =
+      mergedRates.daPercent !== undefined ? parseNum(mergedRates.daPercent) : undefined;
+    const effectiveTa = Math.max(0, parseNum(next.cityTransport));
+    if (effectiveTa === 0 && (patch.cityTransport !== undefined || hasAnyValue(next.cityTransport))) {
+      next.transportDa = '0';
+    } else if (effectiveDaPct !== undefined && effectiveTa > 0) {
+      next.transportDa = String(Math.round((effectiveTa * effectiveDaPct) / 100));
+    } else if (patch.cityTransport !== undefined && effectiveTa === 0) {
+      next.transportDa = '0';
+    }
+  }
+
+  if (patch.otherAllowance !== undefined) {
+    next.otherAllowance = String(Math.round(Math.max(0, parseNum(patch.otherAllowance))));
+  }
+
+  if (patch.cpfPercent !== undefined || (daChanged && mergedRates.cpfPercent !== undefined)) {
+    const cpfPct = Math.min(100, Math.max(0, parseNum(mergedRates.cpfPercent)));
+    const effectiveDa = parseNum(next.da);
+    next.cpfGpf = String(Math.round(((basic + effectiveDa) * cpfPct) / 100));
+  }
+
+  if (patch.groupInsurance !== undefined) {
+    next.groupInsurance = String(Math.round(Math.max(0, parseNum(patch.groupInsurance))));
+  }
+
+  return next;
+}
+
+/**
+ * Recalculates a row using ONLY its own saved `appliedRates`.
+ * Used when the user types/updates Basic Pay (or City Transport) on a row
+ * while "Auto-fill on Basic Pay typing" is ON.
+ * Blank Basic Pay clears auto-calculated columns so no stale total appears.
+ */
+export function recalculateRowFromAppliedRates(
+  row: TdsMonthlyRow,
+  options?: { preserveRowCityTransport?: boolean }
+): TdsMonthlyRow {
+  const rates = row.appliedRates;
+  const basic = parseNum(row.basicPay);
   const isArrearRow = row.monthLabel.toLowerCase().includes('arrear');
   const next: TdsMonthlyRow = { ...row };
 
+  if (!rates || Object.keys(rates).length === 0) {
+    if (!isArrearRow && (!hasAnyValue(row.basicPay) || basic <= 0) && !options?.preserveRowCityTransport) {
+      return next;
+    }
+    return next;
+  }
+
   if (basic > 0) {
-    if (daPct > 0 && hasAnyValue(rates.daPercent)) {
-      next.da = String(Math.round((basic * daPct) / 100));
+    if (rates.daPercent !== undefined) {
+      next.da = String(Math.round((basic * parseNum(rates.daPercent)) / 100));
     }
-    if (hraPct > 0 && hasAnyValue(rates.hraPercent)) {
-      next.hra = String(Math.round((basic * hraPct) / 100));
+    if (rates.hraPercent !== undefined) {
+      next.hra = String(Math.round((basic * parseNum(rates.hraPercent)) / 100));
     }
-    if (medDefault > 0 && (forceOverwriteDefaults || !hasAnyValue(row.medical))) {
-      next.medical = String(Math.round(medDefault));
+    if (rates.medical !== undefined) {
+      next.medical = String(Math.round(Math.max(0, parseNum(rates.medical))));
     }
-    if (gisDefault > 0 && (forceOverwriteDefaults || !hasAnyValue(row.groupInsurance))) {
-      next.groupInsurance = String(Math.round(gisDefault));
+    if (!options?.preserveRowCityTransport && rates.cityTransport !== undefined) {
+      next.cityTransport = String(Math.round(Math.max(0, parseNum(rates.cityTransport))));
     }
+    const effectiveTa = Math.max(0, parseNum(next.cityTransport));
+    if (rates.daPercent !== undefined && (hasAnyValue(next.cityTransport) || rates.cityTransport !== undefined)) {
+      next.transportDa = String(Math.round((effectiveTa * parseNum(rates.daPercent)) / 100));
+    }
+    if (rates.otherAllowance !== undefined) {
+      next.otherAllowance = String(Math.round(Math.max(0, parseNum(rates.otherAllowance))));
+    }
+    if (rates.cpfPercent !== undefined) {
+      const cpfPct = Math.min(100, Math.max(0, parseNum(rates.cpfPercent)));
+      next.cpfGpf = String(Math.round(((basic + parseNum(next.da)) * cpfPct) / 100));
+    }
+    if (rates.groupInsurance !== undefined) {
+      next.groupInsurance = String(Math.round(Math.max(0, parseNum(rates.groupInsurance))));
+    }
+    return next;
   }
 
-  if (cityTransport > 0 && daPct > 0 && hasAnyValue(rates.daPercent)) {
-    next.transportDa = String(Math.round((cityTransport * daPct) / 100));
-  } else if (cityTransport === 0 && !hasAnyValue(row.cityTransport) && forceOverwriteDefaults) {
-    next.transportDa = '';
-  }
-
-  const effectiveDa = parseNum(next.da);
-  const cpfBase = isArrearRow && basic === 0 ? effectiveDa || existingDa : basic + effectiveDa;
-  if (cpfBase > 0 && cpfPct > 0 && hasAnyValue(rates.cpfPercent)) {
-    next.cpfGpf = String(Math.round((cpfBase * cpfPct) / 100));
+  // Regular month row with Basic Pay cleared -> clear only auto-controlled cells
+  if (!isArrearRow && (!hasAnyValue(row.basicPay) || basic <= 0)) {
+    if (options?.preserveRowCityTransport) {
+      const ct = Math.max(0, parseNum(row.cityTransport));
+      if (rates.daPercent !== undefined) {
+        next.transportDa = ct > 0 ? String(Math.round((ct * parseNum(rates.daPercent)) / 100)) : '';
+      }
+      return next;
+    }
+    if (rates.daPercent !== undefined) {
+      next.da = '';
+      next.transportDa = '';
+    }
+    if (rates.hraPercent !== undefined) next.hra = '';
+    if (rates.medical !== undefined) next.medical = '';
+    if (rates.cityTransport !== undefined) {
+      next.cityTransport = '';
+      next.transportDa = '';
+    }
+    if (rates.otherAllowance !== undefined) next.otherAllowance = '';
+    if (rates.cpfPercent !== undefined) next.cpfGpf = '';
+    if (rates.groupInsurance !== undefined) next.groupInsurance = '';
+    return next;
   }
 
   return next;

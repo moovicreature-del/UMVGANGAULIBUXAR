@@ -59,6 +59,7 @@ import {
 } from './components/PendingApprovalModal';
 import { WebsiteDownloadModal } from './components/WebsiteDownloadModal';
 import { WebsiteShareModal } from './components/WebsiteShareModal';
+import { ShareLandingPage } from './components/ShareLandingPage';
 import {
   DEFAULT_BEO_STAMP_SIGNATURE_URL,
   DEFAULT_PRINCIPAL_SIGNATURE_URL,
@@ -95,6 +96,27 @@ function SchoolPortalContent() {
   const [showDownloadWebsite, setShowDownloadWebsite] = useState(false);
   const [showShareWebsite, setShowShareWebsite] = useState(false);
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+  const [isShareRoute, setIsShareRoute] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.location.pathname.replace(/\/+$/, '') === '/share';
+  });
+
+  useEffect(() => {
+    const syncRoute = () => {
+      setIsShareRoute(window.location.pathname.replace(/\/+$/, '') === '/share');
+    };
+    window.addEventListener('popstate', syncRoute);
+    return () => window.removeEventListener('popstate', syncRoute);
+  }, []);
+
+  const openHomeFromShare = useCallback(() => {
+    if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+      window.history.pushState({}, '', '/');
+    }
+    setIsShareRoute(false);
+    setActiveSection('home');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
   useEffect(() => {
     const onQuotaExceeded = () => setGmpQuotaExceeded(true);
@@ -394,6 +416,16 @@ function SchoolPortalContent() {
     setMarksheetApprovalStatus,
     setExamApprovalStatus,
   ]);
+
+  if (isShareRoute) {
+    return (
+      <ShareLandingPage
+        settings={settings}
+        logoUrl={activeLogoUrl}
+        onOpenWebsite={openHomeFromShare}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917]">

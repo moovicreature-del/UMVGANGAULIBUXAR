@@ -1,4 +1,5 @@
 export const OFFICIAL_SCHOOL_WEBSITE_URL = 'https://umvgangaulibuxar-psi.vercel.app';
+export const OFFICIAL_SCHOOL_SHARE_URL = `${OFFICIAL_SCHOOL_WEBSITE_URL}/share`;
 export const OFFICIAL_FACEBOOK_URL = 'https://www.facebook.com/umvgangaulibuxar';
 export const OFFICIAL_WHATSAPP_DISPLAY = '+91 79798 26534';
 export const OFFICIAL_WHATSAPP_NUMBER = '917979826534';

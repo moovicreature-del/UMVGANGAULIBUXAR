@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calculator,
   Copy,
@@ -18,19 +18,25 @@ import {
   MonthlyAutoRates,
   TdsFormData,
   TdsMonthlyRow,
-  applyAutoRatesToMonthlyRow,
   applyFinancialYearToFormData,
+  applyRatePatchToMonthlyRow,
   buildFinancialYearInfo,
   buildQuartersFromMonthlyRows,
   computeTdsCalculations,
   createBlankTdsFormData,
   createDefaultMonthlyAutoRates,
+  extractRatePatchFromInputs,
+  formatAppliedRatesBadge,
   formatIndianAmount,
+  formatRatePatchSummaryHi,
   getCurrentFinancialYearInfo,
   hasAnyValue,
+  isRegularMonthRow,
   numberToIndianWords,
   parseFinancialYearStart,
   parseNum,
+  recalculateRowFromAppliedRates,
+  sanitizeRateNumberString,
 } from '../types/tdsForm';
 import {
   TdsPage1Schedule,
@@ -53,6 +59,8 @@ interface TdsFormPortalProps {
   onBackToHome?: () => void;
 }
 
+const LEGACY_TDS_RATES_STORAGE_KEY = 'umvg_tds_auto_rates_v4';
+
 export const TdsFormPortal: React.FC<TdsFormPortalProps> = ({ onBackToHome }) => {
   const { t } = useLanguage();
   const currentFy = useMemo(() => getCurrentFinancialYearInfo(), []);
@@ -69,11 +77,32 @@ export const TdsFormPortal: React.FC<TdsFormPortalProps> = ({ onBackToHome }) =>
   const [monthlyRates, setMonthlyRates] = useState<MonthlyAutoRates>(() =>
     createDefaultMonthlyAutoRates()
   );
+  const [rangeFromIdx, setRangeFromIdx] = useState<number>(0);
+  const [rangeToIdx, setRangeToIdx] = useState<number>(11);
+  const [rateWarning, setRateWarning] = useState<string>('');
+  const [rateSuccess, setRateSuccess] = useState<string>('');
   const [activeTab, setActiveTab] = useState<TdsTab>('basic');
   const [autoCalculate, setAutoCalculate] = useState<boolean>(true);
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
   const [exportStatus, setExportStatus] = useState<string>('');
   const [confirmClear, setConfirmClear] = useState<boolean>(false);
+
+  // Clear legacy saved default rates so boxes always open completely blank
+  useEffect(() => {
+    try {
+      window.localStorage.removeItem(LEGACY_TDS_RATES_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const selectableMonths = useMemo(
+    () =>
+      formData.monthlyRows
+        .map((row, idx) => ({ idx, label: row.monthLabel.replace(/,/g, '').trim() }))
+        .filter((_, idx) => isRegularMonthRow(formData.monthlyRows[idx], idx)),
+    [formData.monthlyRows]
+  );
 
   // Offscreen exact-size A4 sheet refs for crisp pixel-exact PDF export from any tab
   const p1Ref = useRef<HTMLDivElement>(null);
@@ -114,6 +143,112 @@ export const TdsFormPortal: React.FC<TdsFormPortalProps> = ({ onBackToHome }) =>
     }
   };
 
+  const handleRateChange = (
+    key: keyof Omit<MonthlyAutoRates, 'enabled'>,
+    rawValue: string
+  ) => {
+    const isCpf = key === 'cpfPercent';
+    const isHra = key === 'hraPercent';
+    const isDa = key === 'daPercent';
+    const isPercent = isCpf || isHra || isDa;
+    const maxVal = isCpf || isHra ? 100 : isDa ? 500 : undefined;
+
+    const sanitizedVal = sanitizeRateNumberString(rawValue, {
+      allowDecimal: isPercent,
+      max: maxVal,
+    });
+
+    if (sanitizedVal === null) {
+      if (isCpf) {
+        setRateWarning(
+          t(
+            'CPF / NPS % must be between 0 and 100 only.',
+            'CPF / NPS % बॉक्स में केवल 0 से 100 तक की संख्या डालें।'
+          )
+        );
+      } else if (isHra) {
+        setRateWarning(
+          t(
+            'HRA % must be between 0 and 100 only.',
+            'HRA % बॉक्स में केवल 0 से 100 तक की संख्या डालें।'
+          )
+        );
+      } else if (isDa) {
+        setRateWarning(
+          t(
+            'Please enter a valid DA % (0 to 500).',
+            'कृपया सही DA % (0 से 500) दर्ज करें।'
+          )
+        );
+      }
+      window.setTimeout(() => setRateWarning(''), 3000);
+      return;
+    }
+
+    setRateWarning('');
+    setRateSuccess('');
+    setMonthlyRates((prev) => ({ ...prev, [key]: sanitizedVal }));
+  };
+
+  const handleToggleAutoFillCheckbox = (checked: boolean) => {
+    setMonthlyRates((prev) => ({ ...prev, enabled: checked }));
+  };
+
+  const applyRatesToSelectedRange = () => {
+    setRateSuccess('');
+    if (rangeFromIdx > rangeToIdx) {
+      setRateWarning('सही अवधि चुनें');
+      return;
+    }
+
+    const patch = extractRatePatchFromInputs(monthlyRates);
+    if (Object.keys(patch).length === 0) {
+      setRateWarning('कम से कम एक दर भरें (जो बॉक्स खाली है वह नहीं बदलेगा)।');
+      window.setTimeout(() => setRateWarning(''), 3500);
+      return;
+    }
+
+    const validIndices = selectableMonths
+      .filter((m) => m.idx >= rangeFromIdx && m.idx <= rangeToIdx)
+      .map((m) => m.idx);
+
+    if (validIndices.length === 0) {
+      setRateWarning('सही अवधि चुनें');
+      return;
+    }
+
+    const validSet = new Set(validIndices);
+    const fromLabel = (formData.monthlyRows[rangeFromIdx]?.monthLabel || '').replace(/,/g, '').trim();
+    const toLabel = (formData.monthlyRows[rangeToIdx]?.monthLabel || '').replace(/,/g, '').trim();
+    const summary = formatRatePatchSummaryHi(patch);
+
+    setFormData((prev) => ({
+      ...prev,
+      monthlyRows: prev.monthlyRows.map((row, idx) =>
+        validSet.has(idx) && isRegularMonthRow(row, idx)
+          ? applyRatePatchToMonthlyRow(row, patch)
+          : row
+      ),
+    }));
+
+    setRateWarning('');
+    setRateSuccess(`${summary} ${fromLabel} से ${toLabel} तक लागू हो गया`);
+
+    // Clear all 7 input boxes back to blank while keeping checkbox state
+    setMonthlyRates((prev) => ({
+      ...createDefaultMonthlyAutoRates(),
+      enabled: prev.enabled,
+    }));
+
+    // Suggest next month range automatically
+    const lastSelectableIdx = selectableMonths[selectableMonths.length - 1]?.idx ?? 11;
+    const nextStart = selectableMonths.find((m) => m.idx > rangeToIdx)?.idx;
+    if (nextStart !== undefined) {
+      setRangeFromIdx(nextStart);
+      setRangeToIdx(lastSelectableIdx);
+    }
+  };
+
   const updateMonthlyCell = (
     idx: number,
     key: keyof TdsMonthlyRow,
@@ -122,12 +257,14 @@ export const TdsFormPortal: React.FC<TdsFormPortalProps> = ({ onBackToHome }) =>
     setFormData((prev) => {
       const next = prev.monthlyRows.slice();
       let updated: TdsMonthlyRow = { ...next[idx], [key]: value };
-      if (
-        autoCalculate &&
-        monthlyRates.enabled &&
-        (key === 'basicPay' || key === 'cityTransport' || (key === 'da' && idx >= 12))
-      ) {
-        updated = applyAutoRatesToMonthlyRow(updated, monthlyRates, false);
+      if (monthlyRates.enabled) {
+        if (key === 'basicPay') {
+          updated = recalculateRowFromAppliedRates(updated);
+        } else if (key === 'cityTransport') {
+          updated = recalculateRowFromAppliedRates(updated, {
+            preserveRowCityTransport: true,
+          });
+        }
       }
       next[idx] = updated;
       return { ...prev, monthlyRows: next };
@@ -135,16 +272,7 @@ export const TdsFormPortal: React.FC<TdsFormPortalProps> = ({ onBackToHome }) =>
   };
 
   const applyRatesToFilledMonths = () => {
-    setFormData((prev) => ({
-      ...prev,
-      monthlyRows: prev.monthlyRows.map((row) => {
-        const hasBase =
-          parseNum(row.basicPay) > 0 ||
-          parseNum(row.cityTransport) > 0 ||
-          (row.monthLabel.toLowerCase().includes('arrear') && parseNum(row.da) > 0);
-        return hasBase ? applyAutoRatesToMonthlyRow(row, monthlyRates, true) : row;
-      }),
-    }));
+    applyRatesToSelectedRange();
   };
 
   const syncQuartersFromMonthly = () => {
@@ -168,22 +296,31 @@ export const TdsFormPortal: React.FC<TdsFormPortalProps> = ({ onBackToHome }) =>
     setFormData((prev) => {
       const first = prev.monthlyRows[0];
       if (!first) return prev;
+      const hasFirstRates = Boolean(first.appliedRates && Object.keys(first.appliedRates).length > 0);
+      const shouldRecalc = monthlyRates.enabled && hasFirstRates && parseNum(first.basicPay) > 0;
       const next = prev.monthlyRows.map((row, idx) => {
-        if (idx === 0 || idx >= 12) return row;
-        return {
-          ...row,
-          basicPay: first.basicPay,
-          da: first.da,
-          hra: first.hra,
-          medical: first.medical,
-          cityTransport: first.cityTransport,
-          transportDa: first.transportDa,
-          otherAllowance: first.otherAllowance,
-          cpfGpf: first.cpfGpf,
-          groupInsurance: first.groupInsurance,
-          hbaRecovery: first.hbaRecovery,
-          incomeTax: first.incomeTax,
-        };
+        if (!isRegularMonthRow(row, idx)) return row;
+        const copiedRates = first.appliedRates ? { ...first.appliedRates } : undefined;
+        const copied: TdsMonthlyRow =
+          idx === 0
+            ? { ...row, appliedRates: copiedRates }
+            : {
+                ...row,
+                basicPay: first.basicPay,
+                da: first.da,
+                hra: first.hra,
+                medical: first.medical,
+                cityTransport: first.cityTransport,
+                transportDa: first.transportDa,
+                otherAllowance: first.otherAllowance,
+                cpfGpf: first.cpfGpf,
+                groupInsurance: first.groupInsurance,
+                professionalTax: first.professionalTax,
+                hbaRecovery: first.hbaRecovery,
+                incomeTax: first.incomeTax,
+                appliedRates: copiedRates,
+              };
+        return shouldRecalc ? recalculateRowFromAppliedRates(copied) : copied;
       });
       return { ...prev, monthlyRows: next };
     });
@@ -196,6 +333,11 @@ export const TdsFormPortal: React.FC<TdsFormPortalProps> = ({ onBackToHome }) =>
       return;
     }
     setFormData(createBlankTdsFormData());
+    setMonthlyRates(createDefaultMonthlyAutoRates());
+    setRangeFromIdx(0);
+    setRangeToIdx(11);
+    setRateWarning('');
+    setRateSuccess('');
     setConfirmClear(false);
     setExportStatus('');
   };
@@ -742,34 +884,85 @@ export const TdsFormPortal: React.FC<TdsFormPortalProps> = ({ onBackToHome }) =>
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>
-                  {t('Copy Row 1 → All 12 Months', 'पहली पंक्ति → सभी 12 माह में कॉपी करें')}
+                  {t('Copy Row 1 → All 12 Months', 'पहला महीना → सभी 12 माह में कॉपी करें')}
                 </span>
               </button>
             </div>
           </div>
 
-          {/* Percentage & Deduction Auto-Calculation Rates Bar */}
-          <div className="bg-[#FBF9F5] border border-[#E5E0D8] rounded-lg p-3.5 space-y-2.5">
+          {/* Percentage & Deduction Auto-Calculation Rates Bar (Month Range Wise) */}
+          <div className="bg-[#FBF9F5] border border-[#E5E0D8] rounded-lg p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-[#1E3A8A] uppercase tracking-wider">
                 {t(
-                  'Auto-Calculate Rates (DA %, HRA %, CPF/NPS %, Defaults)',
-                  'ऑटो-गणना प्रतिशत दरें (DA %, HRA %, CPF/NPS %, डिफॉल्ट)'
+                  'Auto-Calculate Rates (Blank by Default · Month Range Wise)',
+                  'ऑटो-गणना दरें (खाली बॉक्स · माह अवधि के अनुसार लागू करें)'
                 )}
               </span>
               <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1C1917] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={monthlyRates.enabled}
-                  onChange={(e) =>
-                    setMonthlyRates((prev) => ({ ...prev, enabled: e.target.checked }))
-                  }
+                  onChange={(e) => handleToggleAutoFillCheckbox(e.target.checked)}
                   className="accent-[#1E3A8A]"
                 />
                 <span>{t('Auto-fill on Basic Pay typing', 'मूल वेतन भरते ही स्वतः गणना')}</span>
               </label>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+
+            {/* Month Range Selector Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end bg-white border border-[#E5E0D8] rounded-lg p-2.5">
+              <div>
+                <label className="block text-[11px] font-bold text-[#1E3A8A] mb-0.5">
+                  {t('From Month', 'किस माह से')}
+                </label>
+                <select
+                  aria-label="किस माह से"
+                  value={rangeFromIdx}
+                  onChange={(e) => {
+                    setRangeFromIdx(Number(e.target.value));
+                    setRateWarning('');
+                  }}
+                  className="w-full px-2.5 py-1.5 text-xs font-semibold bg-[#FBF9F5] border border-[#D6CEBE] rounded focus:outline-none focus:border-[#1E3A8A]"
+                >
+                  {selectableMonths.map((m) => (
+                    <option key={m.idx} value={m.idx}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#1E3A8A] mb-0.5">
+                  {t('To Month', 'किस माह तक')}
+                </label>
+                <select
+                  aria-label="किस माह तक"
+                  value={rangeToIdx}
+                  onChange={(e) => {
+                    setRangeToIdx(Number(e.target.value));
+                    setRateWarning('');
+                  }}
+                  className="w-full px-2.5 py-1.5 text-xs font-semibold bg-[#FBF9F5] border border-[#D6CEBE] rounded focus:outline-none focus:border-[#1E3A8A]"
+                >
+                  {selectableMonths.map((m) => (
+                    <option key={m.idx} value={m.idx}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={applyRatesToSelectedRange}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-[#15803D] hover:bg-[#166534] text-white transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>इस अवधि पर लागू करें / Apply to Selected Months</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
               <div>
                 <label className="block text-[11px] font-semibold text-[#57534E] mb-0.5">
                   DA % {t('(on Basic & Trans.)', '(मूल वेतन व परि.)')}
@@ -778,11 +971,9 @@ export const TdsFormPortal: React.FC<TdsFormPortalProps> = ({ onBackToHome }) =>
                   type="text"
                   inputMode="decimal"
                   value={monthlyRates.daPercent}
-                  onChange={(e) =>
-                    setMonthlyRates((prev) => ({ ...prev, daPercent: e.target.value }))
-                  }
-                  placeholder="e.g. 53"
-                  className="w-full px-2 py-1.5 text-xs bg-white border border-[#D6CEBE] rounded tabular-nums"
+                  onChange={(e) => handleRateChange('daPercent', e.target.value)}
+                  placeholder="e.g. 63"
+                  className="w-full px-2 py-1.5 text-xs bg-white border border-[#D6CEBE] rounded tabular-nums font-semibold"
                 />
               </div>
               <div>
@@ -793,11 +984,9 @@ export const TdsFormPortal: React.FC<TdsFormPortalProps> = ({ onBackToHome }) =>
                   type="text"
                   inputMode="decimal"
                   value={monthlyRates.hraPercent}
-                  onChange={(e) =>
-                    setMonthlyRates((prev) => ({ ...prev, hraPercent: e.target.value }))
-                  }
-                  placeholder="e.g. 4 / 6 / 8"
-                  className="w-full px-2 py-1.5 text-xs bg-white border border-[#D6CEBE] rounded tabular-nums"
+                  onChange={(e) => handleRateChange('hraPercent', e.target.value)}
+                  placeholder="e.g. 5"
+                  className="w-full px-2 py-1.5 text-xs bg-white border border-[#D6CEBE] rounded tabular-nums font-semibold"
                 />
               </div>
               <div>
@@ -808,54 +997,87 @@ export const TdsFormPortal: React.FC<TdsFormPortalProps> = ({ onBackToHome }) =>
                   type="text"
                   inputMode="decimal"
                   value={monthlyRates.cpfPercent}
-                  onChange={(e) =>
-                    setMonthlyRates((prev) => ({ ...prev, cpfPercent: e.target.value }))
-                  }
-                  placeholder="10"
-                  className="w-full px-2 py-1.5 text-xs bg-white border border-[#D6CEBE] rounded tabular-nums"
+                  onChange={(e) => handleRateChange('cpfPercent', e.target.value)}
+                  placeholder="e.g. 10"
+                  className="w-full px-2 py-1.5 text-xs bg-white border border-[#D6CEBE] rounded tabular-nums font-semibold"
                 />
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-[#57534E] mb-0.5">
-                  {t('Default Medical (₹)', 'चिकित्सा भत्ता (₹)')}
+                  {t('Medical Allowance (₹)', 'चिकित्सा भत्ता (₹)')}
                 </label>
                 <input
                   type="text"
                   inputMode="numeric"
                   value={monthlyRates.defaultMedical}
-                  onChange={(e) =>
-                    setMonthlyRates((prev) => ({ ...prev, defaultMedical: e.target.value }))
-                  }
-                  placeholder="1000"
-                  className="w-full px-2 py-1.5 text-xs bg-white border border-[#D6CEBE] rounded tabular-nums"
+                  onChange={(e) => handleRateChange('defaultMedical', e.target.value)}
+                  placeholder="e.g. 1000"
+                  className="w-full px-2 py-1.5 text-xs bg-white border border-[#D6CEBE] rounded tabular-nums font-semibold"
                 />
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-[#57534E] mb-0.5">
-                  {t('Default Group Ins. (₹)', 'ग्रुप बीमा (₹)')}
+                  {t('City Transport / TA (₹)', 'शहरी परि. / TA (₹)')}
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={monthlyRates.defaultCityTransport}
+                  onChange={(e) => handleRateChange('defaultCityTransport', e.target.value)}
+                  placeholder="e.g. 0"
+                  className="w-full px-2 py-1.5 text-xs bg-white border border-[#D6CEBE] rounded tabular-nums font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#57534E] mb-0.5">
+                  {t('Other Allowance (₹)', 'अन्य भत्ता (₹)')}
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={monthlyRates.defaultOtherAllowance}
+                  onChange={(e) => handleRateChange('defaultOtherAllowance', e.target.value)}
+                  placeholder="e.g. 0"
+                  className="w-full px-2 py-1.5 text-xs bg-white border border-[#D6CEBE] rounded tabular-nums font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#57534E] mb-0.5">
+                  {t('Group Insurance (₹)', 'ग्रुप बीमा (₹)')}
                 </label>
                 <input
                   type="text"
                   inputMode="numeric"
                   value={monthlyRates.defaultGroupInsurance}
-                  onChange={(e) =>
-                    setMonthlyRates((prev) => ({
-                      ...prev,
-                      defaultGroupInsurance: e.target.value,
-                    }))
-                  }
-                  placeholder="30"
-                  className="w-full px-2 py-1.5 text-xs bg-white border border-[#D6CEBE] rounded tabular-nums"
+                  onChange={(e) => handleRateChange('defaultGroupInsurance', e.target.value)}
+                  placeholder="e.g. 30"
+                  className="w-full px-2 py-1.5 text-xs bg-white border border-[#D6CEBE] rounded tabular-nums font-semibold"
                 />
               </div>
             </div>
+            <p className="text-[10.5px] text-[#57534E]">
+              {t(
+                'Note: Blank boxes are ignored (existing values stay untouched). Enter explicit 0 only when you want ₹0 / 0%.',
+                'नोट: जो बॉक्स खाली छोड़ा जाएगा वह कॉलम नहीं बदलेगा। 0 तभी लागू होगा जब आप खुद 0 लिखेंगे।'
+              )}
+            </p>
+            {rateWarning && (
+              <p role="alert" className="text-[11px] font-bold text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded px-2.5 py-1.5">
+                {rateWarning}
+              </p>
+            )}
+            {rateSuccess && (
+              <p role="status" className="text-[11px] font-bold text-[#166534] bg-[#DCFCE7] border border-[#86EFAC] rounded px-2.5 py-1.5">
+                {rateSuccess}
+              </p>
+            )}
           </div>
 
           <div className="overflow-x-auto border border-[#D6CEBE] rounded-lg">
             <table className="w-full text-[11px] border-collapse">
               <thead className="bg-[#F5F0E6] text-[#1C1917]">
                 <tr>
-                  <th className="p-2 border-b border-r border-[#D6CEBE] text-left min-w-[96px]">
+                  <th className="sticky left-0 z-10 bg-[#F5F0E6] p-2 border-b border-r border-[#D6CEBE] text-left min-w-[104px]">
                     माह एवं वर्ष
                   </th>
                   <th className="p-1.5 border-b border-r border-[#D6CEBE]">मूल वेतन</th>
@@ -886,14 +1108,19 @@ export const TdsFormPortal: React.FC<TdsFormPortalProps> = ({ onBackToHome }) =>
                   const rc = computed.monthlyRowCalcs[idx];
                   return (
                     <tr key={row.id} className="border-b border-[#E5E0D8]">
-                      <td className="p-1 border-r border-[#E5E0D8]">
+                      <td className="sticky left-0 z-10 bg-white p-1 border-r border-[#E5E0D8] align-top">
                         <input
                           type="text"
                           value={row.monthLabel}
                           onChange={(e) => updateMonthlyCell(idx, 'monthLabel', e.target.value)}
                           placeholder="Row label"
-                          className="w-full min-w-[86px] px-1.5 py-1 text-[11px] font-semibold bg-white border border-[#E5E0D8] rounded"
+                          className="w-full min-w-[104px] px-1.5 py-1 text-[11px] font-semibold bg-white border border-[#E5E0D8] rounded"
                         />
+                        {isRegularMonthRow(row, idx) && formatAppliedRatesBadge(row.appliedRates) && (
+                          <div className="mt-0.5 px-1 text-[9px] leading-tight text-[#64748B] font-medium max-w-[140px]">
+                            {formatAppliedRatesBadge(row.appliedRates)}
+                          </div>
+                        )}
                       </td>
                       {(
                         [
@@ -964,7 +1191,7 @@ export const TdsFormPortal: React.FC<TdsFormPortalProps> = ({ onBackToHome }) =>
               </tbody>
               <tfoot className="bg-[#F5F0E6] font-bold text-[#1C1917] tabular-nums">
                 <tr>
-                  <td className="p-2 border-r border-[#D6CEBE]">कुल योग</td>
+                  <td className="sticky left-0 z-10 bg-[#F5F0E6] p-2 border-r border-[#D6CEBE]">कुल योग</td>
                   <td className="p-2 border-r border-[#D6CEBE] text-right">
                     {formatIndianAmount(computed.monthlyTotals.basicPay, false)}
                   </td>

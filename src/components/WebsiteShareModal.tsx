@@ -19,7 +19,7 @@ import { SchoolSettings } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
   OFFICIAL_FACEBOOK_URL,
-  OFFICIAL_SCHOOL_WEBSITE_URL,
+  OFFICIAL_SCHOOL_SHARE_URL,
   OFFICIAL_WHATSAPP_CHAT_URL,
   OFFICIAL_WHATSAPP_DISPLAY,
   OFFICIAL_WHATSAPP_NUMBER,
@@ -56,9 +56,9 @@ export const WebsiteShareModal: React.FC<WebsiteShareModalProps> = ({
   const [shareNote, setShareNote] = useState('');
   const [exportingPoster, setExportingPoster] = useState<'jpg' | 'pdf' | null>(null);
 
-  const shareUrl = OFFICIAL_SCHOOL_WEBSITE_URL;
-  const shareTitle = `${settings.schoolNameEn} | ${settings.schoolNameHi}`;
-  const shareText = `${settings.schoolNameEn} (${settings.schoolNameHi}) — Official School Portal for Admissions, I-Cards, Marksheets, Certificates & 200 Motivational Quotes:`;
+  const shareUrl = OFFICIAL_SCHOOL_SHARE_URL;
+  const shareTitle = `${settings.schoolNameEn} | Official Website & App`;
+  const shareText = `उच्च माध्यमिक विद्यालय गंगौली सिमरी बक्सर — वेबसाइट खोलें या Direct App डाउनलोड करें (Admission, I-Card, Marksheet, Certificate, 200 Suvichar):`;
 
   useEffect(() => {
     if (!isOpen) return;
