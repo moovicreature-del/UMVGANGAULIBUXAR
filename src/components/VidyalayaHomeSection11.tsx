@@ -48,6 +48,7 @@ import {
 } from '../utils/pdfPosterBuilder';
 
 const UDISE_PLUS_LOGIN_URL = 'https://udiseplus.gov.in/#/en/page/statelogin';
+const HRMS_BIHAR_URL = 'https://hrms.bihar.gov.in';
 
 interface HomeSectionProps {
   settings: SchoolSettings;
@@ -297,6 +298,15 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                     <ExternalLink className="w-4 h-4" />
                     <span>{t('e-Shikshakosh Bihar', 'ई-शिक्षाकोष (e-Shikshakosh)')}</span>
                   </button>
+                  <a
+                    href={HRMS_BIHAR_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-5 py-3 text-sm font-semibold text-white bg-[#0F766E] rounded-lg hover:bg-[#115E59] transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    <span>HRMS BIHAR</span>
+                  </a>
                   <a
                     href={UDISE_PLUS_LOGIN_URL}
                     target="_blank"
@@ -886,6 +896,15 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                 'eshikshakosh.bihar.gov.in/login का सीधा आधिकारिक लिंक और ई-शिक्षाकोष CSV/Excel से छात्रों को एक क्लिक में कक्षा-वार कॉपी करने की सुविधा।'
               ),
               target: 'e-shikshakosh' as PortalSection,
+            },
+            {
+              icon: ExternalLink,
+              title: 'HRMS BIHAR',
+              desc: t(
+                'Direct official link to hrms.bihar.gov.in for Bihar Government employee HRMS login, pay slip, service book, and HR services.',
+                'बिहार सरकार कर्मचारी HRMS लॉगिन, वेतन पर्ची, सेवा पुस्तिका एवं HR सेवाओं के लिए hrms.bihar.gov.in का सीधा आधिकारिक लिंक।'
+              ),
+              externalUrl: HRMS_BIHAR_URL,
             },
             {
               icon: Library,

@@ -12,6 +12,7 @@ import {
 } from './PendingApprovalBell';
 
 const UDISE_PLUS_LOGIN_URL = 'https://udiseplus.gov.in/#/en/page/statelogin';
+const HRMS_BIHAR_URL = 'https://hrms.bihar.gov.in';
 
 interface SchoolHeaderProps {
   activeSection: PortalSection;
@@ -269,15 +270,26 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
                   {item.label}
                 </button>
                 {item.id === 'e-shikshakosh' && (
-                  <a
-                    href={UDISE_PLUS_LOGIN_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[11.5px] xl:text-[12.5px] font-medium whitespace-nowrap shrink-0 pb-1 transition-colors border-b-2 border-transparent text-[#0E7490] hover:text-[#155E75] hover:border-[#A5F3FC]"
-                  >
-                    <span>{t('UDISE+ Login', 'UDISE+ लॉगिन')}</span>
-                    <ExternalLink className="w-3 h-3 shrink-0" />
-                  </a>
+                  <>
+                    <a
+                      href={HRMS_BIHAR_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11.5px] xl:text-[12.5px] font-medium whitespace-nowrap shrink-0 pb-1 transition-colors border-b-2 border-transparent text-[#0F766E] hover:text-[#115E59] hover:border-[#99F6E4]"
+                    >
+                      <span>HRMS BIHAR</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                    <a
+                      href={UDISE_PLUS_LOGIN_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11.5px] xl:text-[12.5px] font-medium whitespace-nowrap shrink-0 pb-1 transition-colors border-b-2 border-transparent text-[#0E7490] hover:text-[#155E75] hover:border-[#A5F3FC]"
+                    >
+                      <span>{t('UDISE+ Login', 'UDISE+ लॉगिन')}</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                  </>
                 )}
               </React.Fragment>
             );
@@ -377,16 +389,28 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
                     {item.label}
                   </button>
                   {item.id === 'e-shikshakosh' && (
-                    <a
-                      href={UDISE_PLUS_LOGIN_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => setMobileOpen(false)}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-semibold text-[#0E7490] bg-[#ECFEFF] border border-[#A5F3FC]"
-                    >
-                      <span>{t('UDISE+ Login', 'UDISE+ लॉगिन')}</span>
-                      <ExternalLink className="w-4 h-4 shrink-0" />
-                    </a>
+                    <>
+                      <a
+                        href={HRMS_BIHAR_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setMobileOpen(false)}
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-semibold text-[#0F766E] bg-[#F0FDFA] border border-[#99F6E4]"
+                      >
+                        <span>HRMS BIHAR</span>
+                        <ExternalLink className="w-4 h-4 shrink-0" />
+                      </a>
+                      <a
+                        href={UDISE_PLUS_LOGIN_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setMobileOpen(false)}
+                        className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-semibold text-[#0E7490] bg-[#ECFEFF] border border-[#A5F3FC]"
+                      >
+                        <span>{t('UDISE+ Login', 'UDISE+ लॉगिन')}</span>
+                        <ExternalLink className="w-4 h-4 shrink-0" />
+                      </a>
+                    </>
                   )}
                 </React.Fragment>
               ))}
