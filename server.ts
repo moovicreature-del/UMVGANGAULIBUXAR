@@ -1369,6 +1369,287 @@ app.post("/api/download/verify", (req, res) => {
   });
 });
 
+// Live Bihar Special Rules & Competitive Exam Updates (Google News Hindi RSS, 6h cache)
+interface BiharRuleUpdateItem {
+  id: string;
+  title: string;
+  source: string;
+  publishedAt: string;
+  url: string;
+}
+
+const BIHAR_UPDATES_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+let biharUpdatesCache: {
+  fetchedAtMs: number;
+  lastSyncedAt: string;
+  items: BiharRuleUpdateItem[];
+} | null = null;
+
+function decodeXmlEntities(input: string): string {
+  return String(input || "")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isSafeHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function parseRssItems(xml: string, idPrefix = "bs-live"): BiharRuleUpdateItem[] {
+  const items: BiharRuleUpdateItem[] = [];
+  const itemMatches = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
+  for (const block of itemMatches) {
+    const titleMatch = block.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+    const linkMatch = block.match(/<link\b[^>]*>([\s\S]*?)<\/link>/i);
+    const pubDateMatch = block.match(/<pubDate\b[^>]*>([\s\S]*?)<\/pubDate>/i);
+    const sourceMatch = block.match(/<source\b[^>]*>([\s\S]*?)<\/source>/i);
+
+    const rawTitle = decodeXmlEntities(titleMatch?.[1] || "");
+    const rawLink = decodeXmlEntities(linkMatch?.[1] || "");
+    const source = decodeXmlEntities(sourceMatch?.[1] || "आधिकारिक समाचार");
+    const pubRaw = decodeXmlEntities(pubDateMatch?.[1] || "");
+    const title = source && rawTitle.endsWith(` - ${source}`)
+      ? rawTitle.slice(0, -(source.length + 3)).trim()
+      : rawTitle;
+
+    if (!title || title.length < 12 || !isSafeHttpUrl(rawLink)) continue;
+
+    let publishedAt = "";
+    const parsedMs = Date.parse(pubRaw);
+    if (Number.isFinite(parsedMs)) {
+      publishedAt = new Date(parsedMs).toISOString();
+    }
+
+    const id = `${idPrefix}-${crypto.createHash("sha1").update(rawLink).digest("hex").slice(0, 12)}`;
+    items.push({ id, title, source, publishedAt, url: rawLink });
+  }
+  return items;
+}
+
+function get18MonthCutoffMs(now: Date = new Date()): number {
+  const cutoff = new Date(now.getTime());
+  cutoff.setMonth(cutoff.getMonth() - 18);
+  return cutoff.getTime();
+}
+
+let currentAffairsCache: {
+  fetchedAtMs: number;
+  syncedDate: string;
+  lastSyncedAt: string;
+  items: BiharRuleUpdateItem[];
+} | null = null;
+
+app.get("/api/bihar-special/updates", async (req, res) => {
+  const forceRefresh = req.query.force === "1";
+  const nowMs = Date.now();
+  if (
+    !forceRefresh &&
+    biharUpdatesCache &&
+    nowMs - biharUpdatesCache.fetchedAtMs < BIHAR_UPDATES_CACHE_TTL_MS
+  ) {
+    return res.json({
+      ok: true,
+      cached: true,
+      lastSyncedAt: biharUpdatesCache.lastSyncedAt,
+      items: biharUpdatesCache.items,
+    });
+  }
+
+  const queries = [
+    "बिहार BPSC OR TRE OR BSSC नियम OR परीक्षा अपडेट",
+    "बिहार सरकार नया नियम OR आरक्षण OR शिक्षा नीति",
+  ];
+
+  const seenUrls = new Set<string>();
+  const seenTitles = new Set<string>();
+  const collected: BiharRuleUpdateItem[] = [];
+
+  for (const q of queries) {
+    try {
+      const feedUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=hi&gl=IN&ceid=IN:hi`;
+      const response = await fetch(feedUrl, {
+        headers: { "User-Agent": "UMVGangauliPortal/1.0" },
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!response.ok) continue;
+      const xml = await response.text();
+      for (const item of parseRssItems(xml, "bs-live")) {
+        const normTitle = item.title.toLowerCase().slice(0, 70);
+        if (seenUrls.has(item.url) || seenTitles.has(normTitle)) continue;
+        seenUrls.add(item.url);
+        seenTitles.add(normTitle);
+        collected.push(item);
+      }
+    } catch {
+      // Upstream timeout or unreachable — keep going to next feed
+    }
+  }
+
+  collected.sort((a, b) => {
+    const tA = a.publishedAt ? Date.parse(a.publishedAt) : 0;
+    const tB = b.publishedAt ? Date.parse(b.publishedAt) : 0;
+    return tB - tA;
+  });
+
+  const topItems = collected.slice(0, 20);
+  if (topItems.length > 0) {
+    const lastSyncedAt = new Date(nowMs).toISOString();
+    biharUpdatesCache = {
+      fetchedAtMs: nowMs,
+      lastSyncedAt,
+      items: topItems,
+    };
+    return res.json({ ok: true, cached: false, lastSyncedAt, items: topItems });
+  }
+
+  if (biharUpdatesCache) {
+    return res.json({
+      ok: true,
+      cached: true,
+      stale: true,
+      lastSyncedAt: biharUpdatesCache.lastSyncedAt,
+      items: biharUpdatesCache.items,
+    });
+  }
+
+  return res.json({
+    ok: false,
+    cached: false,
+    lastSyncedAt: new Date(nowMs).toISOString(),
+    items: [],
+  });
+});
+
+app.get("/api/current-affairs/updates", async (req, res) => {
+  const forceRefresh = req.query.force === "1";
+  const now = new Date();
+  const nowMs = now.getTime();
+  const todayStr = now.toISOString().slice(0, 10);
+  const cutoffMs = get18MonthCutoffMs(now);
+  const cutoffIso = new Date(cutoffMs).toISOString().slice(0, 10);
+
+  if (
+    !forceRefresh &&
+    currentAffairsCache &&
+    currentAffairsCache.syncedDate === todayStr &&
+    nowMs - currentAffairsCache.fetchedAtMs < BIHAR_UPDATES_CACHE_TTL_MS
+  ) {
+    const freshCached = currentAffairsCache.items.filter((item) => {
+      if (!item.publishedAt) return true;
+      const ms = Date.parse(item.publishedAt);
+      return Number.isFinite(ms) && ms >= cutoffMs;
+    });
+    return res.json({
+      ok: true,
+      cached: true,
+      syncedDate: todayStr,
+      cutoffDate: cutoffIso,
+      lastSyncedAt: currentAffairsCache.lastSyncedAt,
+      items: freshCached,
+    });
+  }
+
+  const queries = [
+    "भारत करंट अफेयर्स OR केंद्र सरकार नई योजना OR सुप्रीम कोर्ट फैसला",
+    "ISRO OR DRDO मिशन OR भारतीय अर्थव्यवस्था RBI बजट",
+    "अंतर्राष्ट्रीय सम्मेलन पुरस्कार सम्मान खेलकूद भारत",
+    "बिहार करेंट अफेयर्स विकास योजना नियुक्तियाँ",
+  ];
+
+  const seenUrls = new Set<string>();
+  const seenTitles = new Set<string>();
+  const collected: BiharRuleUpdateItem[] = [];
+
+  for (const q of queries) {
+    try {
+      const feedUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=hi&gl=IN&ceid=IN:hi`;
+      const response = await fetch(feedUrl, {
+        headers: { "User-Agent": "UMVGangauliPortal/1.0" },
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!response.ok) continue;
+      const xml = await response.text();
+      for (const item of parseRssItems(xml, "ca-live")) {
+        if (item.publishedAt) {
+          const itemMs = Date.parse(item.publishedAt);
+          if (Number.isFinite(itemMs) && itemMs < cutoffMs) continue;
+        }
+        const normTitle = item.title.toLowerCase().slice(0, 70);
+        if (seenUrls.has(item.url) || seenTitles.has(normTitle)) continue;
+        seenUrls.add(item.url);
+        seenTitles.add(normTitle);
+        collected.push(item);
+      }
+    } catch {
+      // Upstream timeout or unreachable — continue with remaining feeds
+    }
+  }
+
+  collected.sort((a, b) => {
+    const tA = a.publishedAt ? Date.parse(a.publishedAt) : 0;
+    const tB = b.publishedAt ? Date.parse(b.publishedAt) : 0;
+    return tB - tA;
+  });
+
+  const topItems = collected.slice(0, 40);
+  if (topItems.length > 0) {
+    const lastSyncedAt = now.toISOString();
+    currentAffairsCache = {
+      fetchedAtMs: nowMs,
+      syncedDate: todayStr,
+      lastSyncedAt,
+      items: topItems,
+    };
+    return res.json({
+      ok: true,
+      cached: false,
+      syncedDate: todayStr,
+      cutoffDate: cutoffIso,
+      lastSyncedAt,
+      items: topItems,
+    });
+  }
+
+  if (currentAffairsCache) {
+    const prunedStale = currentAffairsCache.items.filter((item) => {
+      if (!item.publishedAt) return true;
+      const ms = Date.parse(item.publishedAt);
+      return Number.isFinite(ms) && ms >= cutoffMs;
+    });
+    return res.json({
+      ok: true,
+      cached: true,
+      stale: true,
+      syncedDate: currentAffairsCache.syncedDate,
+      cutoffDate: cutoffIso,
+      lastSyncedAt: currentAffairsCache.lastSyncedAt,
+      items: prunedStale,
+    });
+  }
+
+  return res.json({
+    ok: false,
+    cached: false,
+    syncedDate: todayStr,
+    cutoffDate: cutoffIso,
+    lastSyncedAt: now.toISOString(),
+    items: [],
+  });
+});
+
 // AI Chat endpoint
 app.post("/api/gemini/chat", async (req, res) => {
   try {

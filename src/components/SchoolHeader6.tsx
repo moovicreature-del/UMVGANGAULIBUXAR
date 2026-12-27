@@ -114,6 +114,7 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
     { id: 'assets-declaration', label: t('Assets Declaration', 'संपत्ति घोषणा') },
     { id: 'e-shikshakosh', label: t('e-Shikshakosh', 'ई-शिक्षाकोष') },
     { id: 'school-library', label: t('School Library', 'स्कूल लाइब्रेरी') },
+    { id: 'gs-gk', label: 'GS/GK' },
     { id: 'syllabus-notice', label: t('Syllabus & Notice', 'पाठ्यक्रम व सूचना') },
     { id: 'timings-holiday', label: t('Timings & Holiday', 'समय व अवकाश') },
   ];
@@ -264,6 +265,8 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
                       ? 'text-[#1D4ED8] border-transparent hover:text-[#1E3A8A] hover:border-[#BFDBFE]'
                       : item.id === 'school-library'
                       ? 'text-[#6D28D9] border-transparent hover:text-[#5B21B6] hover:border-[#DDD6FE]'
+                      : item.id === 'gs-gk'
+                      ? 'px-2.5 py-0.5 rounded-md bg-[#15803D] text-white border-transparent hover:bg-[#166534]'
                       : 'text-[#44403C] border-transparent hover:text-[#1C1917] hover:border-[#D6CEBE]'
                   }`}
                 >
@@ -381,7 +384,9 @@ export const SchoolHeader: React.FC<SchoolHeaderProps> = ({
                     type="button"
                     onClick={() => handleSelect(item.id)}
                     className={`w-full text-left px-3 py-2 rounded-lg text-sm font-medium ${
-                      activeSection === item.id
+                      item.id === 'gs-gk'
+                        ? 'bg-[#15803D] text-white font-bold'
+                        : activeSection === item.id
                         ? 'bg-[#1E3A8A] text-white'
                         : 'text-[#1C1917] hover:bg-[#F2EDE4]'
                     }`}

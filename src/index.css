@@ -55,6 +55,28 @@
     mix-blend-mode: normal !important;
     opacity: 1 !important;
   }
+
+  body.gsgk-preview-open > *:not(.gsgk-print-preview-portal) {
+    display: none !important;
+  }
+
+  body.gsgk-preview-open .gsgk-print-preview-portal {
+    position: static !important;
+    inset: auto !important;
+    background: #FFFFFF !important;
+    display: block !important;
+    overflow: visible !important;
+  }
+
+  body.gsgk-preview-open .gsgk-a4-sheet {
+    page-break-after: always;
+    break-after: page;
+  }
+
+  body.gsgk-preview-open .gsgk-a4-sheet:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
 }
 
 /* Blinking Finger-Tap Submit Prompt */

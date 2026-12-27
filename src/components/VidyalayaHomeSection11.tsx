@@ -326,6 +326,14 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                   </button>
                   <button
                     type="button"
+                    onClick={() => onNavigate('gs-gk')}
+                    className="inline-flex items-center gap-1.5 px-5 py-3 text-sm font-bold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] transition-colors whitespace-nowrap shrink-0 shadow-xs"
+                  >
+                    <BookOpen className="w-4 h-4" />
+                    <span>GS/GK</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => onNavigate('exam-marksheet')}
                     className="px-5 py-3 text-sm font-semibold text-[#1C1917] bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg hover:bg-[#F2EDE4] transition-colors whitespace-nowrap shrink-0"
                   >
@@ -917,6 +925,15 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                 '9 मॉड्यूल वाला पूर्ण पुस्तकालय सॉफ्टवेयर: अधिग्रहण, बारकोड लेबल, आई-कार्ड, इश्यू-रिटर्न, बुक बैंक, पत्रिकाएँ, स्टॉक वेरिफिकेशन, नो-ड्यूज व रिपोर्ट्स।'
               ),
               target: 'school-library' as PortalSection,
+            },
+            {
+              icon: BookOpen,
+              title: 'GS/GK — बिहार विशेष, करेंट अफेयर्स (700), महेश वर्णवाल & LUCENT',
+              desc: t(
+                'Bihar Special (400), rolling 18-month Current Affairs (700) with daily auto-update & auto-cleanup, plus Mahesh Barnwal (A–G) and LUCENT.',
+                'बिहार विशेष (400), रोलिंग 18 माह करेंट अफेयर्स (700 — दैनिक ऑटो-अपडेट व पुराना डेटा स्वतः हटने सहित), महेश वर्णवाल (A–G) व लुसेंट।'
+              ),
+              target: 'gs-gk' as PortalSection,
             },
             {
               icon: ExternalLink,

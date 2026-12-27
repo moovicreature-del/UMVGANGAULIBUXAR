@@ -11,7 +11,8 @@ export type PortalSection =
   | 'tds-form'
   | 'assets-declaration'
   | 'e-shikshakosh'
-  | 'school-library';
+  | 'school-library'
+  | 'gs-gk';
 
 export interface TimingPeriod {
   label: string;

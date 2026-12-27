@@ -107,6 +107,7 @@ interface SchoolLibraryPortalProps {
   audits: LibraryAuditRecord[];
   setAudits: React.Dispatch<React.SetStateAction<LibraryAuditRecord[]>>;
   onBackToHome: () => void;
+  onOpenGsGk?: () => void;
 }
 
 const inputCls =
@@ -159,6 +160,7 @@ export const SchoolLibraryPortal: React.FC<SchoolLibraryPortalProps> = ({
   audits,
   setAudits,
   onBackToHome,
+  onOpenGsGk,
 }) => {
   const { isHi, t } = useLanguage();
   const today = getTodayIsoDate();
@@ -366,16 +368,28 @@ export const SchoolLibraryPortal: React.FC<SchoolLibraryPortalProps> = ({
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>{t('Back to Home', 'होम पेज पर लौटें')}</span>
           </button>
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => onLoginAsAdminOverride(adminLabel || 'Principal / Admin')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-lg hover:bg-[#166534]"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>{t('Open Library as Admin', 'एडमिन के रूप में लाइब्रेरी खोलें')}</span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenGsGk && (
+              <button
+                type="button"
+                onClick={onOpenGsGk}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#15803D] hover:bg-[#166534] rounded-lg shadow-xs transition-colors"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>GS/GK</span>
+              </button>
+            )}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => onLoginAsAdminOverride(adminLabel || 'Principal / Admin')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0F766E] rounded-lg hover:bg-[#115E59]"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>{t('Open Library as Admin', 'एडमिन के रूप में लाइब्रेरी खोलें')}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="bg-white border border-[#E5E0D8] rounded-2xl overflow-hidden shadow-sm">
@@ -1147,6 +1161,16 @@ export const SchoolLibraryPortal: React.FC<SchoolLibraryPortalProps> = ({
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>{t('Home', 'होम')}</span>
           </button>
+          {onOpenGsGk && (
+            <button
+              type="button"
+              onClick={onOpenGsGk}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-[#15803D] rounded-lg hover:bg-[#166534] shadow-xs"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>GS/GK</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onLogoutLibrarian}
@@ -1209,6 +1233,16 @@ export const SchoolLibraryPortal: React.FC<SchoolLibraryPortalProps> = ({
             </button>
           );
         })}
+        {onOpenGsGk && (
+          <button
+            type="button"
+            onClick={onOpenGsGk}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg bg-[#15803D] hover:bg-[#166534] text-white transition-colors whitespace-nowrap shadow-xs"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>GS/GK</span>
+          </button>
+        )}
       </div>
 
       {/* MODULE 1: ACCESSION / STOCK ENTRY */}

@@ -37,6 +37,7 @@ import { TdsFormPortal } from './components/TdsFormPortal';
 import { AssetsDeclarationPortal } from './components/AssetsDeclarationPortal';
 import { EShikshakoshPortal } from './components/EShikshakoshPortal';
 import { SchoolLibraryPortal } from './components/SchoolLibraryPortal';
+import { GsGkPortal } from './components/GsGkPortal';
 import { useLibraryStore } from './hooks/useLibraryStore';
 import { useClassActivation } from './hooks/useClassActivation';
 import { SchoolFooter } from './components/SchoolFooter8';
@@ -963,6 +964,24 @@ function SchoolPortalContent() {
             setAudits={libraryStore.setAudits}
             onBackToHome={() => {
               setActiveSection('home');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenGsGk={() => {
+              setActiveSection('gs-gk');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {activeSection === 'gs-gk' && (
+          <GsGkPortal
+            isAdmin={isAdmin}
+            onBackToHome={() => {
+              setActiveSection('home');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenLibrary={() => {
+              setActiveSection('school-library');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           />
