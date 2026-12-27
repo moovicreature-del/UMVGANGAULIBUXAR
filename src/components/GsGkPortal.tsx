@@ -138,6 +138,10 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
   const [selectedBookId, setSelectedBookId] = useState<GsGkBookId | null>('bihar-special');
   const [selectedSection, setSelectedSection] = useState<GsGkSectionCode | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [historyEraFilter, setHistoryEraFilter] = useState<
+    'ALL' | '1600-1772' | '1773-1857' | '1858-1918' | '1919-1947'
+  >('ALL');
+  const [visibleLimit, setVisibleLimit] = useState(120);
   const [quizMode, setQuizMode] = useState(false);
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [showBookmarksOnly, setShowBookmarksOnly] = useState(false);
@@ -371,11 +375,49 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
     return counts;
   }, [activeBook]);
 
+  const isHistorySectionView =
+    (selectedBookId === 'mahesh-barnwal' && selectedSection === 'F') ||
+    (selectedBookId === 'lucent' && selectedSection === 'A');
+
+  const historyEraCounts = useMemo(() => {
+    const counts = {
+      ALL: 0,
+      '1600-1772': 0,
+      '1773-1857': 0,
+      '1858-1918': 0,
+      '1919-1947': 0,
+    };
+    if (!activeBook || !isHistorySectionView) return counts;
+    const histSec = selectedBookId === 'mahesh-barnwal' ? 'F' : 'A';
+    activeBook.questions.forEach((item) => {
+      if (item.section !== histSec) return;
+      counts.ALL += 1;
+      const m = item.tag?.match(/^(\d{4})\s*•/);
+      if (!m) return;
+      const yr = Number(m[1]);
+      if (yr >= 1600 && yr <= 1772) counts['1600-1772'] += 1;
+      else if (yr >= 1773 && yr <= 1857) counts['1773-1857'] += 1;
+      else if (yr >= 1858 && yr <= 1918) counts['1858-1918'] += 1;
+      else if (yr >= 1919 && yr <= 1947) counts['1919-1947'] += 1;
+    });
+    return counts;
+  }, [activeBook, isHistorySectionView, selectedBookId]);
+
   const filteredQuestions = useMemo(() => {
     if (!activeBook) return [];
     const qLower = searchQuery.trim().toLowerCase();
+    const eraBounds =
+      isHistorySectionView && historyEraFilter !== 'ALL'
+        ? historyEraFilter.split('-').map(Number)
+        : null;
     return activeBook.questions.filter((item) => {
       if (selectedSection !== 'ALL' && item.section !== selectedSection) return false;
+      if (eraBounds) {
+        const m = item.tag?.match(/^(\d{4})\s*•/);
+        if (!m) return false;
+        const yr = Number(m[1]);
+        if (yr < eraBounds[0] || yr > eraBounds[1]) return false;
+      }
       if (showBookmarksOnly && !bookmarks.includes(item.id)) return false;
       if (!qLower) return true;
       return (
@@ -384,7 +426,24 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
         (item.tag || '').toLowerCase().includes(qLower)
       );
     });
-  }, [activeBook, selectedSection, searchQuery, showBookmarksOnly, bookmarks]);
+  }, [
+    activeBook,
+    selectedSection,
+    isHistorySectionView,
+    historyEraFilter,
+    searchQuery,
+    showBookmarksOnly,
+    bookmarks,
+  ]);
+
+  const visibleQuestions = useMemo(
+    () => filteredQuestions.slice(0, visibleLimit),
+    [filteredQuestions, visibleLimit]
+  );
+
+  useEffect(() => {
+    setVisibleLimit(120);
+  }, [selectedBookId, selectedSection, historyEraFilter, searchQuery, showBookmarksOnly]);
 
   const toggleBookmark = (id: string) => {
     setBookmarks((prev) =>
@@ -417,6 +476,8 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
   const handleOpenBook = (bookId: GsGkBookId) => {
     setSelectedBookId(bookId);
     setSelectedSection(bookId === 'bihar-special' || bookId === 'current-affairs' ? 'ALL' : 'A');
+    setHistoryEraFilter('ALL');
+    setVisibleLimit(120);
     setSearchQuery('');
     setShowBookmarksOnly(false);
     setRevealedIds({});
@@ -798,7 +859,7 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                     महेश वर्णवाल {mbBook.editionYear} — वन-लाइनर (GS/GK)
                   </h2>
                   <p className="text-xs sm:text-sm text-[#57534E] mt-1">
-                    {mbBook.questions.length} महत्वपूर्ण वन-लाइनर प्रश्नोत्तर — A से G तक 7 विषय खंड
+                    {mbBook.questions.length} महत्वपूर्ण वन-लाइनर — A–G विषय (इतिहास में आधुनिक भारत 1600–1947 वर्षवार 800 प्रश्नों सहित कुल 1,000)
                   </p>
                 </div>
 
@@ -843,7 +904,7 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                     लुसेंट (LUCENT) {luBook.editionYear} — सामान्य ज्ञान
                   </h2>
                   <p className="text-xs sm:text-sm text-[#57534E] mt-1">
-                    {luBook.questions.length} चयनित वन-लाइनर प्रश्नोत्तर — इतिहास, भूगोल, संविधान, विज्ञान, कंप्यूटर व विविध
+                    {luBook.questions.length} चयनित वन-लाइनर — इतिहास में आधुनिक भारत 1600–1947 वर्षवार 800 सहित कुल 1,000 प्रश्न
                   </p>
                 </div>
 
@@ -1129,7 +1190,10 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                 <button
                   key={sec.code}
                   type="button"
-                  onClick={() => setSelectedSection(sec.code)}
+                  onClick={() => {
+                    setSelectedSection(sec.code);
+                    setHistoryEraFilter('ALL');
+                  }}
                   className={`p-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
                     active
                       ? isAmber
@@ -1212,7 +1276,9 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
               </h2>
               <p className="text-xs text-[#57534E]">
                 {activeSectionMeta ? activeSectionMeta.descriptionHi : activeBook.subtitleHi}
-                {searchQuery.trim() || showBookmarksOnly ? ` • दिखाई दे रहे हैं: ${filteredQuestions.length}` : ''}
+                {searchQuery.trim() || showBookmarksOnly || (isHistorySectionView && historyEraFilter !== 'ALL')
+                  ? ` • दिखाई दे रहे हैं: ${filteredQuestions.length}`
+                  : ''}
               </p>
             </div>
             <div className="no-print relative w-full sm:w-72 shrink-0">
@@ -1227,14 +1293,54 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
             </div>
           </div>
 
+          {isHistorySectionView && (
+            <div className="no-print flex flex-wrap items-center gap-2 bg-white border border-[#E5E0D8] rounded-xl px-3.5 py-2.5">
+              <span className="text-[11px] font-bold text-[#44403C] mr-1">
+                वर्षवार अवधि (आधुनिक भारत):
+              </span>
+              {(
+                [
+                  { id: 'ALL', label: `सभी इतिहास (${historyEraCounts.ALL})` },
+                  { id: '1600-1772', label: `1600–1772 (${historyEraCounts['1600-1772']})` },
+                  { id: '1773-1857', label: `1773–1857 (${historyEraCounts['1773-1857']})` },
+                  { id: '1858-1918', label: `1858–1918 (${historyEraCounts['1858-1918']})` },
+                  { id: '1919-1947', label: `1919–1947 (${historyEraCounts['1919-1947']})` },
+                ] as const
+              ).map((era) => {
+                const active = historyEraFilter === era.id;
+                const activeCls =
+                  selectedBookId === 'mahesh-barnwal'
+                    ? 'bg-[#15803D] text-white border-[#15803D]'
+                    : 'bg-[#1E3A8A] text-white border-[#1E3A8A]';
+                const idleCls =
+                  selectedBookId === 'mahesh-barnwal'
+                    ? 'bg-[#F0FDF4] text-[#166534] border-[#BBF7D0] hover:bg-[#DCFCE7]'
+                    : 'bg-[#EFF6FF] text-[#1E3A8A] border-[#BFDBFE] hover:bg-[#DBEAFE]';
+                return (
+                  <button
+                    key={era.id}
+                    type="button"
+                    onClick={() => setHistoryEraFilter(era.id)}
+                    className={`px-2.5 py-1 text-[11px] font-bold rounded-lg border transition-colors cursor-pointer ${
+                      active ? activeCls : idleCls
+                    }`}
+                  >
+                    {era.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* One-Liner Q&A Cards */}
           {filteredQuestions.length === 0 ? (
             <div className="bg-white border border-[#E5E0D8] rounded-xl p-8 text-center text-sm text-[#57534E]">
               कोई प्रश्न नहीं मिला। कृपया खोज शब्द या फ़िल्टर बदलें।
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {filteredQuestions.map((item, idx) => {
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {visibleQuestions.map((item, idx) => {
                 const isBookmarked = bookmarks.includes(item.id);
                 const isRevealed = !quizMode || Boolean(revealedIds[item.id]);
                 return (
@@ -1338,6 +1444,25 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                   </article>
                 );
               })}
+              </div>
+              {filteredQuestions.length > visibleLimit && (
+                <div className="no-print flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleLimit((v) => v + 120)}
+                    className="px-4 py-2 text-xs font-bold text-white bg-[#15803D] hover:bg-[#166534] rounded-lg transition-colors cursor-pointer"
+                  >
+                    अगले 120 प्रश्न दिखाएँ ({visibleQuestions.length} / {filteredQuestions.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleLimit(filteredQuestions.length)}
+                    className="px-4 py-2 text-xs font-bold text-[#14532D] bg-[#F0FDF4] border border-[#86EFAC] hover:bg-[#DCFCE7] rounded-lg transition-colors cursor-pointer"
+                  >
+                    सभी {filteredQuestions.length} प्रश्न दिखाएँ
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

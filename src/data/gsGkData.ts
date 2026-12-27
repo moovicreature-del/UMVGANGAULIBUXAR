@@ -28,6 +28,7 @@ import { CA_PART_D } from './caPartD';
 import { CA_PART_E } from './caPartE';
 import { CA_PART_F } from './caPartF';
 import { CA_PART_G } from './caPartG';
+import { buildModernHistoryQuestions } from './modHistIndex';
 
 export type GsGkBookId = 'bihar-special' | 'mahesh-barnwal' | 'lucent' | 'current-affairs';
 
@@ -117,7 +118,7 @@ export const MAHESH_BARNWAL_SECTIONS: GsGkSectionMeta[] = [
     code: 'F',
     titleHi: 'इतिहास',
     titleEn: 'History',
-    descriptionHi: 'प्राचीन, मध्यकालीन एवं आधुनिक भारत का इतिहास',
+    descriptionHi: 'प्राचीन, मध्यकालीन व आधुनिक भारत (1600–1947 वर्षवार 800 प्रश्नों सहित कुल 1,000 प्रश्न)',
   },
   {
     code: 'G',
@@ -132,7 +133,7 @@ export const LUCENT_SECTIONS: GsGkSectionMeta[] = [
     code: 'A',
     titleHi: 'इतिहास (प्राचीन, मध्यकालीन, आधुनिक)',
     titleEn: 'History',
-    descriptionHi: 'सिंधु घाटी से स्वतंत्रता संग्राम तक प्रमुख तिथियाँ व घटनाएँ',
+    descriptionHi: 'सिंधु घाटी से 1947 तक — आधुनिक भारत (1600–1947 वर्षवार 800 सहित कुल 1,000 प्रश्न)',
   },
   {
     code: 'B',
@@ -1383,6 +1384,7 @@ const ALL_MAHESH_BARNWAL_QUESTIONS: GsGkQuestion[] = sortBySectionAndId([
   ...MB_EXTRA2_E,
   ...MB_EXTRA2_F,
   ...MB_EXTRA2_G,
+  ...buildModernHistoryQuestions('F', 'mb-f', 201),
 ]);
 
 const ALL_LUCENT_QUESTIONS: GsGkQuestion[] = sortBySectionAndId([
@@ -1401,6 +1403,7 @@ const ALL_LUCENT_QUESTIONS: GsGkQuestion[] = sortBySectionAndId([
   ...LU_EXTRA2_E,
   ...LU_EXTRA2_F,
   ...LU_EXTRA2_G,
+  ...buildModernHistoryQuestions('A', 'lu-a', 201),
 ]);
 
 const ALL_CURRENT_AFFAIRS_QUESTIONS: GsGkQuestion[] = sortBySectionAndId([
@@ -1433,13 +1436,13 @@ export function buildBuiltinEdition(
     };
   }
   if (bookId === 'mahesh-barnwal') {
-    const perSec = Math.round(ALL_MAHESH_BARNWAL_QUESTIONS.length / MAHESH_BARNWAL_SECTIONS.length);
+    const historyCount = ALL_MAHESH_BARNWAL_QUESTIONS.filter((q) => q.section === 'F').length;
     return {
       bookId: 'mahesh-barnwal',
       editionYear,
       updatedAt: nowIso,
-      titleHi: `महेश वर्णवाल ${editionYear} — ${ALL_MAHESH_BARNWAL_QUESTIONS.length} वन-लाइनर (${perSec}/विषय)`,
-      subtitleHi: `A से G प्रत्येक विषय में ${perSec}-${perSec} वन-लाइनर प्रश्नोत्तर (कुल ${ALL_MAHESH_BARNWAL_QUESTIONS.length} प्रश्न — ${editionYear} संस्करण)`,
+      titleHi: `महेश वर्णवाल ${editionYear} — ${ALL_MAHESH_BARNWAL_QUESTIONS.length} वन-लाइनर`,
+      subtitleHi: `कुल ${ALL_MAHESH_BARNWAL_QUESTIONS.length} प्रश्न (इतिहास F: ${historyCount} — आधुनिक भारत 1600–1947 वर्षवार 800 सहित • अन्य विषय: 200-200)`,
       publisherLabelHi: `नवीनतम ${editionYear} पाठ्यक्रम आधारित (${ALL_MAHESH_BARNWAL_QUESTIONS.length} प्रश्न)`,
       sections: MAHESH_BARNWAL_SECTIONS,
       questions: ALL_MAHESH_BARNWAL_QUESTIONS,
@@ -1461,13 +1464,13 @@ export function buildBuiltinEdition(
       source: 'builtin',
     };
   }
-  const perSec = Math.round(ALL_LUCENT_QUESTIONS.length / LUCENT_SECTIONS.length);
+  const historyCount = ALL_LUCENT_QUESTIONS.filter((q) => q.section === 'A').length;
   return {
     bookId: 'lucent',
     editionYear,
     updatedAt: nowIso,
-    titleHi: `लुसेंट (LUCENT) ${editionYear} — ${ALL_LUCENT_QUESTIONS.length} वन-लाइनर (${perSec}/विषय)`,
-    subtitleHi: `A से G प्रत्येक विषय में ${perSec}-${perSec} सामान्य ज्ञान वन-लाइनर प्रश्नोत्तर (कुल ${ALL_LUCENT_QUESTIONS.length} प्रश्न — ${editionYear} संस्करण)`,
+    titleHi: `लुसेंट (LUCENT) ${editionYear} — ${ALL_LUCENT_QUESTIONS.length} वन-लाइनर`,
+    subtitleHi: `कुल ${ALL_LUCENT_QUESTIONS.length} प्रश्न (इतिहास A: ${historyCount} — आधुनिक भारत 1600–1947 वर्षवार 800 सहित • अन्य विषय: 200-200)`,
     publisherLabelHi: `नवीनतम ${editionYear} संस्करण आधारित (${ALL_LUCENT_QUESTIONS.length} प्रश्न)`,
     sections: LUCENT_SECTIONS,
     questions: ALL_LUCENT_QUESTIONS,
