@@ -22,9 +22,15 @@ import {
   GSGK_AI_BATCH_SIZE,
   GSGK_AI_CONCURRENCY,
   GSGK_AI_TARGET_PER_SECTION,
+  buildCountsFromItems,
+  coerceSafeErrorString,
   fetchAiBankBookItems,
   fetchAiBankSummary,
   generateAiExamBatch,
+  mergeAiQuestionLists,
+  saveAiBookToBrowserDb,
+  saveAiSectionToFirestore,
+  syncAllLocalAiToFirestore,
   type GsGkAiBankSummary,
 } from '../utils/gsGkAiClient';
 import {
@@ -65,6 +71,12 @@ interface GsGkPortalProps {
 
 const VALID_SECTIONS: GsGkSectionCode[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const AUTO_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+function safeText(val: unknown): string {
+  if (typeof val === 'string') return val;
+  if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+  return '';
+}
 
 function parseCsvOrLinesToQuestions(
   rawText: string,
@@ -205,18 +217,60 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
   const [showAiOnly, setShowAiOnly] = useState(false);
   const [aiExamTarget, setAiExamTarget] = useState('BPSC / TRE / BSSC / SSC / Railway');
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [isSyncingAiCloud, setIsSyncingAiCloud] = useState(false);
   const [aiRunLabel, setAiRunLabel] = useState('');
   const [aiNotice, setAiNotice] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
   const aiControllersRef = useRef<Set<AbortController>>(new Set());
   const aiStopRequestedRef = useRef(false);
+  const aiItemsRef = useRef<Partial<Record<GsGkBookId, GsGkQuestion[]>>>({});
+  const autoSyncedAdminRef = useRef(false);
+
+  const handleSyncAiToCloud = async (silent = false) => {
+    if (isSyncingAiCloud) return;
+    setIsSyncingAiCloud(true);
+    try {
+      const res = await syncAllLocalAiToFirestore(aiItemsRef.current, isAdmin);
+      if (res.saved) {
+        const refreshed = await fetchAiBankSummary();
+        if (refreshed) setAiSummary(refreshed);
+        if (selectedBookId) await loadAiBook(selectedBookId);
+        if (!silent || (res.uploadedQuestions || 0) > 0) {
+          setAiNotice({
+            kind: 'ok',
+            text:
+              (res.uploadedQuestions || 0) > 0
+                ? `${res.uploadedQuestions} AI प्रश्न स्थायी रूप से क्लाउड (Firestore) में सुरक्षित कर दिए गए — अब सभी डिवाइस पर हमेशा दिखेंगे।`
+                : 'सभी AI प्रश्न क्लाउड (Firestore) में पहले से सुरक्षित और सिंक हैं।',
+          });
+        }
+      } else if (!silent) {
+        setAiNotice({
+          kind: res.reason === 'auth-required' ? 'info' : 'err',
+          text:
+            res.reason === 'auth-required'
+              ? 'क्लाउड (Firestore) में स्थायी बैकअप के लिए कृपया ऊपर Admin Login से साइन-इन करें।'
+              : coerceSafeErrorString(res.errorMessage, 'क्लाउड सिंक पूरा नहीं हो सका।'),
+        });
+      }
+    } finally {
+      setIsSyncingAiCloud(false);
+    }
+  };
 
   const loadAiBook = async (bookId: GsGkBookId) => {
     const res = await fetchAiBankBookItems(bookId);
     if (!res) return;
-    setAiItemsByBook((prev) => ({ ...prev, [bookId]: res.items }));
+    const mergedWithRef = mergeAiQuestionLists(
+      aiItemsRef.current[bookId] || [],
+      res.items,
+      GSGK_AI_TARGET_PER_SECTION
+    );
+    aiItemsRef.current[bookId] = mergedWithRef;
+    const mergedCounts = buildCountsFromItems(mergedWithRef);
+    setAiItemsByBook((prev) => ({ ...prev, [bookId]: mergedWithRef }));
     setAiSummary((prev) => {
       const counts = prev
-        ? { ...prev.counts, [bookId]: res.counts }
+        ? { ...prev.counts, [bookId]: mergedCounts }
         : ({
             'bihar-special': {},
             'mahesh-barnwal': {},
@@ -367,6 +421,16 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
       void loadAiBook(selectedBookId);
     }
   }, [selectedBookId]);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      autoSyncedAdminRef.current = false;
+      return;
+    }
+    if (autoSyncedAdminRef.current) return;
+    autoSyncedAdminRef.current = true;
+    void handleSyncAiToCloud(true);
+  }, [isAdmin]);
 
   useEffect(() => {
     return () => {
@@ -600,6 +664,7 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
     let encounteredError = '';
     const sectionCountMap = new Map<GsGkSectionCode, number>();
     const sampleBySection = new Map<GsGkSectionCode, string[]>();
+    const touchedSections = new Set<GsGkSectionCode>();
 
     for (const secMeta of targetSections) {
       const existingAiLen = (aiItemsByBook[bookId] || []).filter(
@@ -620,18 +685,24 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
       newItems: GsGkQuestion[],
       reportedTotal: number
     ) => {
-      totalAddedNow += newItems.length;
-      sectionCountMap.set(secCode, reportedTotal);
-      setAiItemsByBook((prev) => {
-        const prevArr = prev[bookId] || [];
-        const prevIds = new Set(prevArr.map((x) => x.id));
-        const fresh = newItems.filter((x) => !prevIds.has(x.id));
-        return { ...prev, [bookId]: [...prevArr, ...fresh] };
-      });
+      const currentArr = aiItemsRef.current[bookId] || aiItemsByBook[bookId] || [];
+      const mergedArr = mergeAiQuestionLists(currentArr, newItems, cap);
+      const actuallyAdded = Math.max(0, mergedArr.length - currentArr.length);
+      aiItemsRef.current[bookId] = mergedArr;
+      touchedSections.add(secCode);
+      void saveAiBookToBrowserDb(bookId, mergedArr);
+
+      const mergedCounts = buildCountsFromItems(mergedArr);
+      const secTotal = Math.max(reportedTotal, mergedCounts[secCode] || 0);
+      totalAddedNow += actuallyAdded > 0 ? actuallyAdded : newItems.length;
+      sectionCountMap.set(secCode, secTotal);
+
+      setAiItemsByBook((prev) => ({ ...prev, [bookId]: mergedArr }));
       setAiSummary((prev) => {
         const nextSecCounts = {
           ...(prev?.counts?.[bookId] || {}),
-          [secCode]: reportedTotal,
+          ...mergedCounts,
+          [secCode]: secTotal,
         };
         const nextCounts = {
           ...(prev?.counts || {
@@ -704,7 +775,10 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                 aiStopRequestedRef.current = true;
                 return;
               }
-              encounteredError = res.error || 'AI प्रश्न जनरेट नहीं हो सके।';
+              encounteredError = coerceSafeErrorString(
+                res.error,
+                'AI प्रश्न जनरेट नहीं हो सके।'
+              );
               aiStopRequestedRef.current = true;
               aiControllersRef.current.forEach((ctrl) => ctrl.abort());
               return;
@@ -772,6 +846,37 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
         if (mode === 'fill-300' && totalAddedNow === addedBeforeWave) break;
       }
 
+      let cloudSavedCount = 0;
+      let cloudNeedsAuth = false;
+      if (touchedSections.size > 0) {
+        const latestBookArr = aiItemsRef.current[bookId] || [];
+        const latestCounts: Record<GsGkBookId, Record<string, number>> = {
+          'bihar-special': aiSummary?.counts?.['bihar-special'] || {},
+          'mahesh-barnwal': aiSummary?.counts?.['mahesh-barnwal'] || {},
+          lucent: aiSummary?.counts?.lucent || {},
+          'current-affairs': aiSummary?.counts?.['current-affairs'] || {},
+          [bookId]: buildCountsFromItems(latestBookArr),
+        };
+        const touchedList = Array.from(touchedSections);
+        for (let idx = 0; idx < touchedList.length; idx += 1) {
+          const secCode = touchedList[idx];
+          const secItems = latestBookArr.filter((q) => q.section === secCode);
+          const saveRes = await saveAiSectionToFirestore(
+            bookId,
+            secCode,
+            secItems,
+            idx === touchedList.length - 1 ? latestCounts : undefined,
+            isAdmin
+          );
+          if (saveRes.saved) {
+            cloudSavedCount += saveRes.uploadedQuestions || secItems.length;
+          } else if (saveRes.reason === 'auth-required') {
+            cloudNeedsAuth = true;
+            break;
+          }
+        }
+      }
+
       if (encounteredError) {
         setAiNotice({
           kind: 'err',
@@ -781,11 +886,17 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
               : encounteredError,
         });
       } else if (!aiStopRequestedRef.current) {
+        const cloudNote =
+          cloudSavedCount > 0
+            ? ' क्लाउड (Firestore) में भी स्थायी रूप से सुरक्षित!'
+            : cloudNeedsAuth
+            ? ' (स्थायी क्लाउड बैकअप के लिए Admin Login करें।)'
+            : '';
         setAiNotice({
           kind: 'ok',
           text:
             totalAddedNow > 0
-              ? `तेज़ समानांतर AI मोड ने ${totalAddedNow} नए परीक्षा-पैटर्न वन-लाइनर प्रश्न-उत्तर जोड़े और सुरक्षित किए।`
+              ? `तेज़ समानांतर AI मोड ने ${totalAddedNow} नए परीक्षा-पैटर्न वन-लाइनर प्रश्न-उत्तर जोड़े।${cloudNote}`
               : 'चयनित सेक्शन पहले से ही 300/300 AI अतिरिक्त प्रश्नों के लक्ष्य तक पहुँच चुके हैं।',
         });
       }
@@ -1109,7 +1220,7 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                   pubMessage.kind === 'ok' ? 'text-[#15803D]' : 'text-[#B91C1C]'
                 }`}
               >
-                {pubMessage.text}
+                {safeText(pubMessage.text)}
               </span>
             )}
           </div>
@@ -1464,7 +1575,7 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                   : 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E3A8A]'
               }`}
             >
-              <span>{exportNotice.text}</span>
+              <span>{safeText(exportNotice.text)}</span>
               <button
                 type="button"
                 onClick={() => setExportNotice(null)}
@@ -1478,7 +1589,7 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
           {selectedBookId === 'bihar-special' && (syncNotice || biharLiveUpdates.lastSyncedAt) && (
             <div className="no-print flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-[11px] font-semibold text-[#92400E]">
               <span>
-                {syncNotice ||
+                {safeText(syncNotice) ||
                   `ऑटो-अपडेट सक्रिय: ${bsBook.questions.length} मुख्य प्रश्न${
                     liveBiharQuestions.length > 0 ? ` + ${liveBiharQuestions.length} ताज़ा लाइव नियम अपडेट (सेक्शन H)` : ''
                   }`}
@@ -1494,7 +1605,7 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
           {selectedBookId === 'current-affairs' && (
             <div className="no-print flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-[#F0FDFA] border border-[#5EEAD4] text-[11px] font-semibold text-[#115E59]">
               <span>
-                {caSyncNotice ||
+                {safeText(caSyncNotice) ||
                   `रोलिंग 18-माह विंडो सक्रिय (${caWindow.rangeLabelHi}): ${caBook.questions.length} संकलित प्रश्न${
                     liveCurrentAffairsQuestions.length > 0
                       ? ` + ${liveCurrentAffairsQuestions.length} ताज़ा लाइव अपडेट (सेक्शन H)`
@@ -1689,7 +1800,10 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                     {activeAiCount > 0 && (
                       <button
                         type="button"
-                        onClick={() => setShowAiOnly((v) => !v)}
+                        onClick={() => {
+                          setShowAiOnly((v) => !v);
+                          setVisibleLimit(200);
+                        }}
                         className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-colors cursor-pointer ${
                           showAiOnly
                             ? 'bg-[#14532D] text-white border-[#14532D]'
@@ -1697,6 +1811,19 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                         }`}
                       >
                         {showAiOnly ? `केवल AI चालू (${activeAiCount})` : `AI प्रश्न देखें (${activeAiCount})`}
+                      </button>
+                    )}
+
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        disabled={isSyncingAiCloud || isGeneratingAi}
+                        onClick={() => void handleSyncAiToCloud(false)}
+                        title="सभी AI प्रश्नों को स्थायी क्लाउड (Firestore) से सिंक करें"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold bg-white text-[#1E3A8A] border border-[#BFDBFE] hover:bg-[#EFF6FF] rounded-lg disabled:opacity-60 cursor-pointer"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${isSyncingAiCloud ? 'animate-spin' : ''}`} />
+                        <span>{isSyncingAiCloud ? 'सिंक...' : 'क्लाउड सिंक'}</span>
                       </button>
                     )}
 
@@ -1757,14 +1884,28 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                         : 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
                     }`}
                   >
-                    <span>{aiNotice.text}</span>
-                    <button
-                      type="button"
-                      onClick={() => setAiNotice(null)}
-                      className="underline font-bold cursor-pointer"
-                    >
-                      बंद करें
-                    </button>
+                    <span>{coerceSafeErrorString(aiNotice.text, 'AI सूचना लोड करने में समस्या आई।')}</span>
+                    <div className="flex items-center gap-3">
+                      {activeAiCount > 0 && !showAiOnly && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAiOnly(true);
+                            setVisibleLimit(200);
+                          }}
+                          className="underline font-extrabold text-[#14532D] cursor-pointer"
+                        >
+                          अभी AI प्रश्न देखें ({activeAiCount})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setAiNotice(null)}
+                        className="underline font-bold cursor-pointer"
+                      >
+                        बंद करें
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1846,7 +1987,7 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                                   : 'bg-[#F0FDF4] border-[#BBF7D0] text-[#166534]'
                               }`}
                             >
-                              {item.tag}
+                              {safeText(item.tag)}
                             </span>
                           )}
                           {selectedBookId === 'current-affairs' && item.publishedAt && (
@@ -1884,7 +2025,7 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                       </div>
 
                       <h3 className="text-sm font-bold text-[#1C1917] leading-snug">
-                        {item.question}
+                        {safeText(item.question)}
                       </h3>
 
                       {isRevealed ? (
@@ -1897,7 +2038,7 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                             }`}
                           >
                             <span className="font-extrabold">उत्तर: </span>
-                            {item.answer}
+                            {safeText(item.answer)}
                           </div>
                           {item.sourceUrl && (
                             <a

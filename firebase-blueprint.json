@@ -407,6 +407,34 @@
         "updatedBy": { "type": "string", "maxLength": 128 }
       },
       "required": ["staffId", "staffCode", "saltHex", "hashHex", "isReset", "updatedAtMs", "updatedAt", "updatedBy"]
+    },
+    "GsGkAiSection": {
+      "title": "GsGkAiSection",
+      "description": "Permanently stored AI-generated competitive exam one-liner Q&A bank for one GS/GK book section",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string", "enum": ["bihar-special", "mahesh-barnwal", "lucent", "current-affairs"] },
+        "section": { "type": "string", "enum": ["A", "B", "C", "D", "E", "F", "G", "H"] },
+        "questionCount": { "type": "number" },
+        "payloadJson": { "type": "string", "minLength": 2, "maxLength": 650000 },
+        "updatedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["bookId", "section", "questionCount", "payloadJson", "updatedAtMs", "updatedAt", "updatedBy"]
+    },
+    "GsGkAiMeta": {
+      "title": "GsGkAiMeta",
+      "description": "Compact summary counts document for all GS/GK AI sections to avoid downloading full payloads on mount",
+      "type": "object",
+      "properties": {
+        "countsJson": { "type": "string", "minLength": 2, "maxLength": 8000 },
+        "grandTotal": { "type": "number" },
+        "updatedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["countsJson", "grandTotal", "updatedAtMs", "updatedAt", "updatedBy"]
     }
   },
   "firestore": {
@@ -485,6 +513,14 @@
     "/staff_credentials/{staffId}": {
       "schema": { "$ref": "#/entities/StaffCredential" },
       "description": "Non-listable salted PBKDF2-SHA256 staff password hashes for cross-device login after Admin approval or reset"
+    },
+    "/gsgk_ai_sections/{docId}": {
+      "schema": { "$ref": "#/entities/GsGkAiSection" },
+      "description": "Publicly readable, Admin-managed permanent Firestore store for AI-generated GS/GK one-liner Q&A per book section"
+    },
+    "/gsgk_ai_meta/{metaId}": {
+      "schema": { "$ref": "#/entities/GsGkAiMeta" },
+      "description": "Compact summary counts for GS/GK AI question bank"
     }
   }
 }

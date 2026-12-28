@@ -302,21 +302,42 @@ function extractJsonArray(rawText: string): RawAiQuestion[] {
   return [];
 }
 
+function extractErrText(err: any): string {
+  if (!err) return "Unknown Gemini API error";
+  if (typeof err === "string") return err;
+  if (typeof err.message === "string" && err.message.trim()) return err.message;
+  if (err.error && typeof err.error === "object" && typeof err.error.message === "string") {
+    return err.error.message;
+  }
+  if (typeof err.error === "string") return err.error;
+  try {
+    return JSON.stringify(err);
+  } catch {
+    return "Unknown Gemini API error";
+  }
+}
+
 function isDailyQuotaError(err: any): boolean {
-  const msg = String(err?.message || "").toLowerCase();
+  const msg = extractErrText(err).toLowerCase();
   return msg.includes("per day") || msg.includes("daily");
 }
 
 function isQuotaError(err: any): boolean {
-  const status = Number(err?.status || err?.code || 0);
-  const msg = String(err?.message || "").toLowerCase();
-  return status === 429 || msg.includes("resource_exhausted") || msg.includes("quota") || msg.includes("rate limit");
+  const status = Number(err?.status || err?.statusCode || err?.code || 0);
+  const msg = extractErrText(err).toLowerCase();
+  return (
+    status === 429 ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("too_many_requests") ||
+    msg.includes("quota") ||
+    msg.includes("rate limit")
+  );
 }
 
 function isRetryableUpstreamError(err: any): boolean {
   if (isDailyQuotaError(err)) return false;
-  const status = Number(err?.status || err?.code || 0);
-  const msg = String(err?.message || "").toLowerCase();
+  const status = Number(err?.status || err?.statusCode || err?.code || 0);
+  const msg = extractErrText(err).toLowerCase();
   return (
     status === 429 ||
     status === 500 ||
@@ -329,8 +350,8 @@ function isRetryableUpstreamError(err: any): boolean {
 }
 
 function formatFriendlyGeminiError(err: any): { status: number; message: string } {
-  const rawStatus = Number(err?.status || err?.code || 0);
-  const msg = String(err?.message || "Unknown Gemini API error");
+  const rawStatus = Number(err?.status || err?.statusCode || err?.code || 0);
+  const msg = extractErrText(err);
   const lower = msg.toLowerCase();
 
   if (

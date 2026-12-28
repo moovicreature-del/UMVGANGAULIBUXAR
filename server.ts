@@ -1735,13 +1735,21 @@ app.post("/api/gsgk/ai-generate", async (req, res) => {
       existingQuestionsSample,
     });
     if (!result.ok) {
-      return res.status(result.status).json({ ok: false, error: result.error });
+      const errMsg =
+        typeof result.error === "string" && result.error.trim()
+          ? result.error.trim()
+          : "AI प्रश्न जनरेट करने में त्रुटि हुई।";
+      return res.status(result.status).json({ ok: false, error: errMsg });
     }
     return res.json(result);
   } catch (err: any) {
+    const errMsg =
+      typeof err?.message === "string" && err.message.trim()
+        ? err.message.trim()
+        : "AI प्रश्न जनरेट करने में त्रुटि हुई।";
     return res.status(500).json({
       ok: false,
-      error: err?.message || "AI प्रश्न जनरेट करने में त्रुटि हुई।",
+      error: errMsg,
     });
   }
 });
