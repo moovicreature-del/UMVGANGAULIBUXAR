@@ -6,6 +6,16 @@ import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
+import {
+  GSGK_AI_CAP_PER_SECTION,
+  checkAiRateLimit,
+  clearAiBank,
+  generateAndStoreAiQuestions,
+  getAiBankItems,
+  getAiBankSummary,
+  isValidBookId,
+  isValidSectionForBook,
+} from "./server/gsGkAiService";
 
 dotenv.config();
 
@@ -531,7 +541,10 @@ function getGenAI() {
   if (!genAI) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (apiKey) {
-      genAI = new GoogleGenAI({ apiKey });
+      genAI = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+      });
     }
   }
   return genAI;
@@ -1648,6 +1661,101 @@ app.get("/api/current-affairs/updates", async (req, res) => {
     lastSyncedAt: now.toISOString(),
     items: [],
   });
+});
+
+// GS/GK AI Extra Competitive Exam Questions (+300 per section via Gemini Interactions API)
+app.get("/api/gsgk/ai-bank/summary", (_req, res) => {
+  res.json({ ok: true, ...getAiBankSummary() });
+});
+
+app.get("/api/gsgk/ai-bank", (req, res) => {
+  const bookIdRaw = String(req.query.bookId || "").trim();
+  const sectionRaw = String(req.query.section || "").trim().toUpperCase();
+  if (!isValidBookId(bookIdRaw)) {
+    return res.status(400).json({ ok: false, error: "Invalid bookId." });
+  }
+  const section =
+    sectionRaw && isValidSectionForBook(bookIdRaw, sectionRaw)
+      ? sectionRaw
+      : undefined;
+  const data = getAiBankItems(bookIdRaw, section);
+  return res.json({
+    ok: true,
+    bookId: bookIdRaw,
+    section: section || "ALL",
+    capPerSection: GSGK_AI_CAP_PER_SECTION,
+    ...data,
+  });
+});
+
+app.post("/api/gsgk/ai-generate", async (req, res) => {
+  const clientIp = String(
+    req.headers["x-forwarded-for"] || req.socket.remoteAddress || "local"
+  )
+    .split(",")[0]
+    .trim();
+  if (!checkAiRateLimit(clientIp)) {
+    return res.status(429).json({
+      ok: false,
+      error: "कृपया 1 मिनट में बहुत अधिक अनुरोध न भेजें। थोड़ी देर बाद पुनः प्रयास करें।",
+    });
+  }
+
+  const bookIdRaw = String(req.body?.bookId || "").trim();
+  const sectionRaw = String(req.body?.section || "").trim().toUpperCase();
+  if (!isValidBookId(bookIdRaw)) {
+    return res.status(400).json({ ok: false, error: "Invalid bookId." });
+  }
+  if (!isValidSectionForBook(bookIdRaw, sectionRaw)) {
+    return res.status(400).json({ ok: false, error: "Invalid section for selected book." });
+  }
+
+  const bookTitleHi = String(req.body?.bookTitleHi || bookIdRaw).trim().slice(0, 140);
+  const sectionTitleHi = String(req.body?.sectionTitleHi || sectionRaw).trim().slice(0, 120);
+  const sectionDescHi = String(req.body?.sectionDescHi || "").trim().slice(0, 240);
+  const examTarget = String(req.body?.examTarget || "").trim().slice(0, 140);
+  const rawCount = Number(req.body?.count);
+  const count = Number.isFinite(rawCount) ? Math.max(5, Math.min(60, Math.round(rawCount))) : 50;
+  const rawBatchIndex = Number(req.body?.batchIndex);
+  const batchIndex = Number.isFinite(rawBatchIndex) && rawBatchIndex > 0 ? Math.round(rawBatchIndex) : undefined;
+  const existingQuestionsSample = Array.isArray(req.body?.existingQuestionsSample)
+    ? req.body.existingQuestionsSample.slice(0, 25).map((q: unknown) => String(q || "").slice(0, 120))
+    : [];
+
+  try {
+    const result = await generateAndStoreAiQuestions({
+      bookId: bookIdRaw,
+      bookTitleHi,
+      section: sectionRaw,
+      sectionTitleHi,
+      sectionDescHi,
+      count,
+      batchIndex,
+      examTarget,
+      existingQuestionsSample,
+    });
+    if (!result.ok) {
+      return res.status(result.status).json({ ok: false, error: result.error });
+    }
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({
+      ok: false,
+      error: err?.message || "AI प्रश्न जनरेट करने में त्रुटि हुई।",
+    });
+  }
+});
+
+app.delete("/api/gsgk/ai-bank", requireAdminAuth, (req, res) => {
+  const bookIdRaw = String(req.query.bookId || "").trim();
+  const sectionRaw = String(req.query.section || "").trim().toUpperCase();
+  const bookId = bookIdRaw && isValidBookId(bookIdRaw) ? bookIdRaw : undefined;
+  const section =
+    bookId && sectionRaw && isValidSectionForBook(bookId, sectionRaw)
+      ? sectionRaw
+      : undefined;
+  const summary = clearAiBank(bookId, section);
+  res.json({ ok: true, ...summary });
 });
 
 // AI Chat endpoint

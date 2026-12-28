@@ -43,6 +43,8 @@ export interface GsGkQuestion {
   sourceUrl?: string;
   publishedAt?: string;
   isAutoUpdate?: boolean;
+  isAiGenerated?: boolean;
+  aiBatchFocus?: string;
 }
 
 export interface GsGkSectionMeta {

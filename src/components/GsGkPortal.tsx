@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -15,8 +15,18 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Square,
   Upload,
 } from 'lucide-react';
+import {
+  GSGK_AI_BATCH_SIZE,
+  GSGK_AI_CONCURRENCY,
+  GSGK_AI_TARGET_PER_SECTION,
+  fetchAiBankBookItems,
+  fetchAiBankSummary,
+  generateAiExamBatch,
+  type GsGkAiBankSummary,
+} from '../utils/gsGkAiClient';
 import {
   downloadGsGkQuestionsPdf,
   type GsGkExportOptions,
@@ -189,6 +199,45 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
     null
   );
 
+  // AI Exam-Pattern Extra Questions (+300 per section via server-side Gemini Interactions API)
+  const [aiSummary, setAiSummary] = useState<GsGkAiBankSummary | null>(null);
+  const [aiItemsByBook, setAiItemsByBook] = useState<Partial<Record<GsGkBookId, GsGkQuestion[]>>>({});
+  const [showAiOnly, setShowAiOnly] = useState(false);
+  const [aiExamTarget, setAiExamTarget] = useState('BPSC / TRE / BSSC / SSC / Railway');
+  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [aiRunLabel, setAiRunLabel] = useState('');
+  const [aiNotice, setAiNotice] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
+  const aiControllersRef = useRef<Set<AbortController>>(new Set());
+  const aiStopRequestedRef = useRef(false);
+
+  const loadAiBook = async (bookId: GsGkBookId) => {
+    const res = await fetchAiBankBookItems(bookId);
+    if (!res) return;
+    setAiItemsByBook((prev) => ({ ...prev, [bookId]: res.items }));
+    setAiSummary((prev) => {
+      const counts = prev
+        ? { ...prev.counts, [bookId]: res.counts }
+        : ({
+            'bihar-special': {},
+            'mahesh-barnwal': {},
+            lucent: {},
+            'current-affairs': {},
+            [bookId]: res.counts,
+          } as Record<GsGkBookId, Record<string, number>>);
+      let grandTotal = 0;
+      (Object.values(counts) as Array<Record<string, number>>).forEach((secMap) => {
+        Object.values(secMap || {}).forEach((n) => {
+          grandTotal += Number(n) || 0;
+        });
+      });
+      return {
+        capPerSection: prev?.capPerSection || GSGK_AI_TARGET_PER_SECTION,
+        counts,
+        grandTotal,
+      };
+    });
+  };
+
   const syncBiharUpdates = async (force = false) => {
     setIsSyncingUpdates(true);
     try {
@@ -307,6 +356,24 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
     ) {
       void syncCurrentAffairsUpdates(false);
     }
+    // Load AI extra question bank summary counts on mount
+    void fetchAiBankSummary().then((s) => {
+      if (s) setAiSummary(s);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (selectedBookId) {
+      void loadAiBook(selectedBookId);
+    }
+  }, [selectedBookId]);
+
+  useEffect(() => {
+    return () => {
+      aiStopRequestedRef.current = true;
+      aiControllersRef.current.forEach((ctrl) => ctrl.abort());
+      aiControllersRef.current.clear();
+    };
   }, []);
 
   useEffect(() => {
@@ -332,30 +399,46 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
     [caLiveUpdates.items]
   );
 
+  const getBookAiTotal = (bookId: GsGkBookId): number => {
+    const secMap = aiSummary?.counts?.[bookId] as Record<string, number> | undefined;
+    if (!secMap) return (aiItemsByBook[bookId] || []).length;
+    return Object.values(secMap).reduce<number>((sum, n) => sum + (Number(n) || 0), 0);
+  };
+
   const activeBook = useMemo(() => {
     if (!selectedBookId) return null;
     const base = store.books[selectedBookId];
+    const aiExtraRaw = aiItemsByBook[selectedBookId] || [];
+    const aiExtra =
+      selectedBookId === 'current-affairs'
+        ? filterCurrentAffairsToLast18Months(aiExtraRaw).kept
+        : aiExtraRaw;
+
+    let combined = base.questions;
     if (selectedBookId === 'bihar-special' && liveBiharQuestions.length > 0) {
-      const existingIds = new Set(base.questions.map((q) => q.id));
+      const existingIds = new Set(combined.map((q) => q.id));
       const freshLive = liveBiharQuestions.filter((q) => !existingIds.has(q.id));
-      if (freshLive.length > 0) {
-        return {
-          ...base,
-          questions: [...base.questions, ...freshLive],
-        };
-      }
+      if (freshLive.length > 0) combined = [...combined, ...freshLive];
     }
     if (selectedBookId === 'current-affairs') {
-      const { kept } = filterCurrentAffairsToLast18Months(base.questions);
+      const { kept } = filterCurrentAffairsToLast18Months(combined);
       const existingIds = new Set(kept.map((q) => q.id));
       const freshLive = liveCurrentAffairsQuestions.filter((q) => !existingIds.has(q.id));
-      return {
-        ...base,
-        questions: freshLive.length > 0 ? [...kept, ...freshLive] : kept,
-      };
+      combined = freshLive.length > 0 ? [...kept, ...freshLive] : kept;
     }
-    return base;
-  }, [selectedBookId, store.books, liveBiharQuestions, liveCurrentAffairsQuestions]);
+    if (aiExtra.length > 0) {
+      const existingIds = new Set(combined.map((q) => q.id));
+      const freshAi = aiExtra.filter((q) => !existingIds.has(q.id));
+      if (freshAi.length > 0) combined = [...combined, ...freshAi];
+    }
+    return combined === base.questions ? base : { ...base, questions: combined };
+  }, [
+    selectedBookId,
+    store.books,
+    liveBiharQuestions,
+    liveCurrentAffairsQuestions,
+    aiItemsByBook,
+  ]);
 
   const sectionCounts = useMemo(() => {
     const counts: Record<GsGkSectionCode, number> = {
@@ -419,6 +502,7 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
         if (yr < eraBounds[0] || yr > eraBounds[1]) return false;
       }
       if (showBookmarksOnly && !bookmarks.includes(item.id)) return false;
+      if (showAiOnly && !item.isAiGenerated) return false;
       if (!qLower) return true;
       return (
         item.question.toLowerCase().includes(qLower) ||
@@ -433,8 +517,18 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
     historyEraFilter,
     searchQuery,
     showBookmarksOnly,
+    showAiOnly,
     bookmarks,
   ]);
+
+  const activeAiCount = useMemo(() => {
+    if (!activeBook) return 0;
+    return activeBook.questions.filter(
+      (q) =>
+        Boolean(q.isAiGenerated) &&
+        (selectedSection === 'ALL' || q.section === selectedSection)
+    ).length;
+  }, [activeBook, selectedSection]);
 
   const visibleQuestions = useMemo(
     () => filteredQuestions.slice(0, visibleLimit),
@@ -443,7 +537,14 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
 
   useEffect(() => {
     setVisibleLimit(120);
-  }, [selectedBookId, selectedSection, historyEraFilter, searchQuery, showBookmarksOnly]);
+  }, [
+    selectedBookId,
+    selectedSection,
+    historyEraFilter,
+    searchQuery,
+    showBookmarksOnly,
+    showAiOnly,
+  ]);
 
   const toggleBookmark = (id: string) => {
     setBookmarks((prev) =>
@@ -473,13 +574,238 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
     window.setTimeout(() => setCopiedId(null), 1800);
   };
 
+  const handleStopAiGeneration = () => {
+    aiStopRequestedRef.current = true;
+    aiControllersRef.current.forEach((ctrl) => ctrl.abort());
+    aiControllersRef.current.clear();
+    setAiRunLabel('');
+    setAiNotice({ kind: 'info', text: 'AI प्रश्न जोड़ने की प्रक्रिया रोक दी गई। अब तक जोड़े गए प्रश्न सुरक्षित हैं।' });
+  };
+
+  const handleGenerateAi = async (mode: 'single-batch' | 'fill-300') => {
+    if (!activeBook || !selectedBookId || isGeneratingAi) return;
+    const bookId = selectedBookId;
+    const targetSections =
+      selectedSection === 'ALL'
+        ? activeBook.sections
+        : activeBook.sections.filter((s) => s.code === selectedSection);
+    if (targetSections.length === 0) return;
+
+    aiStopRequestedRef.current = false;
+    setIsGeneratingAi(true);
+    setAiNotice(null);
+
+    const cap = GSGK_AI_TARGET_PER_SECTION;
+    let totalAddedNow = 0;
+    let encounteredError = '';
+    const sectionCountMap = new Map<GsGkSectionCode, number>();
+    const sampleBySection = new Map<GsGkSectionCode, string[]>();
+
+    for (const secMeta of targetSections) {
+      const existingAiLen = (aiItemsByBook[bookId] || []).filter(
+        (q) => q.section === secMeta.code
+      ).length;
+      sectionCountMap.set(secMeta.code, existingAiLen);
+      sampleBySection.set(
+        secMeta.code,
+        activeBook.questions
+          .filter((q) => q.section === secMeta.code)
+          .slice(-20)
+          .map((q) => q.question)
+      );
+    }
+
+    const applyNewItems = (
+      secCode: GsGkSectionCode,
+      newItems: GsGkQuestion[],
+      reportedTotal: number
+    ) => {
+      totalAddedNow += newItems.length;
+      sectionCountMap.set(secCode, reportedTotal);
+      setAiItemsByBook((prev) => {
+        const prevArr = prev[bookId] || [];
+        const prevIds = new Set(prevArr.map((x) => x.id));
+        const fresh = newItems.filter((x) => !prevIds.has(x.id));
+        return { ...prev, [bookId]: [...prevArr, ...fresh] };
+      });
+      setAiSummary((prev) => {
+        const nextSecCounts = {
+          ...(prev?.counts?.[bookId] || {}),
+          [secCode]: reportedTotal,
+        };
+        const nextCounts = {
+          ...(prev?.counts || {
+            'bihar-special': {},
+            'mahesh-barnwal': {},
+            lucent: {},
+            'current-affairs': {},
+          }),
+          [bookId]: nextSecCounts,
+        };
+        let grandTotal = 0;
+        (Object.values(nextCounts) as Array<Record<string, number>>).forEach((m) => {
+          Object.values(m || {}).forEach((n) => {
+            grandTotal += Number(n) || 0;
+          });
+        });
+        return { capPerSection: cap, counts: nextCounts, grandTotal };
+      });
+    };
+
+    type BatchTask = {
+      secMeta: (typeof targetSections)[number];
+      batchCount: number;
+      batchIndex: number;
+    };
+
+    const runWave = async (tasks: BatchTask[], waveLabel: string) => {
+      let nextIdx = 0;
+      let activeWorkers = 0;
+      const workerCount = Math.min(GSGK_AI_CONCURRENCY, tasks.length);
+
+      const updateStatus = (lastSec?: string) => {
+        const doneSum = Array.from(sectionCountMap.values()).reduce((a, b) => a + b, 0);
+        const goalSum = targetSections.length * cap;
+        setAiRunLabel(
+          `${activeWorkers}× तेज़ समानांतर मोड (${waveLabel})${lastSec ? ` • सेक्शन ${lastSec}` : ''} • ${doneSum}/${goalSum} (+${totalAddedNow} नए जोड़े गए)...`
+        );
+      };
+
+      const runWorker = async () => {
+        while (!aiStopRequestedRef.current) {
+          const i = nextIdx++;
+          if (i >= tasks.length) return;
+          const task = tasks[i];
+          const curCount = sectionCountMap.get(task.secMeta.code) || 0;
+          if (curCount >= cap) continue;
+
+          const countToAsk = Math.min(task.batchCount, cap - curCount);
+          const controller = new AbortController();
+          aiControllersRef.current.add(controller);
+          activeWorkers += 1;
+          updateStatus(task.secMeta.code);
+
+          try {
+            const res = await generateAiExamBatch({
+              bookId,
+              bookTitleHi: activeBook.titleHi,
+              section: task.secMeta.code,
+              sectionTitleHi: task.secMeta.titleHi,
+              sectionDescHi: task.secMeta.descriptionHi,
+              count: countToAsk,
+              batchIndex: task.batchIndex,
+              examTarget: aiExamTarget,
+              existingQuestionsSample: sampleBySection.get(task.secMeta.code) || [],
+              signal: controller.signal,
+            });
+
+            if (!res.ok) {
+              if (res.error === 'ABORTED') {
+                aiStopRequestedRef.current = true;
+                return;
+              }
+              encounteredError = res.error || 'AI प्रश्न जनरेट नहीं हो सके।';
+              aiStopRequestedRef.current = true;
+              aiControllersRef.current.forEach((ctrl) => ctrl.abort());
+              return;
+            }
+
+            if (res.alreadyFull) {
+              sectionCountMap.set(task.secMeta.code, cap);
+              continue;
+            }
+
+            const newItems = Array.isArray(res.items) ? res.items : [];
+            if (newItems.length > 0) {
+              const latestTotal =
+                Number(res.totalInSection) ||
+                (sectionCountMap.get(task.secMeta.code) || 0) + newItems.length;
+              applyNewItems(task.secMeta.code, newItems, latestTotal);
+            }
+          } finally {
+            aiControllersRef.current.delete(controller);
+            activeWorkers -= 1;
+            updateStatus(task.secMeta.code);
+          }
+        }
+      };
+
+      await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+    };
+
+    try {
+      const maxWaves = mode === 'single-batch' ? 1 : 3;
+      for (let wave = 0; wave < maxWaves; wave++) {
+        if (aiStopRequestedRef.current || encounteredError) break;
+
+        const tasks: BatchTask[] = [];
+        for (const secMeta of targetSections) {
+          const cur = sectionCountMap.get(secMeta.code) || 0;
+          const remaining = cap - cur;
+          if (remaining <= 0) continue;
+
+          if (mode === 'single-batch') {
+            tasks.push({
+              secMeta,
+              batchCount: Math.min(GSGK_AI_BATCH_SIZE, remaining),
+              batchIndex: Math.floor(cur / GSGK_AI_BATCH_SIZE) + 1,
+            });
+          } else {
+            const batchesNeeded = Math.ceil(remaining / GSGK_AI_BATCH_SIZE);
+            const startIdx = Math.floor(cur / GSGK_AI_BATCH_SIZE) + 1 + wave * 6;
+            for (let b = 0; b < batchesNeeded; b++) {
+              tasks.push({
+                secMeta,
+                batchCount: Math.min(
+                  GSGK_AI_BATCH_SIZE,
+                  remaining - b * GSGK_AI_BATCH_SIZE
+                ),
+                batchIndex: startIdx + b,
+              });
+            }
+          }
+        }
+
+        if (tasks.length === 0) break;
+        const addedBeforeWave = totalAddedNow;
+        await runWave(tasks, wave === 0 ? 'बैच 1' : `पूरा करने का चरण ${wave + 1}`);
+        if (mode === 'fill-300' && totalAddedNow === addedBeforeWave) break;
+      }
+
+      if (encounteredError) {
+        setAiNotice({
+          kind: 'err',
+          text:
+            totalAddedNow > 0
+              ? `${totalAddedNow} प्रश्न जोड़े गए, फिर त्रुटि आई: ${encounteredError}`
+              : encounteredError,
+        });
+      } else if (!aiStopRequestedRef.current) {
+        setAiNotice({
+          kind: 'ok',
+          text:
+            totalAddedNow > 0
+              ? `तेज़ समानांतर AI मोड ने ${totalAddedNow} नए परीक्षा-पैटर्न वन-लाइनर प्रश्न-उत्तर जोड़े और सुरक्षित किए।`
+              : 'चयनित सेक्शन पहले से ही 300/300 AI अतिरिक्त प्रश्नों के लक्ष्य तक पहुँच चुके हैं।',
+        });
+      }
+    } finally {
+      aiControllersRef.current.clear();
+      setIsGeneratingAi(false);
+      setAiRunLabel('');
+    }
+  };
+
   const handleOpenBook = (bookId: GsGkBookId) => {
+    if (isGeneratingAi) handleStopAiGeneration();
     setSelectedBookId(bookId);
     setSelectedSection(bookId === 'bihar-special' || bookId === 'current-affairs' ? 'ALL' : 'A');
     setHistoryEraFilter('ALL');
     setVisibleLimit(120);
     setSearchQuery('');
     setShowBookmarksOnly(false);
+    setShowAiOnly(false);
+    setAiNotice(null);
     setRevealedIds({});
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -835,7 +1161,10 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
 
               <div className="pt-3 border-t border-[#E5E0D8] flex items-center justify-between text-xs font-bold text-[#B45309]">
                 <span>बिहार विशेष पढ़ें →</span>
-                <span>{bsBook.questions.length} Q&amp;A</span>
+                <span>
+                  {bsBook.questions.length + getBookAiTotal('bihar-special')} Q&amp;A
+                  {getBookAiTotal('bihar-special') > 0 ? ` (+${getBookAiTotal('bihar-special')} AI)` : ''}
+                </span>
               </div>
             </button>
 
@@ -880,7 +1209,10 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
 
               <div className="pt-3 border-t border-[#E5E0D8] flex items-center justify-between text-xs font-bold text-[#15803D]">
                 <span>खोलने के लिए क्लिक करें (A–G विषय) →</span>
-                <span>{mbBook.questions.length} Q&amp;A</span>
+                <span>
+                  {mbBook.questions.length + getBookAiTotal('mahesh-barnwal')} Q&amp;A
+                  {getBookAiTotal('mahesh-barnwal') > 0 ? ` (+${getBookAiTotal('mahesh-barnwal')} AI)` : ''}
+                </span>
               </div>
             </button>
 
@@ -925,7 +1257,10 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
 
               <div className="pt-3 border-t border-[#E5E0D8] flex items-center justify-between text-xs font-bold text-[#1E3A8A]">
                 <span>LUCENT पढ़ने के लिए क्लिक करें →</span>
-                <span>{luBook.questions.length} Q&amp;A</span>
+                <span>
+                  {luBook.questions.length + getBookAiTotal('lucent')} Q&amp;A
+                  {getBookAiTotal('lucent') > 0 ? ` (+${getBookAiTotal('lucent')} AI)` : ''}
+                </span>
               </div>
             </button>
 
@@ -970,7 +1305,10 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
 
               <div className="pt-3 border-t border-[#E5E0D8] flex items-center justify-between text-xs font-bold text-[#0F766E]">
                 <span>करेंट अफेयर्स पढ़ें (ऑटो-अपडेट) →</span>
-                <span>{caBook.questions.length + liveCurrentAffairsQuestions.length} Q&amp;A</span>
+                <span>
+                  {caBook.questions.length + liveCurrentAffairsQuestions.length + getBookAiTotal('current-affairs')} Q&amp;A
+                  {getBookAiTotal('current-affairs') > 0 ? ` (+${getBookAiTotal('current-affairs')} AI)` : ''}
+                </span>
               </div>
             </button>
           </div>
@@ -1193,6 +1531,7 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                   onClick={() => {
                     setSelectedSection(sec.code);
                     setHistoryEraFilter('ALL');
+                    setShowAiOnly(false);
                   }}
                   className={`p-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
                     active
@@ -1240,7 +1579,10 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
             })}
             <button
               type="button"
-              onClick={() => setSelectedSection('ALL')}
+              onClick={() => {
+                setSelectedSection('ALL');
+                setShowAiOnly(false);
+              }}
               className={`p-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
                 selectedSection === 'ALL'
                   ? 'bg-[#0F766E] border-[#0F766E] text-white shadow-sm'
@@ -1276,7 +1618,10 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
               </h2>
               <p className="text-xs text-[#57534E]">
                 {activeSectionMeta ? activeSectionMeta.descriptionHi : activeBook.subtitleHi}
-                {searchQuery.trim() || showBookmarksOnly || (isHistorySectionView && historyEraFilter !== 'ALL')
+                {searchQuery.trim() ||
+                showBookmarksOnly ||
+                showAiOnly ||
+                (isHistorySectionView && historyEraFilter !== 'ALL')
                   ? ` • दिखाई दे रहे हैं: ${filteredQuestions.length}`
                   : ''}
               </p>
@@ -1292,6 +1637,139 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
               />
             </div>
           </div>
+
+          {/* AI Exam-Pattern Extra Questions (+300 per section) Booster Panel */}
+          {(() => {
+            const targetTotal =
+              selectedSection === 'ALL'
+                ? activeBook.sections.length * GSGK_AI_TARGET_PER_SECTION
+                : GSGK_AI_TARGET_PER_SECTION;
+            const pct = Math.min(100, Math.round((activeAiCount / Math.max(1, targetTotal)) * 100));
+            const isFull = activeAiCount >= targetTotal;
+            return (
+              <div className="no-print bg-[#F0FDF4] border border-[#86EFAC] rounded-xl p-3.5 sm:p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#14532D] text-[#FEF08A] flex items-center justify-center shrink-0 mt-0.5">
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs sm:text-sm font-bold text-[#14532D]">
+                          AI परीक्षा-पैटर्न अतिरिक्त प्रश्न (+300 प्रति सेक्शन)
+                        </span>
+                        <span className="text-[11px] font-extrabold font-mono-tabular px-2 py-0.5 rounded bg-white border border-[#86EFAC] text-[#15803D]">
+                          {activeAiCount} / {targetTotal}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#166534] mt-0.5">
+                        {isGeneratingAi && aiRunLabel
+                          ? aiRunLabel
+                          : selectedSection === 'ALL'
+                          ? `इस पुस्तक के सभी ${activeBook.sections.length} सेक्शन में AI की मदद से 300-300 नवीनतम पैटर्न प्रश्न जोड़ें।`
+                          : `सेक्शन ${selectedSection} के लिए आधुनिक प्रतियोगी परीक्षा पैटर्न (2025–2027) पर आधारित अतिरिक्त 300 महत्वपूर्ण प्रश्न जोड़ें।`}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={aiExamTarget}
+                      disabled={isGeneratingAi}
+                      onChange={(e) => setAiExamTarget(e.target.value)}
+                      aria-label="प्रतियोगी परीक्षा पैटर्न चुनें"
+                      className="px-2.5 py-1.5 text-[11px] font-semibold bg-white border border-[#86EFAC] rounded-lg text-[#14532D] disabled:opacity-60"
+                    >
+                      <option value="BPSC / TRE / BSSC / SSC / Railway">सभी मुख्य परीक्षाएँ (BPSC/SSC/Railway)</option>
+                      <option value="BPSC CCE, BPSC TRE 3.0/4.0, BSSC, Bihar SI">बिहार परीक्षाएँ (BPSC / TRE / BSSC / SI)</option>
+                      <option value="SSC CGL, CHSL, CPO, Railway NTPC, Group D">केंद्रीय परीक्षाएँ (SSC / Railway)</option>
+                      <option value="UPPSC, State PCS, CTET/STET, Police Exams">UPPSC / राज्य PCS / शिक्षक भर्ती</option>
+                    </select>
+
+                    {activeAiCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAiOnly((v) => !v)}
+                        className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg border transition-colors cursor-pointer ${
+                          showAiOnly
+                            ? 'bg-[#14532D] text-white border-[#14532D]'
+                            : 'bg-white text-[#14532D] border-[#86EFAC] hover:bg-[#DCFCE7]'
+                        }`}
+                      >
+                        {showAiOnly ? `केवल AI चालू (${activeAiCount})` : `AI प्रश्न देखें (${activeAiCount})`}
+                      </button>
+                    )}
+
+                    {isGeneratingAi ? (
+                      <button
+                        type="button"
+                        onClick={handleStopAiGeneration}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-[#991B1B] bg-[#FEF2F2] border border-[#FCA5A5] hover:bg-[#FEE2E2] rounded-lg transition-colors cursor-pointer"
+                      >
+                        <Square className="w-3 h-3 fill-current" />
+                        <span>रोकें</span>
+                      </button>
+                    ) : (
+                      !isFull && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void handleGenerateAi('single-batch')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-[#14532D] bg-white border border-[#15803D] hover:bg-[#DCFCE7] rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>
+                              {selectedSection === 'ALL' ? 'सभी में +50' : '+50 AI प्रश्न जोड़ें'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleGenerateAi('fill-300')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-white bg-[#15803D] hover:bg-[#166534] rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>
+                              {selectedSection === 'ALL' ? 'सभी सेक्शन 300-300 करें' : 'पूरे 300 तक जोड़ें'}
+                            </span>
+                          </button>
+                        </>
+                      )
+                    )}
+                  </div>
+                </div>
+
+                <div className="w-full h-1.5 bg-[#DCFCE7] rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      isGeneratingAi ? 'bg-[#0F766E] animate-pulse' : 'bg-[#15803D]'
+                    }`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+
+                {aiNotice && (
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border text-[11px] font-semibold ${
+                      aiNotice.kind === 'ok'
+                        ? 'bg-white border-[#86EFAC] text-[#14532D]'
+                        : aiNotice.kind === 'err'
+                        ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                        : 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
+                    }`}
+                  >
+                    <span>{aiNotice.text}</span>
+                    <button
+                      type="button"
+                      onClick={() => setAiNotice(null)}
+                      className="underline font-bold cursor-pointer"
+                    >
+                      बंद करें
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {isHistorySectionView && (
             <div className="no-print flex flex-wrap items-center gap-2 bg-white border border-[#E5E0D8] rounded-xl px-3.5 py-2.5">
@@ -1361,7 +1839,9 @@ export const GsGkPortal: React.FC<GsGkPortalProps> = ({
                           {item.tag && (
                             <span
                               className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
-                                selectedBookId === 'current-affairs'
+                                item.isAiGenerated
+                                  ? 'bg-[#FEF3C7] border-[#FCD34D] text-[#92400E]'
+                                  : selectedBookId === 'current-affairs'
                                   ? 'bg-[#F0FDFA] border-[#99F6E4] text-[#115E59]'
                                   : 'bg-[#F0FDF4] border-[#BBF7D0] text-[#166534]'
                               }`}
