@@ -691,14 +691,15 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
     e: React.ChangeEvent<HTMLInputElement>,
     cb: (dataUrl: string) => void,
     w = 480,
-    h = 480
+    h = 480,
+    maxDataUrlChars?: number
   ) => {
     const input = e.currentTarget;
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
     try {
-      const compressed = await compressImageFile(file, w, h, 0.78);
+      const compressed = await compressImageFile(file, w, h, 0.78, maxDataUrlChars);
       cb(compressed);
     } catch {
       flagError('Unable to process selected image.');
@@ -2976,8 +2977,9 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                               setErrorBanner('');
                               setOccForm((p) => ({ ...p, photoDataUrl: url }));
                             },
-                            960,
-                            540
+                            1080,
+                            1080,
+                            285000
                           )
                         }
                         className="hidden"
@@ -2988,10 +2990,10 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                         <img
                           src={occForm.photoDataUrl}
                           alt="Preview"
-                          className="w-16 h-10 rounded object-cover border border-[#D6CEBE]"
+                          className="h-14 w-auto max-w-[120px] rounded object-contain border border-[#D6CEBE] bg-white"
                         />
                         <span className="text-[11px] font-semibold text-[#15803D]">
-                          Photo Ready
+                          Photo Ready · पूरा फोटो सुरक्षित
                         </span>
                       </div>
                     )}
@@ -3026,17 +3028,19 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
                     No gallery photos uploaded right now. Use the upload form above to add photos.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="columns-1 sm:columns-2 lg:columns-3 gap-4">
                     {occasions.map((occ) => (
                       <div
                         key={occ.id}
-                        className="bg-white border border-[#E5E0D8] rounded-xl overflow-hidden flex flex-col"
+                        className="break-inside-avoid mb-4 bg-white border border-[#E5E0D8] rounded-xl overflow-hidden flex flex-col"
                       >
-                        <img
-                          src={occ.photoDataUrl}
-                          alt={occ.title}
-                          className="w-full h-40 object-cover bg-[#F5F0E6]"
-                        />
+                        <div className="w-full bg-[#F5F0E6] overflow-hidden">
+                          <img
+                            src={occ.photoDataUrl}
+                            alt={occ.title}
+                            className="block w-full h-auto"
+                          />
+                        </div>
                         <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                           <div>
                             <p className="text-[11px] font-mono-tabular text-[#9A3412] font-semibold">

@@ -2,7 +2,8 @@ export async function compressImageFile(
   file: File,
   maxWidth = 420,
   maxHeight = 420,
-  quality = 0.78
+  quality = 0.78,
+  maxDataUrlChars?: number
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -14,21 +15,47 @@ export async function compressImageFile(
         let { width, height } = img;
         if (width > maxWidth || height > maxHeight) {
           const ratio = Math.min(maxWidth / width, maxHeight / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
         }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
+
+        const renderJpeg = (w: number, h: number, q: number): string => {
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return '';
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          return canvas.toDataURL('image/jpeg', q);
+        };
+
+        let compressed = renderJpeg(width, height, quality);
+        if (!compressed) {
           reject(new Error('Canvas context unavailable.'));
           return;
         }
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-        const compressed = canvas.toDataURL('image/jpeg', quality);
+
+        if (maxDataUrlChars && compressed.length > maxDataUrlChars) {
+          let q = Math.min(quality, 0.74);
+          while (compressed.length > maxDataUrlChars && q >= 0.46) {
+            compressed = renderJpeg(width, height, q);
+            q -= 0.08;
+          }
+          let scale = 0.88;
+          while (compressed.length > maxDataUrlChars && scale >= 0.45) {
+            compressed = renderJpeg(
+              Math.max(320, Math.round(width * scale)),
+              Math.max(320, Math.round(height * scale)),
+              0.68
+            );
+            scale -= 0.1;
+          }
+        }
+
         resolve(compressed);
       };
       img.src = String(reader.result);
