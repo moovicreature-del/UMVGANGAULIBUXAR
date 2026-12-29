@@ -134,22 +134,31 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
     const startParts = h.startDate.split('-');
     const endParts = (h.endDate || h.startDate).split('-');
     if (startParts.length !== 3) return h.startDate;
-    const monthCode = startParts[1];
-    const monthLabel = isHi
-      ? monthNamesHi[monthCode] || monthCode
-      : monthNamesEn[monthCode] || monthCode;
+    const startMonthCode = startParts[1];
+    const startMonthLabel = isHi
+      ? monthNamesHi[startMonthCode] || startMonthCode
+      : monthNamesEn[startMonthCode] || startMonthCode;
     const startDay = startParts[2];
-    const endDay = endParts[2];
     if (!h.endDate || h.endDate === h.startDate) {
-      return `${startDay} ${monthLabel}`;
+      return `${startDay} ${startMonthLabel}`;
     }
-    return `${startDay}–${endDay} ${monthLabel}`;
+    const endMonthCode = endParts[1] || startMonthCode;
+    const endDay = endParts[2] || startDay;
+    if (endMonthCode !== startMonthCode) {
+      const endMonthLabel = isHi
+        ? monthNamesHi[endMonthCode] || endMonthCode
+        : monthNamesEn[endMonthCode] || endMonthCode;
+      return `${startDay} ${startMonthLabel}–${endDay} ${endMonthLabel}`;
+    }
+    return `${startDay}–${endDay} ${startMonthLabel}`;
   };
 
+  const currentYearHolidays = holidays.filter((h) => h.startDate.startsWith('2027'));
+  const homeHolidayPool = currentYearHolidays.length > 0 ? currentYearHolidays : holidays;
   const visibleHomeHolidays =
     holidayMonthFilter === 'ALL'
-      ? holidays
-      : holidays.filter((h) => h.startDate.slice(5, 7) === holidayMonthFilter);
+      ? homeHolidayPool
+      : homeHolidayPool.filter((h) => h.startDate.slice(5, 7) === holidayMonthFilter);
 
   useEffect(() => {
     if (!isAutoSlide || activeStaff.length <= 1) return;
@@ -1062,12 +1071,12 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E0D8] pb-3">
               <div>
                 <h3 className="font-display text-xl font-bold text-[#1C1917]">
-                  {t('Bihar School Holiday Highlights (2026)', 'बिहार विद्यालय अवकाश झलकियाँ (2026)')}
+                  {t('Bihar School Holiday Highlights (2027)', 'बिहार विद्यालय अवकाश झलकियाँ (2027)')}
                 </h3>
                 <p className="text-[11px] font-semibold text-[#9A3412] mt-0.5">
                   {t(
-                    'Bihar Govt. School Calendar 2026 · Total 75 Days Holiday',
-                    'बिहार सरकार स्कूल अवकाश कैलेंडर 2026 · कुल 75 दिन का अवकाश'
+                    'Bihar Education Dept. Calendar 2027 · Total 69 Days (9 Sundays, 60 Working Days)',
+                    'शिक्षा विभाग, बिहार अवकाश तालिका 2027 · कुल 69 दिन (रविवार: 9, कार्यदिवस: 60)'
                   )}
                 </p>
               </div>
@@ -1083,8 +1092,15 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
             <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2 text-[11px] text-[#92400E] flex flex-wrap items-center gap-x-4 gap-y-1 font-medium">
               <span>
                 {t(
-                  'Summer Vacation: 01–20 June (20 Days)',
-                  'ग्रीष्मकालीन अवकाश: 01–20 जून (20 दिन)'
+                  'Summer Vacation: 02–21 June (20 Days)',
+                  'ग्रीष्मकालीन अवकाश: 02–21 जून (20 दिन)'
+                )}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {t(
+                  'Diwali / Chhath: 29 Oct–05 Nov (8 Days)',
+                  'दीपावली / छठ पूजा: 29 अक्टू–05 नव (8 दिन)'
                 )}
               </span>
               <span aria-hidden="true">·</span>

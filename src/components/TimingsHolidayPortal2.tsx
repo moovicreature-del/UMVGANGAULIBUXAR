@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Save, Printer, Clock, Calendar, Edit3, Trash2 } from 'lucide-react';
+import { Plus, Save, Printer, Clock, Calendar, Edit3, Trash2, Image as ImageIcon } from 'lucide-react';
 import { HolidayEntry, SchoolSettings, TimingPeriod } from '../types';
 import { DAY_SHIFT_PERIODS, MORNING_SHIFT_PERIODS } from '../data/vidyalayaData2';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -46,7 +46,9 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
   const [savingTimings, setSavingTimings] = useState(false);
 
   // Holiday Filter & Add/Edit State
+  const [holidayYearFilter, setHolidayYearFilter] = useState<'2027' | 'All'>('2027');
   const [holidayFilter, setHolidayFilter] = useState('All');
+  const [showOfficialChart, setShowOfficialChart] = useState(false);
   const [showAddHoliday, setShowAddHoliday] = useState(false);
   const [editingHolidayId, setEditingHolidayId] = useState<string | null>(null);
   const [holidayForm, setHolidayForm] = useState({
@@ -56,7 +58,7 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
     endDate: '',
     daysCount: 1,
     category: 'Festival' as HolidayEntry['category'],
-    orderSource: 'Bihar Education Dept. Calendar',
+    orderSource: 'Bihar Education Dept. Calendar 2027',
   });
 
   const handleSwitchShiftPreset = (shift: 'Day' | 'Morning') => {
@@ -137,9 +139,13 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
     setShowAddHoliday(true);
   };
 
-  const filteredHolidays = holidays.filter(
-    (h) => holidayFilter === 'All' || h.category === holidayFilter
-  );
+  const has2027Entries = holidays.some((h) => h.startDate.startsWith('2027'));
+  const filteredHolidays = holidays.filter((h) => {
+    if (holidayYearFilter === '2027' && has2027Entries && !h.startDate.startsWith('2027')) {
+      return false;
+    }
+    return holidayFilter === 'All' || h.category === holidayFilter;
+  });
 
   const totalHolidayDays = filteredHolidays.reduce((sum, h) => sum + h.daysCount, 0);
 
@@ -416,27 +422,59 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
       {activeTab === 'holidays' && (
         <div className="space-y-6">
           <div className="no-print flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F2EDE4] rounded-lg border border-[#E5E0D8]">
-              {['All', 'Festival', 'Gazetted', 'National', 'Vacation'].map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => setHolidayFilter(cat)}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                    holidayFilter === cat
-                      ? 'bg-white text-[#1C1917] shadow-xs'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 p-1 bg-[#F2EDE4] rounded-lg border border-[#E5E0D8]">
+                {(['2027', 'All'] as const).map((yr) => (
+                  <button
+                    key={yr}
+                    type="button"
+                    onClick={() => setHolidayYearFilter(yr)}
+                    className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer ${
+                      holidayYearFilter === yr
+                        ? 'bg-[#1E3A8A] text-white shadow-xs'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    {yr === '2027' ? '2027' : t('All Years', 'सभी वर्ष')}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F2EDE4] rounded-lg border border-[#E5E0D8]">
+                {['All', 'Festival', 'Gazetted', 'National', 'Vacation'].map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setHolidayFilter(cat)}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                      holidayFilter === cat
+                        ? 'bg-white text-[#1C1917] shadow-xs'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-xs font-mono-tabular text-[#57534E]">
                 Showing {filteredHolidays.length} entries · {totalHolidayDays} Total Days
               </span>
               <button
+                type="button"
+                onClick={() => setShowOfficialChart((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1E3A8A] bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg hover:bg-[#DBEAFE] cursor-pointer"
+              >
+                <ImageIcon className="w-4 h-4" />
+                <span>
+                  {showOfficialChart
+                    ? t('Hide 2027 Chart', '2027 चार्ट छिपाएँ')
+                    : t('View 2027 Chart', 'आधिकारिक 2027 चार्ट')}
+                </span>
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setEditingHolidayId(null);
                   setShowAddHoliday(!showAddHoliday);
@@ -448,6 +486,31 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
               </button>
             </div>
           </div>
+
+          {showOfficialChart && (
+            <div className="bg-white border border-[#E5E0D8] rounded-xl p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-base font-bold text-[#1C1917]">
+                  {t(
+                    'Official Bihar Education Dept. Holiday Chart 2027',
+                    'शिक्षा विभाग, बिहार | आधिकारिक अवकाश तालिका 2027 चार्ट'
+                  )}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowOfficialChart(false)}
+                  className="text-xs font-semibold text-[#9A3412] underline cursor-pointer"
+                >
+                  {t('Close', 'बंद करें')}
+                </button>
+              </div>
+              <img
+                src="/assets/aistudio/IMG-20261229-WA0005_1__92f4701e.jpg"
+                alt="शिक्षा विभाग बिहार अवकाश तालिका 2027"
+                className="block w-full max-w-3xl h-auto mx-auto rounded-lg border border-[#E5E0D8]"
+              />
+            </div>
+          )}
 
           {showAddHoliday && (
             <form
@@ -580,8 +643,17 @@ export const TimingsAndHolidaySection: React.FC<TimingsAndHolidaySectionProps> =
                 <div>
                   <p className="text-xs font-semibold text-[#9A3412]">{settings.schoolNameEn}</p>
                   <h2 className="font-display text-xl font-bold text-[#1C1917]">
-                    Bihar Government School Holiday Calendar (अवकाश तालिका)
+                    {t(
+                      'Bihar Education Dept. Holiday Calendar 2027 (अवकाश तालिका)',
+                      'शिक्षा विभाग, बिहार | अवकाश तालिका 2027'
+                    )}
                   </h2>
+                  <p className="text-xs font-semibold text-[#1E3A8A] mt-0.5">
+                    {t(
+                      'Total Holidays: 69 Days (Sundays: 9 Days, Working-Day Holidays: 60 Days)',
+                      'कुल अवकाश: 69 दिन (रविवार: 9 दिन, कार्यदिवस अवकाश: 60 दिन)'
+                    )}
+                  </p>
                 </div>
               </div>
               <button
