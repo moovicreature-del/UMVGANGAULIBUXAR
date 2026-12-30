@@ -471,14 +471,14 @@ export const CertificateLandscapeSheet: React.FC<CertificateLandscapeSheetProps>
             {showPhoto && cert.photoDataUrl && (
               <div className="shrink-0 flex flex-col items-center gap-1">
                 <div
-                  className="w-24 h-28 rounded-md overflow-hidden bg-white p-0.5 shadow-sm"
+                  className="inline-flex rounded-md overflow-hidden bg-white shadow-sm"
                   style={{ border: `2.5px solid ${theme.goldHex}` }}
                 >
                   <img
                     src={cert.photoDataUrl}
                     alt={cert.recipientName}
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover rounded-[3px]"
+                    className="block w-auto h-auto max-w-[116px] max-h-[120px]"
                   />
                 </div>
                 <span className="text-[9px] font-mono-tabular uppercase tracking-wider text-[#57534E]">

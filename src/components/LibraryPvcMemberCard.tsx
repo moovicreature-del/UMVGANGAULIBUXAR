@@ -516,26 +516,35 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
       <div className="relative z-[1] flex-1 px-3 py-3 flex items-center gap-3">
         {/* Member Photo / Initials Frame */}
         <div className="flex flex-col items-center gap-1 shrink-0">
-          <div
-            className="w-[62px] h-[74px] sm:w-[66px] sm:h-[80px] rounded-lg overflow-hidden shadow-md flex items-center justify-center text-white font-extrabold text-xl"
-            style={{
-              background: showPhoto ? '#ffffff' : theme.avatarGradient,
-              border: `2px solid ${theme.accentColor}`,
-              boxShadow: `0 0 0 1.5px ${theme.ringColor}`,
-              padding: showPhoto ? '1.5px' : '0px',
-            }}
-          >
-            {showPhoto ? (
-              <img
-                src={photoUrl}
-                alt={member.name}
-                onError={() => setPhotoFailed(true)}
-                className="w-full h-full object-contain object-center rounded-[5px]"
-              />
-            ) : (
+          {showPhoto ? (
+            <div className="h-[74px] sm:h-[80px] flex items-center justify-center">
+              <div
+                className="inline-flex rounded-lg overflow-hidden shadow-md bg-white"
+                style={{
+                  border: `2px solid ${theme.accentColor}`,
+                  boxShadow: `0 0 0 1.5px ${theme.ringColor}`,
+                }}
+              >
+                <img
+                  src={photoUrl}
+                  alt={member.name}
+                  onError={() => setPhotoFailed(true)}
+                  className="block w-auto h-auto max-w-[70px] sm:max-w-[74px] max-h-[70px] sm:max-h-[76px]"
+                />
+              </div>
+            </div>
+          ) : (
+            <div
+              className="w-[62px] h-[74px] sm:w-[66px] sm:h-[80px] rounded-lg overflow-hidden shadow-md flex items-center justify-center text-white font-extrabold text-xl"
+              style={{
+                background: theme.avatarGradient,
+                border: `2px solid ${theme.accentColor}`,
+                boxShadow: `0 0 0 1.5px ${theme.ringColor}`,
+              }}
+            >
               <span className="tracking-wider drop-shadow-sm">{initials}</span>
-            )}
-          </div>
+            </div>
+          )}
           <div
             className="text-[7px] font-extrabold tracking-wider uppercase"
             style={{ color: theme.accentDeep }}

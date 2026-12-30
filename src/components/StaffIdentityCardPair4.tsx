@@ -192,180 +192,210 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
           {/* =============================================================== */}
           {/* FRONT SIDE OF STAFF I-CARD                                      */}
           {/* =============================================================== */}
-          <div className="w-full max-w-[360px] bg-white border-2 border-[#9A3412] rounded-xl overflow-hidden shadow-md antialiased flex flex-col justify-between">
-            <div>
-              {/* Ribbon / Lanyard Cut Slot Space */}
-              <IcardRibbonCutSlot accentBorderColor="#9A3412" />
+          <div className="w-full max-w-[360px] bg-white border-2 border-[#9A3412] rounded-xl overflow-hidden shadow-md antialiased flex flex-col">
+            {/* Ribbon / Lanyard Cut Slot Space */}
+            <IcardRibbonCutSlot accentBorderColor="#9A3412" />
 
-              {/* School Masthead */}
-              <div className="bg-[#9A3412] text-white px-2.5 py-2.5 min-h-[86px] flex items-center gap-2">
+            {/* School Masthead */}
+            <div className="bg-[#9A3412] text-white px-3 py-2.5 min-h-[86px] flex items-center gap-2.5">
+              <div className="shrink-0 flex items-center justify-center">
                 <SchoolLogoEmblem
                   src={DEFAULT_ICARD_LOGO}
                   alt="Shiksha Vibhag Bihar Official I-Card Logo"
                   variant="icard-front"
                 />
-                <div className="min-w-0 flex-1 flex flex-col items-center justify-center text-center space-y-0.5">
-                  <p className="text-[8px] font-semibold uppercase tracking-[0.12em] text-[#FDE68A]">
-                    Department of Education · Govt. of Bihar
-                  </p>
-                  <IcardSchoolMastheadTitle
-                    schoolNameEn={settings.schoolNameEn}
-                    schoolNameHi={settings.schoolNameHi}
-                    subtitleColorClass="text-[#FFEDD5]"
-                    hindiColorClass="text-[#FED7AA]"
-                  />
-                </div>
               </div>
-
-              <div className="bg-[#1C1917] text-white text-center px-2 py-1 min-h-[28px] text-[10.5px] font-bold tracking-wider uppercase flex items-center justify-center gap-1.5">
-                <UserCheck className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
-                <span>
-                  {isPrincipalIdentity
-                    ? 'Official Principal Identity Card'
-                    : 'Official Staff Identity Card'}
-                </span>
+              <div className="min-w-0 flex-1 flex flex-col items-center justify-center text-center space-y-0.5">
+                <p className="text-[8px] font-semibold uppercase tracking-[0.12em] text-[#FDE68A] leading-none">
+                  Department of Education · Govt. of Bihar
+                </p>
+                <IcardSchoolMastheadTitle
+                  schoolNameEn={settings.schoolNameEn}
+                  schoolNameHi={settings.schoolNameHi}
+                  subtitleColorClass="text-[#FFEDD5]"
+                  hindiColorClass="text-[#FED7AA]"
+                />
               </div>
+            </div>
 
-              <div className="p-4 flex flex-col items-center space-y-2.5">
-                <div className="w-[104px] h-[126px] rounded-lg overflow-hidden border-2 border-[#9A3412] bg-white p-0.5 shadow-xs flex items-center justify-center shrink-0">
+            {/* Aligned Title Sub-Bar */}
+            <div className="bg-[#1C1917] text-white text-center px-2.5 h-[34px] text-[10.5px] font-bold tracking-[0.08em] uppercase flex items-center justify-center gap-1.5 border-b border-[#9A3412]/30">
+              <UserCheck className="w-3.5 h-3.5 text-[#FDE68A] shrink-0" />
+              <span>
+                {isPrincipalIdentity
+                  ? 'Official Principal Identity Card'
+                  : 'Official Staff Identity Card'}
+              </span>
+            </div>
+
+            {/* Front Body: Balanced Vertical Rhythm (Zero Dead Void) */}
+            <div className="flex-1 flex flex-col items-center justify-center px-4 py-3.5 gap-3 bg-white">
+              {/* Zero-Crop Auto-Hug Portrait Frame */}
+              <div className="h-[146px] w-full flex items-center justify-center shrink-0">
+                <div className="inline-flex rounded-lg overflow-hidden border-2 border-[#9A3412] bg-white shadow-sm ring-1 ring-[#9A3412]/15">
                   <img
                     src={card.photoDataUrl}
                     alt={card.name || 'Staff Photo'}
                     style={{ filter: 'contrast(1.04) saturate(1.06)' }}
-                    className="w-full h-full object-contain object-top rounded-[5px]"
+                    className="block w-auto h-auto max-w-[150px] max-h-[140px]"
                   />
                 </div>
+              </div>
 
-                <div className="text-center">
-                  <h4 className="font-display text-base font-bold text-[#0F172A] leading-snug">
-                    {card.name || '____________________'}
-                  </h4>
-                  {card.nameHi && (
-                    <p className="text-xs font-semibold text-[#1E3A8A]">{card.nameHi}</p>
-                  )}
-                  <p className="text-xs font-bold text-[#9A3412] mt-0.5">
+              {/* Staff Identity Header */}
+              <div className="w-full text-center flex flex-col items-center">
+                <h4 className="font-display text-[17px] font-extrabold text-[#0F172A] leading-tight tracking-[0.025em] uppercase">
+                  {card.name || '____________________'}
+                </h4>
+                {card.nameHi && (
+                  <p className="text-[12.5px] font-semibold text-[#1E3A8A] leading-snug mt-0.5">
+                    {card.nameHi}
+                  </p>
+                )}
+                <div className="mt-1.5 inline-flex items-center justify-center px-3 py-0.5 rounded bg-[#FFF7ED] border border-[#E6C2A5]">
+                  <p className="text-[10.5px] font-bold tracking-[0.04em] text-[#9A3412] uppercase leading-tight">
                     {displayDesignation}
                   </p>
                 </div>
-
-                <dl className="w-full text-[11px] space-y-1.5 border-t border-[#D6CEBE] pt-2.5">
-                  <div className="flex justify-between items-baseline gap-2">
-                    <dt className="font-medium text-[#44403C] shrink-0">Employee ID:</dt>
-                    <dd className="font-bold font-mono-tabular text-[#0F172A] text-right">
-                      {staffCodeClean}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between items-baseline gap-2">
-                    <dt className="font-medium text-[#44403C] shrink-0">Date of Birth:</dt>
-                    <dd className="font-semibold font-mono-tabular text-[#0F172A] text-right">
-                      {dobClean}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between items-baseline gap-2">
-                    <dt className="font-medium text-[#44403C] shrink-0">Date of Joining:</dt>
-                    <dd className="font-bold font-mono-tabular text-[#0F172A] text-right">
-                      {dojClean}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between items-baseline gap-2">
-                    <dt className="font-medium text-[#44403C] shrink-0">Cadre:</dt>
-                    <dd className="font-semibold text-[#0F172A] text-right">{displayCadre}</dd>
-                  </div>
-                  <div className="flex justify-between items-baseline gap-2">
-                    <dt className="font-medium text-[#44403C] shrink-0">Subject:</dt>
-                    <dd className="font-semibold text-[#0F172A] text-right">
-                      {card.subject || '—'}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between items-baseline gap-2">
-                    <dt className="font-medium text-[#44403C] shrink-0">Blood Group:</dt>
-                    <dd className="font-bold text-[#9A3412] text-right">
-                      {card.bloodGroup?.trim() || '—'}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between items-baseline gap-2">
-                    <dt className="font-medium text-[#44403C] shrink-0">Mobile No.:</dt>
-                    <dd className="font-semibold font-mono-tabular text-[#0F172A] text-right">
-                      {card.mobile}
-                    </dd>
-                  </div>
-                </dl>
               </div>
+
+              {/* Structured Government ID Details Table */}
+              <dl className="w-full rounded-lg border border-[#D8CFC0] overflow-hidden divide-y divide-[#EAE2D3] text-[11px] bg-white">
+                <div className="grid grid-cols-[106px_12px_1fr] items-center px-3 py-[6px] bg-[#FBF9F5]">
+                  <dt className="font-semibold text-[#44403C]">Employee ID</dt>
+                  <span aria-hidden="true" className="text-center font-semibold text-[#78716C]">:</span>
+                  <dd className="font-extrabold font-mono-tabular text-[#0F172A] pl-1 tracking-[0.02em]">
+                    {staffCodeClean}
+                  </dd>
+                </div>
+                <div className="grid grid-cols-[106px_12px_1fr] items-center px-3 py-[6px] bg-white">
+                  <dt className="font-semibold text-[#44403C]">Date of Birth</dt>
+                  <span aria-hidden="true" className="text-center font-semibold text-[#78716C]">:</span>
+                  <dd className="font-semibold font-mono-tabular text-[#0F172A] pl-1">
+                    {dobClean}
+                  </dd>
+                </div>
+                <div className="grid grid-cols-[106px_12px_1fr] items-center px-3 py-[6px] bg-[#FBF9F5]">
+                  <dt className="font-semibold text-[#44403C]">Date of Joining</dt>
+                  <span aria-hidden="true" className="text-center font-semibold text-[#78716C]">:</span>
+                  <dd className="font-bold font-mono-tabular text-[#0F172A] pl-1">
+                    {dojClean}
+                  </dd>
+                </div>
+                <div className="grid grid-cols-[106px_12px_1fr] items-center px-3 py-[6px] bg-white">
+                  <dt className="font-semibold text-[#44403C]">Cadre</dt>
+                  <span aria-hidden="true" className="text-center font-semibold text-[#78716C]">:</span>
+                  <dd className="font-semibold text-[#0F172A] pl-1">{displayCadre}</dd>
+                </div>
+                <div className="grid grid-cols-[106px_12px_1fr] items-center px-3 py-[6px] bg-[#FBF9F5]">
+                  <dt className="font-semibold text-[#44403C]">Subject</dt>
+                  <span aria-hidden="true" className="text-center font-semibold text-[#78716C]">:</span>
+                  <dd className="font-semibold text-[#0F172A] pl-1 truncate">
+                    {card.subject || '—'}
+                  </dd>
+                </div>
+                <div className="grid grid-cols-[106px_12px_1fr] items-center px-3 py-[6px] bg-white">
+                  <dt className="font-semibold text-[#44403C]">Blood Group</dt>
+                  <span aria-hidden="true" className="text-center font-semibold text-[#78716C]">:</span>
+                  <dd className="font-extrabold text-[#9A3412] pl-1">
+                    {card.bloodGroup?.trim() || '—'}
+                  </dd>
+                </div>
+                <div className="grid grid-cols-[106px_12px_1fr] items-center px-3 py-[6px] bg-[#FBF9F5]">
+                  <dt className="font-semibold text-[#44403C]">Mobile No.</dt>
+                  <span aria-hidden="true" className="text-center font-semibold text-[#78716C]">:</span>
+                  <dd className="font-bold font-mono-tabular text-[#0F172A] pl-1">
+                    {card.mobile}
+                  </dd>
+                </div>
+              </dl>
             </div>
 
-            {/* Front Footer: Smaller Verification QR Code + Principal Signature Above Smaller School Stamp */}
-            <div className="px-3.5 py-2.5 min-h-[80px] border-t border-[#D6CEBE] bg-[#FBF9F5] flex items-end justify-between gap-2">
-              <div className="flex flex-col items-center shrink-0">
-                <div className="p-0.5 bg-white border border-[#9E9382] rounded">
+            {/* Front Footer: Balanced Verification QR Code + Divider + Centered Authority Signature */}
+            <div className="px-3.5 py-2.5 min-h-[120px] border-t border-[#D6CEBE] bg-[#FBF9F5] flex items-center justify-between gap-3">
+              <div className="flex flex-col items-center justify-center shrink-0">
+                <div className="p-0.5 bg-white border border-[#9E9382] rounded-md shadow-xs">
                   {qrDataUrl ? (
                     <img
                       src={qrDataUrl}
                       alt={`QR Verification Code for ${card.name || staffCodeClean}`}
-                      className="w-[80px] h-[80px] block"
+                      className="w-[82px] h-[82px] block"
                     />
                   ) : (
-                    <div className="w-[80px] h-[80px] flex items-center justify-center bg-[#F5F0E6] text-[8px] text-[#44403C]">
+                    <div className="w-[82px] h-[82px] flex items-center justify-center bg-[#F5F0E6] text-[8px] text-[#44403C]">
                       QR...
                     </div>
                   )}
                 </div>
-                <p className="text-[7px] font-bold text-[#1E3A8A] uppercase tracking-wide flex items-center gap-0.5 mt-0.5">
+                <p className="text-[7px] font-bold text-[#1E3A8A] uppercase tracking-[0.08em] flex items-center gap-0.5 mt-1 leading-none">
                   <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
                   <span>Scan · Verify</span>
                 </p>
               </div>
 
-              {isPrincipalIdentity ? (
-                <IcardSignStampBlock
-                  settings={settings}
-                  authorityNameOverride={DEFAULT_BEO_ISSUING_AUTHORITY_NAME}
-                  combinedStampSigUrlOverride={DEFAULT_BEO_STAMP_SIGNATURE_URL}
-                  roleLabel={DEFAULT_BEO_ISSUING_AUTHORITY_ROLE}
-                />
-              ) : (
-                <IcardSignStampBlock settings={settings} roleLabel="Issuing Authority · Principal" />
-              )}
+              <div aria-hidden="true" className="w-px self-stretch my-1 bg-[#DED6C8] shrink-0" />
+
+              <div className="flex-1 flex items-center justify-center min-w-0">
+                {isPrincipalIdentity ? (
+                  <IcardSignStampBlock
+                    settings={settings}
+                    authorityNameOverride={DEFAULT_BEO_ISSUING_AUTHORITY_NAME}
+                    combinedStampSigUrlOverride={DEFAULT_BEO_STAMP_SIGNATURE_URL}
+                    roleLabel={DEFAULT_BEO_ISSUING_AUTHORITY_ROLE}
+                  />
+                ) : (
+                  <IcardSignStampBlock
+                    settings={settings}
+                    roleLabel="Issuing Authority · Principal"
+                  />
+                )}
+              </div>
             </div>
           </div>
 
           {/* =============================================================== */}
           {/* BACK SIDE OF STAFF I-CARD                                       */}
           {/* =============================================================== */}
-          <div className="w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-md antialiased flex flex-col justify-between">
-            <div>
-              {/* Ribbon / Lanyard Cut Slot Space (Aligned with Front Side) */}
-              <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
+          <div className="w-full max-w-[360px] bg-white border-2 border-[#1E3A8A] rounded-xl overflow-hidden shadow-md antialiased flex flex-col">
+            {/* Ribbon / Lanyard Cut Slot Space (Aligned with Front Side) */}
+            <IcardRibbonCutSlot accentBorderColor="#1E3A8A" />
 
-              {/* Back Header */}
-              <div className="bg-[#1E3A8A] text-white px-2.5 py-2.5 min-h-[86px] flex items-center gap-2">
+            {/* Back Header (Exact Datum Match with Front) */}
+            <div className="bg-[#1E3A8A] text-white px-3 py-2.5 min-h-[86px] flex items-center gap-2.5">
+              <div className="shrink-0 flex items-center justify-center">
                 <SchoolLogoEmblem
                   src={DEFAULT_ICARD_LOGO}
                   alt="Shiksha Vibhag Bihar Official I-Card Logo"
                   variant="icard-front"
                 />
-                <div className="min-w-0 flex-1 flex flex-col items-center justify-center text-center space-y-0.5">
-                  <p className="text-[8px] font-semibold uppercase tracking-[0.12em] text-[#FDE68A]">
-                    Verification &amp; Address Record
-                  </p>
-                  <h3 className="text-[12px] sm:text-[12.5px] font-extrabold leading-[1.15] tracking-tight text-white uppercase">
-                    {isPrincipalIdentity
-                      ? 'OFFICIAL PRINCIPAL IDENTITY CARD'
-                      : 'OFFICIAL STAFF IDENTITY CARD'}
-                  </h3>
-                  <p className="text-[9.5px] font-semibold leading-tight text-[#EEF2FF]">
-                    कार्यालय, पत्राचार एवं नियोक्ता विवरण
-                  </p>
-                </div>
               </div>
-
-              <div className="bg-[#9A3412] text-white text-center px-2 py-1 min-h-[28px] text-[10px] font-bold tracking-wider uppercase flex items-center justify-center">
-                UDISE Code: {settings.udiseCode} · BSEB Code: {settings.bsebCode}
+              <div className="min-w-0 flex-1 flex flex-col items-center justify-center text-center space-y-0.5">
+                <p className="text-[8px] font-semibold uppercase tracking-[0.12em] text-[#FDE68A] leading-none">
+                  Verification &amp; Address Record
+                </p>
+                <h3 className="text-[12px] sm:text-[12.5px] font-extrabold leading-[1.15] tracking-tight text-white uppercase">
+                  {isPrincipalIdentity
+                    ? 'OFFICIAL PRINCIPAL IDENTITY CARD'
+                    : 'OFFICIAL STAFF IDENTITY CARD'}
+                </h3>
+                <p className="text-[9.5px] font-semibold leading-tight text-[#EEF2FF]">
+                  कार्यालय, पत्राचार एवं नियोक्ता विवरण
+                </p>
               </div>
+            </div>
 
-              {/* Correspondence, Email & Employer Address */}
-              <div className="p-4 space-y-3 text-[11.5px]">
-                <div className="p-2.5 rounded-lg bg-[#FBF9F5] border border-[#D6CEBE] space-y-1">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#9A3412] flex items-center gap-1">
+            {/* Aligned School Code Sub-Bar (Matches Front h-[34px]) */}
+            <div className="bg-[#9A3412] text-white text-center px-2 h-[34px] text-[8.5px] font-bold tracking-[0.04em] leading-[1.2] uppercase flex items-center justify-center border-b border-[#1E3A8A]/25">
+              <span>
+                UDISE: {settings.udiseCode} · BSEB: {settings.bsebCode}
+              </span>
+            </div>
+
+            {/* Back Body: Even Vertical Distribution Matching Front */}
+            <div className="flex-1 flex flex-col justify-between px-4 py-3.5 gap-2.5 text-[11px] bg-white">
+              <div className="space-y-2.5">
+                <div className="px-3 py-2 rounded-lg bg-[#FBF9F5] border border-[#D8CFC0] border-l-[3px] border-l-[#9A3412] space-y-0.5">
+                  <p className="text-[9.5px] font-bold uppercase tracking-[0.06em] text-[#9A3412] flex items-center gap-1">
                     <MapPin className="w-3 h-3 shrink-0" />
                     <span>Staff Correspondence Address (पत्राचार का पता)</span>
                   </p>
@@ -374,62 +404,62 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                   </p>
                 </div>
 
-                <div className="p-2.5 rounded-lg bg-[#FBF9F5] border border-[#D6CEBE] space-y-1">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#1E3A8A] flex items-center gap-1">
+                <div className="px-3 py-2 rounded-lg bg-[#FBF9F5] border border-[#D8CFC0] border-l-[3px] border-l-[#1E3A8A] space-y-0.5">
+                  <p className="text-[9.5px] font-bold uppercase tracking-[0.06em] text-[#1E3A8A] flex items-center gap-1">
                     <Mail className="w-3 h-3 shrink-0" />
                     <span>Staff Email ID (ईमेल आईडी)</span>
                   </p>
-                  <p className="text-[#0F172A] font-mono-tabular font-bold break-all">
+                  <p className="text-[#0F172A] font-mono-tabular font-bold break-all leading-snug">
                     {emailClean}
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <div className="p-2 rounded-lg border border-[#D6CEBE] bg-white">
-                    <p className="text-[9.5px] font-semibold text-[#44403C] uppercase">
+                <div className="grid grid-cols-2 gap-2.5 text-[11px]">
+                  <div className="px-2.5 py-2 rounded-lg border border-[#D8CFC0] bg-white">
+                    <p className="text-[9px] font-bold text-[#44403C] uppercase tracking-[0.04em]">
                       Emergency Contact
                     </p>
-                    <p className="font-mono-tabular font-bold text-[#0F172A] mt-0.5">
+                    <p className="font-mono-tabular font-bold text-[#0F172A] mt-0.5 leading-snug">
                       {card.mobile || settings.phone}
                     </p>
                     {altMobileClean && (
-                      <p className="font-mono-tabular text-[10px] text-[#292524]">
+                      <p className="font-mono-tabular text-[10px] text-[#292524] leading-snug">
                         Alt: {altMobileClean}
                       </p>
                     )}
                   </div>
-                  <div className="p-2 rounded-lg border border-[#D6CEBE] bg-white">
-                    <p className="text-[9.5px] font-semibold text-[#44403C] uppercase">
+                  <div className="px-2.5 py-2 rounded-lg border border-[#D8CFC0] bg-white">
+                    <p className="text-[9px] font-bold text-[#44403C] uppercase tracking-[0.04em]">
                       PRAN Number
                     </p>
-                    <p className="font-mono-tabular font-bold text-[#1E3A8A] mt-0.5">
+                    <p className="font-mono-tabular font-bold text-[#1E3A8A] mt-0.5 leading-snug">
                       {pranClean}
                     </p>
-                    <p className="font-mono-tabular text-[10px] text-[#292524] mt-0.5">
+                    <p className="font-mono-tabular text-[10px] text-[#292524] leading-snug">
                       DOJ: <span className="font-bold text-[#0F172A]">{dojClean}</span>
                     </p>
                   </div>
                 </div>
 
                 {/* Employer Address Box */}
-                <div className="p-3 rounded-lg bg-[#EFF6FF] border border-[#93C5FD] space-y-1">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#1E3A8A]">
+                <div className="px-3 py-2.5 rounded-lg bg-[#EFF6FF] border border-[#93C5FD] border-l-[3px] border-l-[#1E3A8A] space-y-0.5">
+                  <p className="text-[9.5px] font-bold uppercase tracking-[0.06em] text-[#1E3A8A]">
                     Employer Address (नियोक्ता का पता)
                   </p>
-                  <p className="text-[11.5px] font-bold text-[#0F172A] leading-snug">
+                  <p className="text-[11px] font-bold text-[#0F172A] leading-snug">
                     {EMPLOYER_DEO_ADDRESS}
                   </p>
                 </div>
-
-                <p className="text-[10px] font-medium text-[#292524] leading-snug border-t border-dashed border-[#9E9382] pt-2">
-                  Scan QR or Barcode to verify all official card details including PRAN No. and Date
-                  of Joining. If found, return to {settings.schoolNameEn} or DEO Office, Buxar.
-                </p>
               </div>
+
+              <p className="text-[9.5px] font-medium text-[#292524] leading-snug border-t border-dashed border-[#B8AD9B] pt-2 text-center">
+                Scan QR or Barcode to verify all official card details including PRAN No. and Date
+                of Joining. If found, return to {settings.schoolNameEn} or DEO Office, Buxar.
+              </p>
             </div>
 
-            {/* Professional Full-Data PDF417 Digital Verification Barcode Panel */}
-            <div className="px-3 py-2.5 border-t border-[#D6CEBE] bg-[#FBF9F5]">
+            {/* Professional Full-Data PDF417 Digital Verification Barcode Panel (Aligned with Front Footer) */}
+            <div className="px-3 py-2.5 min-h-[120px] border-t border-[#D6CEBE] bg-[#FBF9F5] flex items-center">
               <div className="w-full rounded-lg border border-[#1E3A8A]/35 bg-white overflow-hidden shadow-xs">
                 <div className="bg-[#0F172A] text-white px-2.5 py-1 flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 text-[8px] font-bold tracking-[0.12em] uppercase text-[#E2E8F0]">
@@ -441,7 +471,7 @@ export const StaffIdentityCardPair: React.FC<StaffIdentityCardPairProps> = ({
                   </span>
                 </div>
 
-                <div className="relative bg-white px-3 py-2 flex items-center justify-center">
+                <div className="relative bg-white px-3 py-1.5 flex items-center justify-center">
                   <span
                     aria-hidden="true"
                     className="pointer-events-none absolute top-1 left-1.5 w-2.5 h-2.5 border-t-[1.5px] border-l-[1.5px] border-[#1E3A8A]/55"
