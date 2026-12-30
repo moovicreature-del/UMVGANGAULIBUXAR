@@ -2,12 +2,22 @@ import {
   buildPdfFromJpegPages,
   dataUrlToUint8Array,
   PdfImageOverlay,
+  PdfJpegPageInput,
   triggerBlobDownload,
   triggerDataUrlDownload,
 } from './pdfPosterBuilder';
 import { getDarkenedInkDataUrl, InkDarkenMode } from './inkDarkener';
 
 export type DocumentExportFormat = 'jpg' | 'pdf';
+
+/** Standard ISO/IEC 7810 ID-1 (CR80) vertical PVC card dimensions in millimeters */
+export const PVC_CARD_WIDTH_MM = 54;
+export const PVC_CARD_HEIGHT_MM = 85.6;
+/** Exact layout width of a single CR80 PVC Staff I-Card element in CSS pixels */
+export const PVC_CARD_CSS_WIDTH_PX = 360;
+export const PVC_CARD_CSS_HEIGHT_PX = 571;
+/** Exact CSS pixels per millimeter on CR80 Staff I-Cards (360 / 54 = 6.6667 px/mm) */
+export const PVC_CARD_PX_PER_MM = PVC_CARD_CSS_WIDTH_PX / PVC_CARD_WIDTH_MM;
 
 const dataUrlCache = new Map<string, string>();
 
@@ -740,6 +750,33 @@ export async function captureElementToJpegDataUrl(
   };
 }
 
+/**
+ * Captures every `[data-pvc-card]` face (Front & Back) inside an element as exact
+ * CR80 vertical PVC card PDF pages (54 mm × 85.6 mm) ready for duplex PVC printing.
+ */
+export async function capturePvcCardPdfPages(
+  element: HTMLElement
+): Promise<PdfJpegPageInput[]> {
+  const faces = Array.from(element.querySelectorAll<HTMLElement>('[data-pvc-card]')).filter(
+    (node) => !node.closest('.no-print')
+  );
+  if (faces.length === 0) return [];
+
+  const pages: PdfJpegPageInput[] = [];
+  for (const faceEl of faces) {
+    const captured = await captureElementToJpegDataUrl(faceEl);
+    pages.push({
+      jpegBytes: dataUrlToUint8Array(captured.dataUrl),
+      widthPx: captured.widthPx,
+      heightPx: captured.heightPx,
+      overlays: captured.overlays,
+      pageWidthMm: PVC_CARD_WIDTH_MM,
+      pageHeightMm: PVC_CARD_HEIGHT_MM,
+    });
+  }
+  return pages;
+}
+
 export async function downloadElementAsJpg(
   element: HTMLElement | null,
   fileBaseName: string
@@ -761,6 +798,19 @@ export async function downloadElementAsPdf(
 ): Promise<boolean> {
   if (!element) return false;
   try {
+    // Automatically export single Staff/Principal I-Card pairs as exact 2-page CR80 PVC (54×85.6mm) PDFs
+    const pvcFaces = Array.from(element.querySelectorAll<HTMLElement>('[data-pvc-card]')).filter(
+      (node) => !node.closest('.no-print')
+    );
+    if (pvcFaces.length === 2 || pvcFaces.length === 1) {
+      const pvcPages = await capturePvcCardPdfPages(element);
+      if (pvcPages.length > 0) {
+        const pdfBlob = buildPdfFromJpegPages(pvcPages);
+        triggerBlobDownload(pdfBlob, `${sanitizeFileBaseName(fileBaseName)}-pvc-54x85mm.pdf`);
+        return true;
+      }
+    }
+
     const { dataUrl, widthPx, heightPx, overlays } = await captureElementToJpegDataUrl(element);
     const jpegBytes = dataUrlToUint8Array(dataUrl);
     const pdfBlob = buildPdfFromJpegPages([{ jpegBytes, widthPx, heightPx, overlays }]);
