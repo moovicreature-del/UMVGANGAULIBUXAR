@@ -18,15 +18,65 @@ export interface PdfPageLink {
   uri: string;
 }
 
+export interface PdfImageOverlay {
+  /** Key to deduplicate identical embedded images across all PDF pages */
+  cacheKey: string;
+  /** Top-left X in canvas pixels */
+  x: number;
+  /** Top-left Y in canvas pixels */
+  y: number;
+  /** Rendered width in canvas pixels */
+  w: number;
+  /** Rendered height in canvas pixels */
+  h: number;
+  /** Source RGB image pixel width */
+  imgWidth: number;
+  /** Source RGB image pixel height */
+  imgHeight: number;
+  /** RFC-1950 zlib/deflate compressed DeviceRGB bytes (3 bytes/pixel) */
+  flateRgbBytes: Uint8Array;
+  /** Clip image cleanly to a vector circle */
+  clipCircle?: boolean;
+  /** Optional vector circle ring stroke color (e.g. '#0C7D3E') */
+  ringColorHex?: string;
+  /** Stroke thickness ratio relative to circle diameter */
+  ringWidthRatio?: number;
+}
+
 export interface PdfJpegPageInput {
   jpegBytes: Uint8Array;
   widthPx: number;
   heightPx: number;
   links?: PdfPageLink[];
+  overlays?: PdfImageOverlay[];
 }
 
 function escapePdfString(str: string): string {
   return str.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+}
+
+function parseHexToPdfRgb(hex: string): string {
+  const clean = hex.replace('#', '').trim();
+  if (clean.length !== 6) return '0.047 0.490 0.243';
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  if ([r, g, b].some((v) => Number.isNaN(v))) return '0.047 0.490 0.243';
+  return `${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)}`;
+}
+
+function buildPdfEllipsePath(cx: number, cy: number, rx: number, ry: number): string {
+  const k = 0.5522847498;
+  const ox = rx * k;
+  const oy = ry * k;
+  return [
+    `${(cx + rx).toFixed(3)} ${cy.toFixed(3)} m`,
+    `${(cx + rx).toFixed(3)} ${(cy + oy).toFixed(3)} ${(cx + ox).toFixed(3)} ${(cy + ry).toFixed(3)} ${cx.toFixed(3)} ${(cy + ry).toFixed(3)} c`,
+    `${(cx - ox).toFixed(3)} ${(cy + ry).toFixed(3)} ${(cx - rx).toFixed(3)} ${(cy + oy).toFixed(3)} ${(cx - rx).toFixed(3)} ${cy.toFixed(3)} c`,
+    `${(cx - rx).toFixed(3)} ${(cy - oy).toFixed(3)} ${(cx - ox).toFixed(3)} ${(cy - ry).toFixed(3)} ${cx.toFixed(3)} ${(cy - ry).toFixed(3)} c`,
+    `${(cx + ox).toFixed(3)} ${(cy - ry).toFixed(3)} ${(cx + rx).toFixed(3)} ${(cy - oy).toFixed(3)} ${(cx + rx).toFixed(3)} ${cy.toFixed(3)} c`,
+    'h',
+  ].join('\n');
 }
 
 export function dataUrlToUint8Array(dataUrl: string): Uint8Array {
@@ -101,8 +151,9 @@ export function wrapCanvasLines(
 }
 
 /**
- * Pure-TypeScript %PDF-1.4 builder supporting proportional page sizing and
- * clickable PDF /Link /URI annotations over canvas coordinates.
+ * Pure-TypeScript %PDF-1.4 builder supporting proportional page sizing,
+ * lossless deduplicated /FlateDecode RGB circular overlays (ultra-crisp logos at any zoom),
+ * and clickable PDF /Link /URI annotations over canvas coordinates.
  */
 export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
   const encoder = new TextEncoder();
@@ -122,6 +173,27 @@ export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
   // Pre-assign object IDs cleanly:
   // 1 = Catalog, 2 = Pages
   let nextObjId = 3;
+
+  // Deduplicate lossless overlay images once across the entire PDF
+  const sharedOverlayMap = new Map<
+    string,
+    { objId: number; xObjName: string; imgWidth: number; imgHeight: number; flateRgbBytes: Uint8Array }
+  >();
+  for (const page of pages) {
+    for (const ov of page.overlays || []) {
+      if (!sharedOverlayMap.has(ov.cacheKey)) {
+        const idx = sharedOverlayMap.size;
+        sharedOverlayMap.set(ov.cacheKey, {
+          objId: nextObjId++,
+          xObjName: `Ov${idx}`,
+          imgWidth: ov.imgWidth,
+          imgHeight: ov.imgHeight,
+          flateRgbBytes: ov.flateRgbBytes,
+        });
+      }
+    }
+  }
+
   const pageEntries = pages.map((page) => {
     const pageId = nextObjId++;
     const contentId = nextObjId++;
@@ -142,11 +214,30 @@ export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
   offsets[2] = byteOffset;
   pushStr(`2 0 obj\n<< /Type /Pages /Kids [ ${kidsRefs} ] /Count ${pages.length} >>\nendobj\n`);
 
+  // Emit each shared lossless RGB overlay XObject once
+  for (const entry of sharedOverlayMap.values()) {
+    offsets[entry.objId] = byteOffset;
+    pushStr(
+      `${entry.objId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${entry.imgWidth} /Height ${entry.imgHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Interpolate true /Length ${entry.flateRgbBytes.length} >>\nstream\n`
+    );
+    pushBytes(entry.flateRgbBytes);
+    pushStr('\nendstream\nendobj\n');
+  }
+
   for (const entry of pageEntries) {
     const { page, pageId, contentId, imageId, annotIds } = entry;
     const isLandscape = page.widthPx > page.heightPx;
     const ptW = isLandscape ? (595.28 * page.widthPx) / page.heightPx : 595.28;
     const ptH = isLandscape ? 595.28 : (595.28 * page.heightPx) / page.widthPx;
+
+    const pageOverlayRefs = new Map<string, number>();
+    for (const ov of page.overlays || []) {
+      const shared = sharedOverlayMap.get(ov.cacheKey);
+      if (shared) pageOverlayRefs.set(shared.xObjName, shared.objId);
+    }
+    const overlayXObjDict = Array.from(pageOverlayRefs.entries())
+      .map(([name, id]) => `/${name} ${id} 0 R`)
+      .join(' ');
 
     const annotsField =
       annotIds.length > 0 ? ` /Annots [ ${annotIds.map((id) => `${id} 0 R`).join(' ')} ]` : '';
@@ -155,11 +246,54 @@ export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
     pushStr(
       `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${ptW.toFixed(2)} ${ptH.toFixed(
         2
-      )}] /Resources << /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentId} 0 R${annotsField} >>\nendobj\n`
+      )}] /Resources << /XObject << /Im0 ${imageId} 0 R${
+        overlayXObjDict ? ` ${overlayXObjDict}` : ''
+      } >> >> /Contents ${contentId} 0 R${annotsField} >>\nendobj\n`
     );
 
-    const streamStr = `q\n${ptW.toFixed(2)} 0 0 ${ptH.toFixed(2)} 0 0 cm\n/Im0 Do\nQ\n`;
-    const streamBytes = encoder.encode(streamStr);
+    const streamParts: string[] = [
+      `q\n${ptW.toFixed(2)} 0 0 ${ptH.toFixed(2)} 0 0 cm\n/Im0 Do\nQ\n`,
+    ];
+
+    for (const ov of page.overlays || []) {
+      const shared = sharedOverlayMap.get(ov.cacheKey);
+      if (!shared) continue;
+      const x1 = (ov.x / page.widthPx) * ptW;
+      const wPt = (ov.w / page.widthPx) * ptW;
+      const hPt = (ov.h / page.heightPx) * ptH;
+      const y1 = ptH - ((ov.y + ov.h) / page.heightPx) * ptH;
+      const cx = x1 + wPt / 2;
+      const cy = y1 + hPt / 2;
+      const rx = wPt / 2;
+      const ry = hPt / 2;
+
+      if (ov.clipCircle) {
+        streamParts.push(
+          `q\n${buildPdfEllipsePath(cx, cy, rx, ry)}\nW n\n${wPt.toFixed(3)} 0 0 ${hPt.toFixed(
+            3
+          )} ${x1.toFixed(3)} ${y1.toFixed(3)} cm\n/${shared.xObjName} Do\nQ\n`
+        );
+        if (ov.ringColorHex) {
+          const ringW = Math.max(0.25, Math.min(wPt, hPt) * (ov.ringWidthRatio ?? 0.022));
+          streamParts.push(
+            `q\n${parseHexToPdfRgb(ov.ringColorHex)} RG\n${ringW.toFixed(3)} w\n${buildPdfEllipsePath(
+              cx,
+              cy,
+              Math.max(0.5, rx - ringW / 2),
+              Math.max(0.5, ry - ringW / 2)
+            )}\nS\nQ\n`
+          );
+        }
+      } else {
+        streamParts.push(
+          `q\n${wPt.toFixed(3)} 0 0 ${hPt.toFixed(3)} ${x1.toFixed(3)} ${y1.toFixed(
+            3
+          )} cm\n/${shared.xObjName} Do\nQ\n`
+        );
+      }
+    }
+
+    const streamBytes = encoder.encode(streamParts.join(''));
     offsets[contentId] = byteOffset;
     pushStr(`${contentId} 0 obj\n<< /Length ${streamBytes.length} >>\nstream\n`);
     pushBytes(streamBytes);

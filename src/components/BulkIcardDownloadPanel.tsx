@@ -371,6 +371,7 @@ export const BulkIcardDownloadPanel: React.FC<BulkIcardDownloadPanelProps> = ({
               jpegBytes: dataUrlToUint8Array(captured.dataUrl),
               widthPx: captured.widthPx,
               heightPx: captured.heightPx,
+              overlays: captured.overlays,
             });
           } else {
             const fileName = useSheetMode
@@ -433,6 +434,7 @@ export const BulkIcardDownloadPanel: React.FC<BulkIcardDownloadPanelProps> = ({
               jpegBytes: dataUrlToUint8Array(captured.dataUrl),
               widthPx: captured.widthPx,
               heightPx: captured.heightPx,
+              overlays: captured.overlays,
             });
           } else {
             const fileName = useSheetMode

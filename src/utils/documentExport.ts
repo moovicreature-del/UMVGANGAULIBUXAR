@@ -1,6 +1,7 @@
 import {
   buildPdfFromJpegPages,
   dataUrlToUint8Array,
+  PdfImageOverlay,
   triggerBlobDownload,
   triggerDataUrlDownload,
 } from './pdfPosterBuilder';
@@ -9,6 +10,105 @@ import { getDarkenedInkDataUrl, InkDarkenMode } from './inkDarkener';
 export type DocumentExportFormat = 'jpg' | 'pdf';
 
 const dataUrlCache = new Map<string, string>();
+
+interface CachedFlateRgbAsset {
+  imgWidth: number;
+  imgHeight: number;
+  flateRgbBytes: Uint8Array;
+}
+
+const flateRgbCache = new Map<string, Promise<CachedFlateRgbAsset | null>>();
+
+async function deflateBytesRfc1950(raw: Uint8Array): Promise<Uint8Array | null> {
+  if (typeof CompressionStream === 'undefined') return null;
+  try {
+    const cs = new CompressionStream('deflate');
+    const writer = cs.writable.getWriter();
+    const copy = raw.slice();
+    const readPromise = new Response(cs.readable).arrayBuffer();
+    await writer.write(copy as unknown as BufferSource);
+    await writer.close();
+    const ab = await readPromise;
+    return new Uint8Array(ab);
+  } catch {
+    return null;
+  }
+}
+
+async function getFlateRgbLogoAsset(rawSrc: string): Promise<CachedFlateRgbAsset | null> {
+  const trimmed = rawSrc.trim();
+  if (!trimmed) return null;
+
+  let absUrl = trimmed;
+  if (!trimmed.startsWith('data:')) {
+    try {
+      absUrl = new URL(trimmed, window.location.href).href;
+    } catch {
+      absUrl = trimmed;
+    }
+  }
+
+  const cached = flateRgbCache.get(absUrl);
+  if (cached) return cached;
+
+  const task = (async (): Promise<CachedFlateRgbAsset | null> => {
+    try {
+      const dataUrl = await resolveImageToDataUrl(trimmed);
+      if (!dataUrl || !dataUrl.startsWith('data:')) return null;
+
+      const img = await new Promise<HTMLImageElement | null>((resolve) => {
+        const el = new Image();
+        const timer = setTimeout(() => resolve(null), 4000);
+        el.onload = () => {
+          clearTimeout(timer);
+          resolve(el);
+        };
+        el.onerror = () => {
+          clearTimeout(timer);
+          resolve(null);
+        };
+        el.src = dataUrl;
+      });
+      if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+
+      // Preserve full native resolution up to 1600px per side (3,200+ DPI on an I-Card slot)
+      const maxEdge = 1600;
+      const ratio = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
+      const outW = Math.max(1, Math.round(img.naturalWidth * ratio));
+      const outH = Math.max(1, Math.round(img.naturalHeight * ratio));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = outW;
+      canvas.height = outH;
+      const ctx = canvas.getContext('2d', { alpha: false });
+      if (!ctx) return null;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, outW, outH);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, outW, outH);
+
+      const rgba = ctx.getImageData(0, 0, outW, outH).data;
+      const rgb = new Uint8Array(outW * outH * 3);
+      for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+        rgb[j] = rgba[i];
+        rgb[j + 1] = rgba[i + 1];
+        rgb[j + 2] = rgba[i + 2];
+      }
+
+      const flateRgbBytes = await deflateBytesRfc1950(rgb);
+      if (!flateRgbBytes) return null;
+
+      return { imgWidth: outW, imgHeight: outH, flateRgbBytes };
+    } catch {
+      return null;
+    }
+  })();
+
+  flateRgbCache.set(absUrl, task);
+  return task;
+}
 
 export function sanitizeFileBaseName(raw: string, fallback = 'umv-gangauli-document'): string {
   const cleaned = raw
@@ -242,12 +342,50 @@ function getTargetDimensions(el: HTMLElement): { width: number; height: number }
  */
 export async function captureElementToJpegDataUrl(
   element: HTMLElement
-): Promise<{ dataUrl: string; widthPx: number; heightPx: number }> {
+): Promise<{
+  dataUrl: string;
+  widthPx: number;
+  heightPx: number;
+  overlays: PdfImageOverlay[];
+}> {
   if (document.fonts?.ready) {
     await document.fonts.ready.catch(() => {});
   }
 
   const { width, height } = getTargetDimensions(element);
+
+  // Measure live lossless PDF overlay targets before cloning (handles parent CSS transforms)
+  const elRect = element.getBoundingClientRect();
+  const layoutW = element.offsetWidth || elRect.width || width;
+  const layoutH = element.offsetHeight || elRect.height || height;
+  const invTransformX = elRect.width > 0 ? layoutW / elRect.width : 1;
+  const invTransformY = elRect.height > 0 ? layoutH / elRect.height : 1;
+
+  const liveOverlaySpecs: Array<{
+    src: string;
+    ringColorHex?: string;
+    localX: number;
+    localY: number;
+    localW: number;
+    localH: number;
+  }> = [];
+
+  element.querySelectorAll<HTMLImageElement>('img[data-pdf-logo-overlay="1"]').forEach((imgEl) => {
+    if (imgEl.closest('.no-print')) return;
+    const rect = imgEl.getBoundingClientRect();
+    if (rect.width < 4 || rect.height < 4) return;
+    const src = imgEl.currentSrc || imgEl.getAttribute('src') || '';
+    if (!src) return;
+    liveOverlaySpecs.push({
+      src,
+      ringColorHex: imgEl.getAttribute('data-pdf-logo-ring') || undefined,
+      localX: (rect.left - elRect.left) * invTransformX,
+      localY: (rect.top - elRect.top) * invTransformY,
+      localW: rect.width * invTransformX,
+      localH: rect.height * invTransformY,
+    });
+  });
+
   const clone = element.cloneNode(true) as HTMLElement;
 
   // Strip interactive/no-print controls nested inside printable wrappers
@@ -353,9 +491,9 @@ export async function captureElementToJpegDataUrl(
 
   const serializedBody = new XMLSerializer().serializeToString(xhtmlWrapper);
 
-  // Compute crisp high-DPI scale safely within mobile/iOS/Android canvas limits (~16MP, max 4096px edge)
-  const targetMinWidth = width < 520 ? 2200 : width < 960 ? 3000 : 3500;
-  const maxDesiredScale = width < 520 ? 6.0 : 4.5;
+  // Compute crisp ultra-HD scale safely within mobile/iOS/Android canvas limits (~16MP, max 4096px edge)
+  const targetMinWidth = width < 520 ? 2800 : 4096;
+  const maxDesiredScale = width < 520 ? 6.5 : 5.5;
   const desiredScale = Math.min(maxDesiredScale, Math.max(2.5, targetMinWidth / width));
   const areaLimitScale = Math.sqrt(16_000_000 / Math.max(1, width * height));
   const dimLimitScale = 4096 / Math.max(width, height, 1);
@@ -402,14 +540,40 @@ export async function captureElementToJpegDataUrl(
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(renderedImg, 0, 0, canvasWidth, canvasHeight);
 
-  let jpegDataUrl = canvas.toDataURL('image/jpeg', 0.96);
+  let jpegDataUrl = canvas.toDataURL('image/jpeg', 0.98);
   if (!jpegDataUrl || jpegDataUrl.length < 100) {
-    jpegDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+    jpegDataUrl = canvas.toDataURL('image/jpeg', 0.9);
   }
+
+  // Build deduplicated lossless PDF logo overlays at full native PNG resolution (3,200+ DPI on card)
+  const overlays: PdfImageOverlay[] = [];
+  if (liveOverlaySpecs.length > 0) {
+    await Promise.all(
+      liveOverlaySpecs.map(async (spec) => {
+        const asset = await getFlateRgbLogoAsset(spec.src);
+        if (!asset) return;
+        overlays.push({
+          cacheKey: spec.src,
+          x: spec.localX * scale,
+          y: spec.localY * scale,
+          w: spec.localW * scale,
+          h: spec.localH * scale,
+          imgWidth: asset.imgWidth,
+          imgHeight: asset.imgHeight,
+          flateRgbBytes: asset.flateRgbBytes,
+          clipCircle: true,
+          ringColorHex: spec.ringColorHex,
+          ringWidthRatio: 0.022,
+        });
+      })
+    );
+  }
+
   return {
     dataUrl: jpegDataUrl,
     widthPx: canvasWidth,
     heightPx: canvasHeight,
+    overlays,
   };
 }
 
@@ -434,9 +598,9 @@ export async function downloadElementAsPdf(
 ): Promise<boolean> {
   if (!element) return false;
   try {
-    const { dataUrl, widthPx, heightPx } = await captureElementToJpegDataUrl(element);
+    const { dataUrl, widthPx, heightPx, overlays } = await captureElementToJpegDataUrl(element);
     const jpegBytes = dataUrlToUint8Array(dataUrl);
-    const pdfBlob = buildPdfFromJpegPages([{ jpegBytes, widthPx, heightPx }]);
+    const pdfBlob = buildPdfFromJpegPages([{ jpegBytes, widthPx, heightPx, overlays }]);
     triggerBlobDownload(pdfBlob, `${sanitizeFileBaseName(fileBaseName)}.pdf`);
     return true;
   } catch (err) {
