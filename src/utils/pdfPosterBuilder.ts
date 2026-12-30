@@ -47,10 +47,25 @@ export interface PdfImageOverlay {
   ringWidthRatio?: number;
 }
 
+export const PDF_MM_TO_PT = 72 / 25.4;
+
+export interface PdfImageRectMm {
+  xMm: number;
+  yMm: number;
+  wMm: number;
+  hMm: number;
+}
+
 export interface PdfJpegPageInput {
   jpegBytes: Uint8Array;
   widthPx: number;
   heightPx: number;
+  /** Optional physical PDF page width in millimeters (overrides default 595.28pt width) */
+  pageWidthMm?: number;
+  /** Optional physical PDF page height in millimeters (overrides proportional height) */
+  pageHeightMm?: number;
+  /** Optional drawn image rectangle in millimeters measured from top-left of the page */
+  imageRectMm?: PdfImageRectMm;
   links?: PdfPageLink[];
   overlays?: PdfImageOverlay[];
 }
@@ -241,8 +256,25 @@ export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
   for (const entry of pageEntries) {
     const { page, pageId, contentId, imageId, annotIds } = entry;
     const isLandscape = page.widthPx > page.heightPx;
-    const ptW = isLandscape ? (595.28 * page.widthPx) / page.heightPx : 595.28;
-    const ptH = isLandscape ? 595.28 : (595.28 * page.heightPx) / page.widthPx;
+    const ptW =
+      page.pageWidthMm && page.pageWidthMm > 0
+        ? page.pageWidthMm * PDF_MM_TO_PT
+        : isLandscape
+        ? (595.28 * page.widthPx) / page.heightPx
+        : 595.28;
+    const ptH =
+      page.pageHeightMm && page.pageHeightMm > 0
+        ? page.pageHeightMm * PDF_MM_TO_PT
+        : isLandscape
+        ? 595.28
+        : (595.28 * page.heightPx) / page.widthPx;
+
+    const drawX = page.imageRectMm ? page.imageRectMm.xMm * PDF_MM_TO_PT : 0;
+    const drawW = page.imageRectMm ? page.imageRectMm.wMm * PDF_MM_TO_PT : ptW;
+    const drawH = page.imageRectMm ? page.imageRectMm.hMm * PDF_MM_TO_PT : ptH;
+    const drawY = page.imageRectMm
+      ? ptH - (page.imageRectMm.yMm + page.imageRectMm.hMm) * PDF_MM_TO_PT
+      : 0;
 
     const pageOverlayRefs = new Map<string, number>();
     for (const ov of page.overlays || []) {
@@ -266,16 +298,18 @@ export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
     );
 
     const streamParts: string[] = [
-      `q\n${ptW.toFixed(2)} 0 0 ${ptH.toFixed(2)} 0 0 cm\n/Im0 Do\nQ\n`,
+      `q\n${drawW.toFixed(2)} 0 0 ${drawH.toFixed(2)} ${drawX.toFixed(2)} ${drawY.toFixed(
+        2
+      )} cm\n/Im0 Do\nQ\n`,
     ];
 
     for (const ov of page.overlays || []) {
       const shared = sharedOverlayMap.get(ov.cacheKey);
       if (!shared) continue;
-      const x1 = (ov.x / page.widthPx) * ptW;
-      const wPt = (ov.w / page.widthPx) * ptW;
-      const hPt = (ov.h / page.heightPx) * ptH;
-      const y1 = ptH - ((ov.y + ov.h) / page.heightPx) * ptH;
+      const x1 = drawX + (ov.x / page.widthPx) * drawW;
+      const wPt = (ov.w / page.widthPx) * drawW;
+      const hPt = (ov.h / page.heightPx) * drawH;
+      const y1 = drawY + drawH - ((ov.y + ov.h) / page.heightPx) * drawH;
       const cx = x1 + wPt / 2;
       const cy = y1 + hPt / 2;
       const rx = wPt / 2;
@@ -328,10 +362,10 @@ export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
 
     (page.links || []).forEach((link, idx) => {
       const annotId = annotIds[idx];
-      const x1 = (link.x / page.widthPx) * ptW;
-      const x2 = ((link.x + link.w) / page.widthPx) * ptW;
-      const y2 = ptH - (link.y / page.heightPx) * ptH;
-      const y1 = ptH - ((link.y + link.h) / page.heightPx) * ptH;
+      const x1 = drawX + (link.x / page.widthPx) * drawW;
+      const x2 = drawX + ((link.x + link.w) / page.widthPx) * drawW;
+      const y2 = drawY + drawH - (link.y / page.heightPx) * drawH;
+      const y1 = drawY + drawH - ((link.y + link.h) / page.heightPx) * drawH;
       const safeUri = escapePdfString(link.uri);
 
       offsets[annotId] = byteOffset;

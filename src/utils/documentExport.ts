@@ -2,12 +2,20 @@ import {
   buildPdfFromJpegPages,
   dataUrlToUint8Array,
   PdfImageOverlay,
+  PdfJpegPageInput,
   triggerBlobDownload,
   triggerDataUrlDownload,
 } from './pdfPosterBuilder';
 import { getDarkenedInkDataUrl, InkDarkenMode } from './inkDarkener';
 
 export type DocumentExportFormat = 'jpg' | 'pdf';
+
+/** ISO/IEC 7810 ID-1 (CR80) vertical PVC card physical dimensions in millimeters */
+export const PVC_CARD_WIDTH_MM = 54;
+export const PVC_CARD_HEIGHT_MM = 85.6;
+export const PVC_CARD_CSS_WIDTH_PX = 360;
+export const PVC_CARD_CSS_HEIGHT_PX = 571; // round(360 * 85.6 / 54)
+export const PVC_CARD_PX_PER_MM = PVC_CARD_CSS_WIDTH_PX / PVC_CARD_WIDTH_MM;
 
 const dataUrlCache = new Map<string, string>();
 
@@ -757,12 +765,51 @@ export async function downloadElementAsJpg(
   }
 }
 
+/**
+ * Captures every `[data-pvc-card]` face inside a container as an exact CR80
+ * vertical PVC PDF page (54 × 85.6 mm) so printers output true card dimensions.
+ */
+export async function capturePvcCardPdfPages(
+  element: HTMLElement
+): Promise<PdfJpegPageInput[]> {
+  const cardFaces = element.matches('[data-pvc-card]')
+    ? [element]
+    : Array.from(element.querySelectorAll<HTMLElement>('[data-pvc-card]'));
+  const pages: PdfJpegPageInput[] = [];
+  for (const face of cardFaces) {
+    const captured = await captureElementToJpegDataUrl(face);
+    pages.push({
+      jpegBytes: dataUrlToUint8Array(captured.dataUrl),
+      widthPx: captured.widthPx,
+      heightPx: captured.heightPx,
+      pageWidthMm: PVC_CARD_WIDTH_MM,
+      pageHeightMm: PVC_CARD_HEIGHT_MM,
+      overlays: captured.overlays,
+    });
+  }
+  return pages;
+}
+
 export async function downloadElementAsPdf(
   element: HTMLElement | null,
   fileBaseName: string
 ): Promise<boolean> {
   if (!element) return false;
   try {
+    const pvcCards = element.matches('[data-pvc-card]')
+      ? [element]
+      : Array.from(element.querySelectorAll<HTMLElement>('[data-pvc-card]'));
+    if (pvcCards.length === 1 || pvcCards.length === 2) {
+      const pvcPages = await capturePvcCardPdfPages(element);
+      if (pvcPages.length > 0) {
+        const pdfBlob = buildPdfFromJpegPages(pvcPages);
+        const safeBase = sanitizeFileBaseName(fileBaseName);
+        const outName = safeBase.includes('pvc') ? `${safeBase}.pdf` : `${safeBase}-pvc-54x85mm.pdf`;
+        triggerBlobDownload(pdfBlob, outName);
+        return true;
+      }
+    }
+
     const { dataUrl, widthPx, heightPx, overlays } = await captureElementToJpegDataUrl(element);
     const jpegBytes = dataUrlToUint8Array(dataUrl);
     const pdfBlob = buildPdfFromJpegPages([{ jpegBytes, widthPx, heightPx, overlays }]);
