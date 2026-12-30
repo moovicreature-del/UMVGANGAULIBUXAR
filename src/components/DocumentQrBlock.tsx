@@ -26,7 +26,7 @@ export const DocumentQrBlock: React.FC<DocumentQrBlockProps> = ({
   useEffect(() => {
     let active = true;
     generateVerifiedQrDataUrl(payload, {
-      scale: 6,
+      scale: 8,
       margin: 4,
       darkColor: '#000000',
     })
@@ -52,7 +52,8 @@ export const DocumentQrBlock: React.FC<DocumentQrBlockProps> = ({
           <img
             src={qrDataUrl}
             alt={alt}
-            style={{ width: sizePx, height: sizePx }}
+            data-qr-crisp="1"
+            style={{ width: sizePx, height: sizePx, imageRendering: 'pixelated' }}
             className="block"
           />
         ) : (

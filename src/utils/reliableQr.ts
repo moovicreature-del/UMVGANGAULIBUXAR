@@ -11,6 +11,28 @@ import {
 const verifiedQrCache = new Map<string, string>();
 const MASK_CANDIDATES: readonly (0 | 1 | 2 | 3 | 4 | 5 | 6 | 7)[] = [2, 3, 7, 0, 1, 4, 5, 6];
 
+/**
+ * Converts a multi-line verification payload into clean 7-bit printable ASCII
+ * so every mobile scanner (Android Camera, Google Lens, iOS Camera, ZXing,
+ * Paytm, etc.) decodes cleanly without UTF-8/Devanagari mojibake or version bloat.
+ */
+export function toScannableAsciiPayload(payload: string): string {
+  return (payload || '')
+    .replace(/[·•]/g, '|')
+    .replace(/[—–]/g, '-')
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/[^\x20-\x7E]/g, '')
+        .replace(/\(\s*\)/g, '')
+        .replace(/\s*\|\s*/g, ' | ')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+    )
+    .filter(Boolean)
+    .join('\n');
+}
+
 function verifyQrCanvasDecodes(canvas: HTMLCanvasElement, expectedText: string): boolean {
   const ctx = canvas.getContext('2d');
   if (!ctx) return false;
@@ -49,7 +71,7 @@ function verifyQrCanvasDecodes(canvas: HTMLCanvasElement, expectedText: string):
 }
 
 /**
- * Generates an integer-scaled high-contrast QR code PNG data URL and
+ * Generates an integer-scaled high-contrast pure-ASCII QR code PNG data URL and
  * self-verifies the rendered pixels with ZXing QRCodeReader across mask
  * patterns 0..7 so every person's QR code decodes cleanly on mobile scanners.
  */
@@ -61,10 +83,10 @@ export async function generateVerifiedQrDataUrl(
     darkColor?: string;
   }
 ): Promise<string> {
-  const clean = (payload || '').trim();
+  const clean = toScannableAsciiPayload(payload);
   if (!clean) return '';
 
-  const scale = options?.scale ?? 6;
+  const scale = options?.scale ?? 8;
   const margin = options?.margin ?? 4;
   const darkColor = options?.darkColor ?? '#000000';
   const cacheKey = `${scale}|${margin}|${darkColor}|${clean}`;
@@ -72,7 +94,7 @@ export async function generateVerifiedQrDataUrl(
   const cached = verifiedQrCache.get(cacheKey);
   if (cached) return cached;
 
-  const preferredEc: 'L' | 'M' = clean.length > 820 ? 'L' : 'M';
+  const preferredEc: 'L' | 'M' = clean.length > 420 ? 'L' : 'M';
   const ecLevels: readonly ('L' | 'M')[] = preferredEc === 'M' ? ['M', 'L'] : ['L'];
 
   if (typeof document !== 'undefined') {
@@ -108,7 +130,7 @@ export async function generateVerifiedQrDataUrl(
   const fallbackUrl = await QRCode.toDataURL(clean, {
     scale,
     margin,
-    errorCorrectionLevel: 'L',
+    errorCorrectionLevel: 'M',
     color: {
       dark: darkColor,
       light: '#FFFFFF',

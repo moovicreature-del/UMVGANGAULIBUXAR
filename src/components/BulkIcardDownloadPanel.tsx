@@ -18,8 +18,6 @@ import { resolveApprovalStatus } from '../hooks/useVidyalayaDataStore9';
 import { formatAnyDateToDdMmYyyy } from '../utils/formValidation';
 import {
   captureElementToJpegDataUrl,
-  capturePvcCardPdfPages,
-  PVC_CARD_PX_PER_MM,
   sanitizeFileBaseName,
 } from '../utils/documentExport';
 import {
@@ -359,84 +357,40 @@ export const BulkIcardDownloadPanel: React.FC<BulkIcardDownloadPanelProps> = ({
               : `Rendering Staff I-Card ${i + 1} of ${batches.length}: ${batch[0].name}...`
           );
 
-          if (mode === 'pdf' && !useSheetMode) {
-            // Wait for stage DOM to mount cleanly, then capture Front & Back as exact CR80 PVC (54×85.6mm) pages
-            await new Promise<void>((resolve) => {
-              stageReadyResolveRef.current = { key: `staff-${runId}-${i}`, resolve };
-              setCaptureStage({
-                key: `staff-${runId}-${i}`,
-                kind: 'staff',
-                mode: 'single',
-                staffBatch: batch,
-              });
+          const captured = await renderStageAndCapture({
+            key: `staff-${runId}-${i}`,
+            kind: 'staff',
+            mode: useSheetMode ? 'sheet' : 'single',
+            staffBatch: batch,
+          });
+
+          if (cancelRef.current) break;
+
+          if (mode === 'pdf') {
+            pdfPages.push({
+              jpegBytes: dataUrlToUint8Array(captured.dataUrl),
+              widthPx: captured.widthPx,
+              heightPx: captured.heightPx,
+              overlays: captured.overlays,
             });
-            if (cancelRef.current || !stageRef.current) break;
-            const pvcPages = await capturePvcCardPdfPages(stageRef.current);
-            if (pvcPages.length > 0) {
-              pdfPages.push(...pvcPages);
-            } else {
-              const captured = await captureElementToJpegDataUrl(stageRef.current);
-              pdfPages.push({
-                jpegBytes: dataUrlToUint8Array(captured.dataUrl),
-                widthPx: captured.widthPx,
-                heightPx: captured.heightPx,
-                overlays: captured.overlays,
-              });
-            }
           } else {
-            const captured = await renderStageAndCapture({
-              key: `staff-${runId}-${i}`,
-              kind: 'staff',
-              mode: useSheetMode ? 'sheet' : 'single',
-              staffBatch: batch,
-            });
-
-            if (cancelRef.current) break;
-
-            if (mode === 'pdf') {
-              // Place exact CR80-sized (54×85.6mm) 2-pair print sheet centered on true A4 (210×297mm)
-              const stageWidthCss = stageRef.current?.offsetWidth || 790;
-              const stageHeightCss = stageRef.current?.offsetHeight || Math.round((stageWidthCss * captured.heightPx) / captured.widthPx);
-              const rawWmm = stageWidthCss / PVC_CARD_PX_PER_MM;
-              const rawHmm = stageHeightCss / PVC_CARD_PX_PER_MM;
-              const fitRatio = Math.min(1, 198 / Math.max(1, rawWmm), 285 / Math.max(1, rawHmm));
-              const drawWmm = rawWmm * fitRatio;
-              const drawHmm = rawHmm * fitRatio;
-              pdfPages.push({
-                jpegBytes: dataUrlToUint8Array(captured.dataUrl),
-                widthPx: captured.widthPx,
-                heightPx: captured.heightPx,
-                overlays: captured.overlays,
-                pageWidthMm: 210,
-                pageHeightMm: 297,
-                imageRectMm: {
-                  x: (210 - drawWmm) / 2,
-                  y: (297 - drawHmm) / 2,
-                  w: drawWmm,
-                  h: drawHmm,
-                },
-              });
-            } else {
-              const fileName = useSheetMode
-                ? `umvg-staff-icards-pvc-sheet-${i + 1}-of-${batches.length}.jpg`
-                : `${sanitizeFileBaseName(`umvg-staff-icard-${batch[0].staffCode}-${batch[0].name}-pvc`)}.jpg`;
-              triggerDataUrlDownload(captured.dataUrl, fileName);
-              if (i < batches.length - 1) {
-                await new Promise((r) => setTimeout(r, 280));
-              }
+            const fileName = useSheetMode
+              ? `umvg-staff-icards-sheet-${i + 1}-of-${batches.length}.jpg`
+              : `${sanitizeFileBaseName(`umvg-staff-icard-${batch[0].staffCode}-${batch[0].name}`)}.jpg`;
+            triggerDataUrlDownload(captured.dataUrl, fileName);
+            if (i < batches.length - 1) {
+              await new Promise((r) => setTimeout(r, 280));
             }
           }
           setProgressPct(Math.round(((i + 1) / batches.length) * 100));
         }
 
         if (!cancelRef.current && mode === 'pdf' && pdfPages.length > 0) {
-          setProgressText('Compiling Bulk CR80 PVC Staff I-Card PDF...');
+          setProgressText('Compiling Bulk Staff I-Card PDF...');
           const pdfBlob = buildPdfFromJpegPages(pdfPages);
           triggerBlobDownload(
             pdfBlob,
-            useSheetMode
-              ? `umvg-staff-icards-a4-pvc-54x85mm-${selectedStaffList.length}.pdf`
-              : `umvg-staff-icards-pvc-54x85mm-${selectedStaffList.length}.pdf`
+            `umvg-staff-icards-bulk-${selectedStaffList.length}.pdf`
           );
         }
 
@@ -445,9 +399,7 @@ export const BulkIcardDownloadPanel: React.FC<BulkIcardDownloadPanelProps> = ({
         } else {
           setExportMessage(
             mode === 'pdf'
-              ? useSheetMode
-                ? `Downloaded A4 PDF with ${selectedStaffList.length} Staff I-Card(s) at exact 54×85.6mm PVC size (${pdfPages.length} page(s)).`
-                : `Downloaded CR80 PVC PDF (${selectedStaffList.length} Staff · ${pdfPages.length} Front/Back pages at 54×85.6mm).`
+              ? `Downloaded Bulk PDF with ${selectedStaffList.length} Staff I-Card(s) across ${pdfPages.length} page(s).`
               : `Downloaded ${batches.length} Staff I-Card JPG file(s) for ${selectedStaffList.length} staff member(s).`
           );
         }
@@ -651,12 +603,12 @@ export const BulkIcardDownloadPanel: React.FC<BulkIcardDownloadPanelProps> = ({
           >
             <option value="sheet">
               {target === 'staff'
-                ? 'A4 Print Sheet: 2 Staff Pairs (Exact 54×85.6mm PVC)'
+                ? 'PDF Sheet: 2 Staff Pairs / Page'
                 : 'PDF Sheet: 4 Student Cards / Page (2×2)'}
             </option>
             <option value="single">
               {target === 'staff'
-                ? 'CR80 PVC Card: 2 Pages / Staff (54×85.6mm Front+Back)'
+                ? 'PDF Single: 1 Staff Pair / Page'
                 : 'PDF Single: 1 Student Card / Page'}
             </option>
           </select>

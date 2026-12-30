@@ -75,7 +75,8 @@ function verifyPdf417CanvasDecodes(canvas: HTMLCanvasElement, expectedText: stri
  * self-verification so scanning works cleanly on all staff & principal cards.
  */
 export function generatePdf417SvgDataUrl(payload: string): string {
-  const asciiPayload = toPdf417AsciiPayload(payload);
+  const fullAscii = toPdf417AsciiPayload(payload);
+  const asciiPayload = fullAscii.slice(0, 320).trim();
   if (!asciiPayload) return '';
 
   const cached = verifiedPdf417Cache.get(asciiPayload);
@@ -87,11 +88,11 @@ export function generatePdf417SvgDataUrl(payload: string): string {
       text: textValue,
       columns: cols,
       eclevel: ecLevel,
-      rowheight: 3,
+      rowheight: 4,
       scaleX: 3,
       scaleY: 3,
-      paddingwidth: 12,
-      paddingheight: 10,
+      paddingwidth: 8,
+      paddingheight: 6,
       backgroundcolor: 'FFFFFF',
       barcolor: '000000',
     }) as unknown as Parameters<typeof bwipjs.toSVG>[0];
@@ -99,10 +100,10 @@ export function generatePdf417SvgDataUrl(payload: string): string {
   if (typeof document !== 'undefined') {
     const canvas = document.createElement('canvas');
     const candidates: readonly { cols: number; ec: number; text: string }[] = [
-      { cols: 12, ec: 2, text: asciiPayload },
-      { cols: 10, ec: 2, text: asciiPayload },
-      { cols: 14, ec: 1, text: asciiPayload },
-      { cols: 14, ec: 1, text: asciiPayload.slice(0, 760) },
+      { cols: 7, ec: 2, text: asciiPayload },
+      { cols: 6, ec: 2, text: asciiPayload },
+      { cols: 8, ec: 2, text: asciiPayload },
+      { cols: 6, ec: 1, text: asciiPayload.slice(0, 240) },
     ];
 
     for (const candidate of candidates) {
@@ -124,7 +125,7 @@ export function generatePdf417SvgDataUrl(payload: string): string {
     }
 
     try {
-      const opts = buildOpts(asciiPayload, 12, 2);
+      const opts = buildOpts(asciiPayload, 7, 2);
       bwipjs.toCanvas(
         canvas,
         opts as unknown as Parameters<typeof bwipjs.toCanvas>[1]
@@ -138,7 +139,7 @@ export function generatePdf417SvgDataUrl(payload: string): string {
   }
 
   try {
-    const svg = bwipjs.toSVG(buildOpts(asciiPayload, 12, 2));
+    const svg = bwipjs.toSVG(buildOpts(asciiPayload, 7, 2));
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   } catch {
     return '';

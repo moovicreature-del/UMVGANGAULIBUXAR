@@ -14,32 +14,23 @@ import { useDarkenedInkState } from '../utils/inkDarkener';
 /**
  * Top center lanyard / ribbon punch-cut slot guide for printable & laminated I-Cards.
  */
-export const IcardRibbonCutSlot: React.FC<{
-  accentBorderColor?: string;
-  compact?: boolean;
-}> = ({ accentBorderColor = '#D6CEBE', compact = false }) => {
+export const IcardRibbonCutSlot: React.FC<{ accentBorderColor?: string }> = ({
+  accentBorderColor = '#D6CEBE',
+}) => {
   return (
     <div
-      className={`bg-[#FBF9F5] border-b border-dashed px-3 flex flex-col items-center justify-center select-none shrink-0 ${
-        compact ? 'h-[24px] py-0.5' : 'pt-2 pb-1.5'
-      }`}
+      className="bg-[#FBF9F5] border-b border-dashed pt-2 pb-1.5 px-3 flex flex-col items-center justify-center select-none"
       style={{ borderColor: accentBorderColor }}
     >
       <div className="flex items-center justify-center gap-2">
         <span className="w-2.5 h-px bg-[#78716C]" aria-hidden="true" />
         <div
-          className={`rounded-full border-[1.5px] border-dashed border-[#1C1917] bg-[#EAE4D8] shadow-inner ${
-            compact ? 'w-12 h-2' : 'w-14 h-2.5'
-          }`}
+          className="w-14 h-2.5 rounded-full border-[1.5px] border-dashed border-[#1C1917] bg-[#EAE4D8] shadow-inner"
           title="Ribbon / Lanyard Cut Space"
         />
         <span className="w-2.5 h-px bg-[#78716C]" aria-hidden="true" />
       </div>
-      <span
-        className={`font-mono-tabular font-semibold tracking-[0.12em] uppercase text-[#44403C] mt-0.5 leading-none ${
-          compact ? 'text-[5.5px]' : 'text-[6.5px]'
-        }`}
-      >
+      <span className="text-[6.5px] font-mono-tabular font-semibold tracking-[0.14em] uppercase text-[#44403C] mt-0.5 leading-none">
         ✂ Ribbon / Lanyard Cut Space
       </span>
     </div>
@@ -56,13 +47,11 @@ export const IcardSignStampBlock: React.FC<{
   roleLabel?: string;
   authorityNameOverride?: string;
   combinedStampSigUrlOverride?: string;
-  compact?: boolean;
 }> = ({
   settings,
   roleLabel = 'Issuing Authority · Principal',
   authorityNameOverride,
   combinedStampSigUrlOverride,
-  compact = false,
 }) => {
   const authorityName = authorityNameOverride?.trim() || resolvePrincipalName(settings);
   const sigUrl = resolvePrincipalSignatureUrl(settings);
@@ -74,12 +63,8 @@ export const IcardSignStampBlock: React.FC<{
 
   return (
     <div className="flex flex-col items-end text-right shrink-0">
-      <div className={`inline-flex flex-col items-center ${compact ? 'min-w-[126px]' : 'min-w-[138px]'}`}>
-        <div
-          className={`flex flex-col items-center justify-end pb-0.5 ${
-            compact ? 'h-[54px]' : 'h-[64px]'
-          }`}
-        >
+      <div className="inline-flex flex-col items-center min-w-[138px]">
+        <div className="h-[64px] flex flex-col items-center justify-end pb-0.5">
           {combinedStampSigUrlOverride ? (
             <img
               src={darkenedCombinedUrl}
@@ -95,36 +80,26 @@ export const IcardSignStampBlock: React.FC<{
                       filter: 'brightness(0.68) contrast(2.6) saturate(1.25)',
                     }
               }
-              className={`w-auto object-contain select-none opacity-100 ${
-                compact ? 'max-h-[50px] max-w-[132px]' : 'max-h-[60px] max-w-[148px]'
-              } ${isCombinedDarkened ? '' : 'mix-blend-multiply'}`}
+              className={`max-h-[60px] max-w-[148px] w-auto object-contain select-none opacity-100 ${
+                isCombinedDarkened ? '' : 'mix-blend-multiply'
+              }`}
             />
           ) : (
             <>
               {sigUrl && (
                 <div className="-mb-2 z-10">
-                  <PrincipalSignatureImg
-                    src={sigUrl}
-                    boxClassName={compact ? 'w-[96px] h-[24px]' : 'w-[106px] h-[28px]'}
-                  />
+                  <PrincipalSignatureImg src={sigUrl} boxClassName="w-[106px] h-[28px]" />
                 </div>
               )}
               {stampUrl && (
-                <PrincipalStampImg
-                  src={stampUrl}
-                  className={compact ? 'w-[116px] h-[38px]' : 'w-[130px] h-[44px]'}
-                />
+                <PrincipalStampImg src={stampUrl} className="w-[130px] h-[44px]" />
               )}
             </>
           )}
         </div>
         <div className="w-full pt-0.5 border-t border-dashed border-[#78716C] text-center px-1">
-          <p className={`font-bold text-[#0F172A] leading-tight ${compact ? 'text-[8px]' : 'text-[8.5px]'}`}>
-            {authorityName}
-          </p>
-          <p className={`font-semibold text-[#292524] leading-tight ${compact ? 'text-[6.5px]' : 'text-[7px]'}`}>
-            {roleLabel}
-          </p>
+          <p className="text-[8.5px] font-bold text-[#0F172A] leading-tight">{authorityName}</p>
+          <p className="text-[7px] font-semibold text-[#292524] leading-tight">{roleLabel}</p>
         </div>
       </div>
     </div>

@@ -37,34 +37,28 @@ export function buildStudentIcardQrPayload(
     classTeacherNameOverride?.trim() || settings.classTeacherName?.trim() || 'Class Teacher';
   const statusText =
     approvalStatus === 'Approved'
-      ? 'ADMIN APPROVED & VERIFIED'
+      ? 'APPROVED'
       : approvalStatus === 'Rejected'
-      ? 'REJECTED BY ADMIN'
-      : 'PENDING ADMIN APPROVAL';
+      ? 'REJECTED'
+      : 'PENDING';
+  const schoolShort = /uchch\s+madhyamik\s+vidyalaya.*gangauli/i.test(settings.schoolNameEn || '')
+    ? 'UMV Gangauli, Buxar'
+    : settings.schoolNameEn;
 
   const lines = [
-    'VERIFIED BIHAR GOVT STUDENT I-CARD',
+    'UMV GANGAULI STUDENT ID',
     `Status: ${statusText}`,
-    `School: ${settings.schoolNameEn}`,
-    `UDISE: ${settings.udiseCode} | BSEB: ${settings.bsebCode}`,
-    `Session: ${student.academicYear || '2026-27'}`,
-    `Name: ${student.studentName?.trim() || 'Not Entered'}`,
-    `Class: ${student.className || '-'} (${student.stream?.trim() || 'General'}) | Roll: ${
+    `Adm: ${student.admissionNo?.trim() || '-'} | Sess: ${student.academicYear || '2026-27'}`,
+    `Name: ${student.studentName?.trim() || 'Student'}`,
+    `Class: ${student.className || '-'}${student.stream?.trim() ? ` (${student.stream.trim()})` : ''} | Roll: ${
       student.rollNo?.trim() || '-'
     }`,
-    `Adm No: ${student.admissionNo?.trim() || '-'}`,
     `Father: ${student.fatherName?.trim() || '-'}`,
-    ...(student.motherName?.trim() ? [`Mother: ${student.motherName.trim()}`] : []),
     `DOB: ${student.dob?.trim() || '-'} | Blood: ${student.bloodGroup?.trim() || 'NA'}`,
-    ...(student.gender?.trim() ? [`Gender: ${student.gender.trim()}`] : []),
-    ...(student.category?.trim() ? [`Category: ${student.category.trim()}`] : []),
-    `Mob: ${student.phone?.trim() || '-'}${
-      student.alternatePhone?.trim() ? ` / ${student.alternatePhone.trim()}` : ''
-    }`,
-    ...(student.email?.trim() ? [`Email: ${student.email.trim()}`] : []),
-    `Addr: ${student.address?.trim() || settings.address}`,
-    `Class Teacher: ${classTeacherName}`,
-    `Issued By: ${principalName} (Principal)`,
+    `Mob: ${student.phone?.trim() || '-'}`,
+    `School: ${schoolShort}`,
+    `UDISE: ${settings.udiseCode}`,
+    `Teacher: ${classTeacherName} | Principal: ${principalName}`,
   ];
   return lines.join('\n');
 }

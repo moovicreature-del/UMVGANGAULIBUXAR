@@ -45,7 +45,7 @@ export function encodeCode128B(rawText: string): Code128EncodedResult {
   symbolValues.push(checkSymbol);
   symbolValues.push(106); // Stop pattern
 
-  const quietZone = 10;
+  const quietZone = 14;
   let cursor = quietZone;
   const bars: BarcodeBar[] = [];
 

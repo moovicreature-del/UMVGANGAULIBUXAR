@@ -47,27 +47,12 @@ export interface PdfImageOverlay {
   ringWidthRatio?: number;
 }
 
-export const PDF_MM_TO_PT = 72 / 25.4;
-
-export interface PdfImageRectMm {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
 export interface PdfJpegPageInput {
   jpegBytes: Uint8Array;
   widthPx: number;
   heightPx: number;
   links?: PdfPageLink[];
   overlays?: PdfImageOverlay[];
-  /** Optional exact physical PDF page width in millimeters (e.g. 54 for CR80 PVC, 210 for A4) */
-  pageWidthMm?: number;
-  /** Optional exact physical PDF page height in millimeters (e.g. 85.6 for CR80 PVC, 297 for A4) */
-  pageHeightMm?: number;
-  /** Optional exact physical placement rect (mm from top-left) for the raster page & overlays */
-  imageRectMm?: PdfImageRectMm;
 }
 
 function escapePdfString(str: string): string {
@@ -256,29 +241,8 @@ export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
   for (const entry of pageEntries) {
     const { page, pageId, contentId, imageId, annotIds } = entry;
     const isLandscape = page.widthPx > page.heightPx;
-    const hasExactMm =
-      typeof page.pageWidthMm === 'number' &&
-      page.pageWidthMm > 0 &&
-      typeof page.pageHeightMm === 'number' &&
-      page.pageHeightMm > 0;
-    const ptW = hasExactMm
-      ? (page.pageWidthMm as number) * PDF_MM_TO_PT
-      : isLandscape
-      ? (595.28 * page.widthPx) / page.heightPx
-      : 595.28;
-    const ptH = hasExactMm
-      ? (page.pageHeightMm as number) * PDF_MM_TO_PT
-      : isLandscape
-      ? 595.28
-      : (595.28 * page.heightPx) / page.widthPx;
-
-    // Optional physical placement box (top-left origin in mm -> PDF bottom-left origin in pt)
-    const drawW = page.imageRectMm ? page.imageRectMm.w * PDF_MM_TO_PT : ptW;
-    const drawH = page.imageRectMm ? page.imageRectMm.h * PDF_MM_TO_PT : ptH;
-    const drawX = page.imageRectMm ? page.imageRectMm.x * PDF_MM_TO_PT : 0;
-    const drawY = page.imageRectMm
-      ? ptH - (page.imageRectMm.y + page.imageRectMm.h) * PDF_MM_TO_PT
-      : 0;
+    const ptW = isLandscape ? (595.28 * page.widthPx) / page.heightPx : 595.28;
+    const ptH = isLandscape ? 595.28 : (595.28 * page.heightPx) / page.widthPx;
 
     const pageOverlayRefs = new Map<string, number>();
     for (const ov of page.overlays || []) {
@@ -302,18 +266,16 @@ export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
     );
 
     const streamParts: string[] = [
-      `q\n${drawW.toFixed(3)} 0 0 ${drawH.toFixed(3)} ${drawX.toFixed(3)} ${drawY.toFixed(
-        3
-      )} cm\n/Im0 Do\nQ\n`,
+      `q\n${ptW.toFixed(2)} 0 0 ${ptH.toFixed(2)} 0 0 cm\n/Im0 Do\nQ\n`,
     ];
 
     for (const ov of page.overlays || []) {
       const shared = sharedOverlayMap.get(ov.cacheKey);
       if (!shared) continue;
-      const x1 = drawX + (ov.x / page.widthPx) * drawW;
-      const wPt = (ov.w / page.widthPx) * drawW;
-      const hPt = (ov.h / page.heightPx) * drawH;
-      const y1 = drawY + drawH - ((ov.y + ov.h) / page.heightPx) * drawH;
+      const x1 = (ov.x / page.widthPx) * ptW;
+      const wPt = (ov.w / page.widthPx) * ptW;
+      const hPt = (ov.h / page.heightPx) * ptH;
+      const y1 = ptH - ((ov.y + ov.h) / page.heightPx) * ptH;
       const cx = x1 + wPt / 2;
       const cy = y1 + hPt / 2;
       const rx = wPt / 2;
@@ -366,10 +328,10 @@ export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
 
     (page.links || []).forEach((link, idx) => {
       const annotId = annotIds[idx];
-      const x1 = drawX + (link.x / page.widthPx) * drawW;
-      const x2 = drawX + ((link.x + link.w) / page.widthPx) * drawW;
-      const y2 = drawY + drawH - (link.y / page.heightPx) * drawH;
-      const y1 = drawY + drawH - ((link.y + link.h) / page.heightPx) * drawH;
+      const x1 = (link.x / page.widthPx) * ptW;
+      const x2 = ((link.x + link.w) / page.widthPx) * ptW;
+      const y2 = ptH - (link.y / page.heightPx) * ptH;
+      const y1 = ptH - ((link.y + link.h) / page.heightPx) * ptH;
       const safeUri = escapePdfString(link.uri);
 
       offsets[annotId] = byteOffset;
