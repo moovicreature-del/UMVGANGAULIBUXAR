@@ -270,12 +270,13 @@
     },
     "SchoolLogo": {
       "title": "SchoolLogo",
-      "description": "Uploaded school emblem/logo history with active flag managed by Admin",
+      "description": "Uploaded school and Staff I-Card emblem/logo history with active flag managed by Admin",
       "type": "object",
       "properties": {
         "label": { "type": "string", "maxLength": 100 },
         "logoDataUrl": { "type": "string", "maxLength": 260000 },
         "isActive": { "type": "boolean" },
+        "target": { "type": "string", "enum": ["school", "staff-icard"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "createdBy": { "type": "string", "maxLength": 128 }

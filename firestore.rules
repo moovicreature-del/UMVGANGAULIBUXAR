@@ -444,10 +444,11 @@ service cloud.firestore {
     // School Logos (Admin Upload, Activate & Delete Old Updated Logos)
     function isValidSchoolLogo(data) {
       return data.keys().hasAll(['label', 'logoDataUrl', 'isActive', 'createdAt', 'updatedAt', 'createdBy']) &&
-        data.keys().hasOnly(['label', 'logoDataUrl', 'isActive', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['label', 'logoDataUrl', 'isActive', 'target', 'createdAt', 'updatedAt', 'createdBy']) &&
         data.label is string && data.label.size() >= 2 && data.label.size() <= 100 &&
         data.logoDataUrl is string && data.logoDataUrl.size() >= 10 && data.logoDataUrl.size() <= 260000 &&
         data.isActive is bool &&
+        (!('target' in data) || data.target in ['school', 'staff-icard']) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         data.createdBy is string && data.createdBy.size() <= 128;
@@ -464,7 +465,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().createdBy == existing().createdBy &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['label', 'logoDataUrl', 'isActive', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['label', 'logoDataUrl', 'isActive', 'target', 'updatedAt']);
       allow delete: if isValidId(logoId) && isAdmin();
     }
 

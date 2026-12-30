@@ -133,3 +133,93 @@ export async function compressSignatureFile(
     reader.readAsDataURL(file);
   });
 }
+
+/**
+ * Compresses an uploaded logo image while keeping crisp edges and transparency
+ * (preserves clean SVG vectors verbatim) safely within Firestore's 250k char limit.
+ */
+export async function compressLogoFile(
+  file: File,
+  maxDataUrlChars = 246_000
+): Promise<string> {
+  if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
+    const svgText = await file.text();
+    if (/<\s*script\b|on[a-z]+\s*=|javascript:/i.test(svgText)) {
+      throw new Error('SVG contains unsupported script markup. Please upload a clean SVG, PNG, or JPG logo.');
+    }
+    const encoded = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText.trim())}`;
+    if (encoded.length <= maxDataUrlChars) {
+      return encoded;
+    }
+    throw new Error('SVG file is too large for cloud sync. Please upload a smaller SVG or a PNG/JPG logo.');
+  }
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read logo image.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid logo image format. Please choose PNG, JPG, WebP, or SVG.'));
+      img.onload = () => {
+        const render = (maxDim: number, mime: 'image/png' | 'image/webp' | 'image/jpeg', q?: number): string => {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.max(1, Math.round(width * ratio));
+            height = Math.max(1, Math.round(height * ratio));
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return '';
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          if (mime === 'image/jpeg') {
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, width, height);
+          } else {
+            ctx.clearRect(0, 0, width, height);
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          return q !== undefined ? canvas.toDataURL(mime, q) : canvas.toDataURL(mime);
+        };
+
+        // 1) Try lossless PNG for crisp flat graphics/text & transparency
+        for (const dim of [900, 720, 560, 440]) {
+          const png = render(dim, 'image/png');
+          if (png && png.length <= maxDataUrlChars) {
+            resolve(png);
+            return;
+          }
+        }
+
+        // 2) Try high-quality WebP (keeps alpha & sharper than JPEG)
+        for (const dim of [1000, 800, 640]) {
+          for (const q of [0.92, 0.85, 0.78]) {
+            const webp = render(dim, 'image/webp', q);
+            if (webp && webp.startsWith('data:image/webp') && webp.length <= maxDataUrlChars) {
+              resolve(webp);
+              return;
+            }
+          }
+        }
+
+        // 3) Fallback to sharp high-quality JPEG
+        for (const dim of [960, 760, 600, 480]) {
+          for (const q of [0.92, 0.86, 0.78, 0.7]) {
+            const jpg = render(dim, 'image/jpeg', q);
+            if (jpg && jpg.length <= maxDataUrlChars) {
+              resolve(jpg);
+              return;
+            }
+          }
+        }
+
+        reject(new Error('Logo image is too complex/large. Please try a simpler PNG or JPG logo.'));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}

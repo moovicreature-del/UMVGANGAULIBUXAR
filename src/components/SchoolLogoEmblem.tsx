@@ -42,6 +42,7 @@ export const SchoolLogoEmblem: React.FC<SchoolLogoEmblemProps> = ({
   className = '',
 }) => {
   const isIcardVariant = variant === 'icard-front' || variant === 'icard-back';
+  const useCrispOverlay = variant !== 'footer' && variant !== 'hero';
   const variantDefault = isIcardVariant ? DEFAULT_ICARD_LOGO : DEFAULT_SCHOOL_LOGO;
   const isDeletedLegacy =
     !src ||
@@ -67,7 +68,7 @@ export const SchoolLogoEmblem: React.FC<SchoolLogoEmblemProps> = ({
           alt={alt}
           referrerPolicy="no-referrer"
           decoding="sync"
-          data-pdf-logo-overlay={isIcardVariant ? '1' : undefined}
+          data-pdf-logo-overlay={useCrispOverlay ? '1' : undefined}
           data-pdf-logo-ring={isShikshaVibhagLogo ? '#0C7D3E' : undefined}
           onError={(e) => {
             const img = e.currentTarget;

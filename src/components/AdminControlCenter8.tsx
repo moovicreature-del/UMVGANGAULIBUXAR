@@ -172,7 +172,7 @@ interface AdminControlCenterProps {
   marksheets: MarksheetRecord[];
   certificates: AppreciationCertificate[];
   registeredMobiles: RegisteredMobileUser[];
-  onOpenLogoManager: () => void;
+  onOpenLogoManager: (tab?: 'school' | 'staff-icard') => void;
   onNavigate: (section: PortalSection) => void;
   // Mobiles
   onSaveRegisteredMobile: (
@@ -798,12 +798,23 @@ export const AdminControlCenter: React.FC<AdminControlCenterProps> = ({
             </h2>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
                 onClose();
-                onOpenLogoManager();
+                onOpenLogoManager('staff-icard');
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#9A3412] bg-[#FFF7ED] border border-[#FED7AA] rounded-lg hover:bg-[#FFEDD5]"
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>Staff I-Card Logo</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenLogoManager('school');
               }}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#1E3A8A] bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg hover:bg-[#DBEAFE]"
             >

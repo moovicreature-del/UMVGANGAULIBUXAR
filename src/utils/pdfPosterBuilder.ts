@@ -33,8 +33,12 @@ export interface PdfImageOverlay {
   imgWidth: number;
   /** Source RGB image pixel height */
   imgHeight: number;
-  /** RFC-1950 zlib/deflate compressed DeviceRGB bytes (3 bytes/pixel) */
-  flateRgbBytes: Uint8Array;
+  /** RFC-1950 zlib/deflate compressed DeviceRGB bytes (3 bytes/pixel) — legacy shorthand */
+  flateRgbBytes?: Uint8Array;
+  /** Encoded image stream bytes (either FlateDecode RGB or DCTDecode JPEG) */
+  imageBytes?: Uint8Array;
+  /** PDF stream compression filter (defaults to 'FlateDecode') */
+  filter?: 'FlateDecode' | 'DCTDecode';
   /** Clip image cleanly to a vector circle */
   clipCircle?: boolean;
   /** Optional vector circle ring stroke color (e.g. '#0C7D3E') */
@@ -174,13 +178,22 @@ export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
   // 1 = Catalog, 2 = Pages
   let nextObjId = 3;
 
-  // Deduplicate lossless overlay images once across the entire PDF
+  // Deduplicate high-resolution overlay images once across the entire PDF
   const sharedOverlayMap = new Map<
     string,
-    { objId: number; xObjName: string; imgWidth: number; imgHeight: number; flateRgbBytes: Uint8Array }
+    {
+      objId: number;
+      xObjName: string;
+      imgWidth: number;
+      imgHeight: number;
+      imageBytes: Uint8Array;
+      filter: 'FlateDecode' | 'DCTDecode';
+    }
   >();
   for (const page of pages) {
     for (const ov of page.overlays || []) {
+      const streamBytes = ov.imageBytes || ov.flateRgbBytes;
+      if (!streamBytes || streamBytes.length === 0) continue;
       if (!sharedOverlayMap.has(ov.cacheKey)) {
         const idx = sharedOverlayMap.size;
         sharedOverlayMap.set(ov.cacheKey, {
@@ -188,7 +201,8 @@ export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
           xObjName: `Ov${idx}`,
           imgWidth: ov.imgWidth,
           imgHeight: ov.imgHeight,
-          flateRgbBytes: ov.flateRgbBytes,
+          imageBytes: streamBytes,
+          filter: ov.filter === 'DCTDecode' ? 'DCTDecode' : 'FlateDecode',
         });
       }
     }
@@ -214,13 +228,13 @@ export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
   offsets[2] = byteOffset;
   pushStr(`2 0 obj\n<< /Type /Pages /Kids [ ${kidsRefs} ] /Count ${pages.length} >>\nendobj\n`);
 
-  // Emit each shared lossless RGB overlay XObject once
+  // Emit each shared high-resolution RGB overlay XObject once
   for (const entry of sharedOverlayMap.values()) {
     offsets[entry.objId] = byteOffset;
     pushStr(
-      `${entry.objId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${entry.imgWidth} /Height ${entry.imgHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Interpolate true /Length ${entry.flateRgbBytes.length} >>\nstream\n`
+      `${entry.objId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${entry.imgWidth} /Height ${entry.imgHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /${entry.filter} /Interpolate true /Length ${entry.imageBytes.length} >>\nstream\n`
     );
-    pushBytes(entry.flateRgbBytes);
+    pushBytes(entry.imageBytes);
     pushStr('\nendstream\nendobj\n');
   }
 
@@ -268,19 +282,25 @@ export function buildPdfFromJpegPages(pages: PdfJpegPageInput[]): Blob {
       const ry = hPt / 2;
 
       if (ov.clipCircle) {
+        // Clip cleanly to the exact vector circle and draw a crisp white backing before the high-res image
         streamParts.push(
-          `q\n${buildPdfEllipsePath(cx, cy, rx, ry)}\nW n\n${wPt.toFixed(3)} 0 0 ${hPt.toFixed(
+          `q\n${buildPdfEllipsePath(cx, cy, rx, ry)}\nW n\n1 1 1 rg\n${buildPdfEllipsePath(
+            cx,
+            cy,
+            rx,
+            ry
+          )}\nf\n${wPt.toFixed(3)} 0 0 ${hPt.toFixed(3)} ${x1.toFixed(3)} ${y1.toFixed(
             3
-          )} ${x1.toFixed(3)} ${y1.toFixed(3)} cm\n/${shared.xObjName} Do\nQ\n`
+          )} cm\n/${shared.xObjName} Do\nQ\n`
         );
         if (ov.ringColorHex) {
-          const ringW = Math.max(0.25, Math.min(wPt, hPt) * (ov.ringWidthRatio ?? 0.022));
+          const ringW = Math.max(0.35, Math.min(wPt, hPt) * (ov.ringWidthRatio ?? 0.025));
           streamParts.push(
             `q\n${parseHexToPdfRgb(ov.ringColorHex)} RG\n${ringW.toFixed(3)} w\n${buildPdfEllipsePath(
               cx,
               cy,
-              Math.max(0.5, rx - ringW / 2),
-              Math.max(0.5, ry - ringW / 2)
+              Math.max(0.5, rx - ringW * 0.25),
+              Math.max(0.5, ry - ringW * 0.25)
             )}\nS\nQ\n`
           );
         }

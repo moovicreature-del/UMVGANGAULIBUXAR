@@ -12,6 +12,7 @@ import {
 import { SchoolSettings } from '../types';
 import { LibraryMember } from '../types/library';
 import { DEFAULT_ICARD_LOGO } from '../data/logoDefaults';
+import { useStaffIcardLogo } from '../context/StaffIcardLogoContext';
 import {
   LibraryBarcodeTag,
   escapeHtml,
@@ -298,8 +299,13 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
     };
   }, [member, settings, side]);
 
+  const staffIcardLogoUrl = useStaffIcardLogo();
   const isStaff = member.memberType === 'Staff';
-  const effectiveLogoUrl = isStaff ? DEFAULT_ICARD_LOGO : (logoUrl || DEFAULT_ICARD_LOGO);
+  const effectiveLogoUrl = isStaff
+    ? (staffIcardLogoUrl || DEFAULT_ICARD_LOGO)
+    : (logoUrl || DEFAULT_ICARD_LOGO);
+  const isShikshaVibhagLogo =
+    effectiveLogoUrl === DEFAULT_ICARD_LOGO || effectiveLogoUrl.includes('shiksha_vibhag_logo');
   const showLogo = Boolean(effectiveLogoUrl && !logoFailed);
   const showPhoto = Boolean(photoUrl && !photoFailed);
   const initials = getInitials(member.name);
@@ -340,10 +346,17 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
         >
           <span className="flex items-center gap-1.5 text-[9px] sm:text-[9.5px] font-bold tracking-wide min-w-0 truncate">
             {isStaff && (
-              <span className="w-4 h-4 rounded-full bg-white p-[1px] inline-flex items-center justify-center shrink-0 overflow-hidden">
+              <span
+                className={`w-4 h-4 rounded-full bg-white p-[1px] inline-flex items-center justify-center shrink-0 overflow-hidden ${
+                  isShikshaVibhagLogo ? 'border border-[#0C7D3E]' : ''
+                }`}
+              >
                 <img
-                  src={DEFAULT_ICARD_LOGO}
+                  src={effectiveLogoUrl}
                   alt="Shiksha Vibhag Bihar Logo"
+                  decoding="sync"
+                  data-pdf-logo-overlay="1"
+                  data-pdf-logo-ring={isShikshaVibhagLogo ? '#0C7D3E' : undefined}
                   className="w-full h-full object-contain rounded-full"
                 />
               </span>
@@ -478,6 +491,9 @@ export const LibraryPvcCardPreview: React.FC<LibraryPvcCardPreviewProps> = ({
             <img
               src={effectiveLogoUrl}
               alt={isStaff ? 'Shiksha Vibhag Bihar Official Logo' : 'School Logo'}
+              decoding="sync"
+              data-pdf-logo-overlay="1"
+              data-pdf-logo-ring={isShikshaVibhagLogo ? '#0C7D3E' : undefined}
               onError={() => setLogoFailed(true)}
               className="w-full h-full object-contain rounded-full"
             />
@@ -1056,7 +1072,7 @@ export async function printLibraryPvcCards(
           <div class="orb" style="background:${theme.backOrbColor};right:-8mm;bottom:-10mm;"></div>
           <div class="mag-hdr" style="background:${theme.magStripeGradient};">
             <span style="display:inline-flex;align-items:center;gap:1.5mm;">
-              ${isStaff ? `<span style="width:4.2mm;height:4.2mm;border-radius:999px;background:#fff;padding:0.25mm;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;"><img src="${escapeHtml(staffYellowLogoAbs)}" style="width:100%;height:100%;object-fit:contain;border-radius:999px;" alt="Shiksha Vibhag" /></span>` : ''}
+              ${isStaff ? `<span style="width:4.2mm;height:4.2mm;border-radius:999px;background:#fff;border:0.25mm solid #0C7D3E;padding:0.2mm;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;"><img src="${escapeHtml(staffYellowLogoAbs)}" style="width:100%;height:100%;object-fit:contain;border-radius:999px;" alt="Shiksha Vibhag" /></span>` : ''}
               <span>पुस्तकालय नियम एवं शर्तें · Library Rules</span>
             </span>
             <span class="mono" style="color:#fde68a;">${escapeHtml(m.memberCode)}</span>

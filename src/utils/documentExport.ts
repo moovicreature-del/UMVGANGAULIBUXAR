@@ -11,31 +11,106 @@ export type DocumentExportFormat = 'jpg' | 'pdf';
 
 const dataUrlCache = new Map<string, string>();
 
-interface CachedFlateRgbAsset {
+interface CachedLogoOverlayAsset {
   imgWidth: number;
   imgHeight: number;
-  flateRgbBytes: Uint8Array;
+  imageBytes: Uint8Array;
+  filter: 'FlateDecode' | 'DCTDecode';
 }
 
-const flateRgbCache = new Map<string, Promise<CachedFlateRgbAsset | null>>();
+const logoOverlayCache = new Map<string, Promise<CachedLogoOverlayAsset | null>>();
 
-async function deflateBytesRfc1950(raw: Uint8Array): Promise<Uint8Array | null> {
+async function deflateBytesRfc1950Chunked(raw: Uint8Array): Promise<Uint8Array | null> {
   if (typeof CompressionStream === 'undefined') return null;
   try {
     const cs = new CompressionStream('deflate');
     const writer = cs.writable.getWriter();
-    const copy = raw.slice();
     const readPromise = new Response(cs.readable).arrayBuffer();
-    await writer.write(copy as unknown as BufferSource);
+    const chunkSize = 262144; // 256 KB chunks avoid mobile Chrome/WebView OOM spikes
+    for (let offset = 0; offset < raw.length; offset += chunkSize) {
+      const slice = raw.subarray(offset, Math.min(offset + chunkSize, raw.length));
+      await writer.write(slice as unknown as BufferSource);
+    }
     await writer.close();
     const ab = await readPromise;
-    return new Uint8Array(ab);
+    const out = new Uint8Array(ab);
+    return out.length > 8 ? out : null;
   } catch {
     return null;
   }
 }
 
-async function getFlateRgbLogoAsset(rawSrc: string): Promise<CachedFlateRgbAsset | null> {
+function loadHtmlImageFromSrc(src: string, timeoutMs = 4500): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const el = new Image();
+    if (!src.startsWith('data:')) {
+      el.crossOrigin = 'anonymous';
+    }
+    const timer = setTimeout(() => resolve(null), timeoutMs);
+    el.onload = () => {
+      clearTimeout(timer);
+      resolve(el);
+    };
+    el.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    el.src = src;
+  });
+}
+
+function drawContainedLogo(
+  ctx: CanvasRenderingContext2D,
+  source: HTMLImageElement,
+  targetX: number,
+  targetY: number,
+  targetW: number,
+  targetH: number
+) {
+  const natW = source.naturalWidth || targetW;
+  const natH = source.naturalHeight || targetH;
+  if (natW <= 0 || natH <= 0) {
+    ctx.drawImage(source, targetX, targetY, targetW, targetH);
+    return;
+  }
+  const scale = Math.min(targetW / natW, targetH / natH);
+  const drawW = natW * scale;
+  const drawH = natH * scale;
+  const dx = targetX + (targetW - drawW) / 2;
+  const dy = targetY + (targetH - drawH) / 2;
+  ctx.drawImage(source, dx, dy, drawW, drawH);
+}
+
+function renderLogoSourceToCanvas(
+  source: HTMLImageElement,
+  maxEdge: number
+): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; outW: number; outH: number } | null {
+  const natW = source.naturalWidth || 0;
+  const natH = source.naturalHeight || 0;
+  const isSvgSrc = (source.currentSrc || source.src || '').startsWith('data:image/svg+xml');
+  const maxNat = Math.max(natW, natH, 1);
+  const side = isSvgSrc ? maxEdge : Math.min(maxEdge, Math.max(512, maxNat));
+  const outW = side;
+  const outH = side;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, outW, outH);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  drawContainedLogo(ctx, source, 0, 0, outW, outH);
+  return { canvas, ctx, outW, outH };
+}
+
+async function resolveDecodedLogoImage(
+  rawSrc: string,
+  liveFallbackImg?: HTMLImageElement
+): Promise<HTMLImageElement | null> {
   const trimmed = rawSrc.trim();
   if (!trimmed) return null;
 
@@ -48,66 +123,100 @@ async function getFlateRgbLogoAsset(rawSrc: string): Promise<CachedFlateRgbAsset
     }
   }
 
-  const cached = flateRgbCache.get(absUrl);
+  let img: HTMLImageElement | null = null;
+  const dataUrl = await resolveImageToDataUrl(trimmed);
+  if (dataUrl && dataUrl.startsWith('data:')) {
+    img = await loadHtmlImageFromSrc(dataUrl);
+  }
+  if (!img && liveFallbackImg && liveFallbackImg.complete && liveFallbackImg.naturalWidth > 0) {
+    img = liveFallbackImg;
+  }
+  if (!img) {
+    img = await loadHtmlImageFromSrc(absUrl);
+  }
+  return img;
+}
+
+async function getHighResLogoOverlayAsset(
+  rawSrc: string,
+  liveFallbackImg?: HTMLImageElement
+): Promise<CachedLogoOverlayAsset | null> {
+  const trimmed = rawSrc.trim();
+  if (!trimmed) return null;
+
+  let absUrl = trimmed;
+  if (!trimmed.startsWith('data:')) {
+    try {
+      absUrl = new URL(trimmed, window.location.href).href;
+    } catch {
+      absUrl = trimmed;
+    }
+  }
+
+  const cached = logoOverlayCache.get(absUrl);
   if (cached) return cached;
 
-  const task = (async (): Promise<CachedFlateRgbAsset | null> => {
+  const task = (async (): Promise<CachedLogoOverlayAsset | null> => {
     try {
-      const dataUrl = await resolveImageToDataUrl(trimmed);
-      if (!dataUrl || !dataUrl.startsWith('data:')) return null;
+      const img = await resolveDecodedLogoImage(trimmed, liveFallbackImg);
+      if (!img) return null;
 
-      const img = await new Promise<HTMLImageElement | null>((resolve) => {
-        const el = new Image();
-        const timer = setTimeout(() => resolve(null), 4000);
-        el.onload = () => {
-          clearTimeout(timer);
-          resolve(el);
-        };
-        el.onerror = () => {
-          clearTimeout(timer);
-          resolve(null);
-        };
-        el.src = dataUrl;
-      });
-      if (!img || !img.naturalWidth || !img.naturalHeight) return null;
-
-      // Preserve full native resolution up to 1600px per side (3,200+ DPI on an I-Card slot)
-      const maxEdge = 1600;
-      const ratio = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
-      const outW = Math.max(1, Math.round(img.naturalWidth * ratio));
-      const outH = Math.max(1, Math.round(img.naturalHeight * ratio));
-
-      const canvas = document.createElement('canvas');
-      canvas.width = outW;
-      canvas.height = outH;
-      const ctx = canvas.getContext('2d', { alpha: false });
-      if (!ctx) return null;
-
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, outW, outH);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, 0, 0, outW, outH);
-
-      const rgba = ctx.getImageData(0, 0, outW, outH).data;
-      const rgb = new Uint8Array(outW * outH * 3);
-      for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
-        rgb[j] = rgba[i];
-        rgb[j + 1] = rgba[i + 1];
-        rgb[j + 2] = rgba[i + 2];
+      // Primary path: 1200x1200 lossless /FlateDecode RGB (2,400+ DPI on I-Card logo, ~4.3 MB raw peak)
+      const flateTarget = renderLogoSourceToCanvas(img, 1200);
+      if (flateTarget) {
+        try {
+          const { ctx, outW, outH } = flateTarget;
+          const rgba = ctx.getImageData(0, 0, outW, outH).data;
+          const rgb = new Uint8Array(outW * outH * 3);
+          for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+            rgb[j] = rgba[i];
+            rgb[j + 1] = rgba[i + 1];
+            rgb[j + 2] = rgba[i + 2];
+          }
+          const flateRgbBytes = await deflateBytesRfc1950Chunked(rgb);
+          if (flateRgbBytes && flateRgbBytes.length > 0) {
+            return {
+              imgWidth: outW,
+              imgHeight: outH,
+              imageBytes: flateRgbBytes,
+              filter: 'FlateDecode',
+            };
+          }
+        } catch {
+          // Fall through to zero-dependency DCTDecode JPEG fallback below
+        }
       }
 
-      const flateRgbBytes = await deflateBytesRfc1950(rgb);
-      if (!flateRgbBytes) return null;
+      // Guaranteed zero-dependency fallback: 1600x1600 ultra-high-quality JPEG (/Filter /DCTDecode)
+      const jpegTarget = renderLogoSourceToCanvas(img, 1600);
+      if (jpegTarget) {
+        const jpegDataUrl = jpegTarget.canvas.toDataURL('image/jpeg', 0.99);
+        if (jpegDataUrl && jpegDataUrl.startsWith('data:image/jpeg')) {
+          const jpegBytes = dataUrlToUint8Array(jpegDataUrl);
+          if (jpegBytes.length > 0) {
+            return {
+              imgWidth: jpegTarget.outW,
+              imgHeight: jpegTarget.outH,
+              imageBytes: jpegBytes,
+              filter: 'DCTDecode',
+            };
+          }
+        }
+      }
 
-      return { imgWidth: outW, imgHeight: outH, flateRgbBytes };
+      return null;
     } catch {
       return null;
     }
   })();
 
-  flateRgbCache.set(absUrl, task);
-  return task;
+  logoOverlayCache.set(absUrl, task);
+  const result = await task;
+  if (!result) {
+    // Never permanently cache transient failures
+    logoOverlayCache.delete(absUrl);
+  }
+  return result;
 }
 
 export function sanitizeFileBaseName(raw: string, fallback = 'umv-gangauli-document'): string {
@@ -363,6 +472,7 @@ export async function captureElementToJpegDataUrl(
 
   const liveOverlaySpecs: Array<{
     src: string;
+    imgEl: HTMLImageElement;
     ringColorHex?: string;
     localX: number;
     localY: number;
@@ -378,6 +488,7 @@ export async function captureElementToJpegDataUrl(
     if (!src) return;
     liveOverlaySpecs.push({
       src,
+      imgEl,
       ringColorHex: imgEl.getAttribute('data-pdf-logo-ring') || undefined,
       localX: (rect.left - elRect.left) * invTransformX,
       localY: (rect.top - elRect.top) * invTransformY,
@@ -491,12 +602,12 @@ export async function captureElementToJpegDataUrl(
 
   const serializedBody = new XMLSerializer().serializeToString(xhtmlWrapper);
 
-  // Compute crisp ultra-HD scale safely within mobile/iOS/Android canvas limits (~16MP, max 4096px edge)
+  // Compute crisp ultra-HD scale safely within mobile/iOS/Android canvas limits (~15.5MP, max 5000px edge)
   const targetMinWidth = width < 520 ? 2800 : 4096;
   const maxDesiredScale = width < 520 ? 6.5 : 5.5;
   const desiredScale = Math.min(maxDesiredScale, Math.max(2.5, targetMinWidth / width));
-  const areaLimitScale = Math.sqrt(16_000_000 / Math.max(1, width * height));
-  const dimLimitScale = 4096 / Math.max(width, height, 1);
+  const areaLimitScale = Math.sqrt(15_500_000 / Math.max(1, width * height));
+  const dimLimitScale = 5000 / Math.max(width, height, 1);
   const scale = Math.max(1.5, Math.min(desiredScale, areaLimitScale, dimLimitScale));
   const canvasWidth = Math.round(width * scale);
   const canvasHeight = Math.round(height * scale);
@@ -540,33 +651,85 @@ export async function captureElementToJpegDataUrl(
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(renderedImg, 0, 0, canvasWidth, canvasHeight);
 
-  let jpegDataUrl = canvas.toDataURL('image/jpeg', 0.98);
-  if (!jpegDataUrl || jpegDataUrl.length < 100) {
-    jpegDataUrl = canvas.toDataURL('image/jpeg', 0.9);
-  }
-
-  // Build deduplicated lossless PDF logo overlays at full native PNG resolution (3,200+ DPI on card)
+  // Bypass Chrome/Android SVG <foreignObject> 1x logo downscaling on BOTH JPG and PDF base layers
   const overlays: PdfImageOverlay[] = [];
   if (liveOverlaySpecs.length > 0) {
     await Promise.all(
       liveOverlaySpecs.map(async (spec) => {
-        const asset = await getFlateRgbLogoAsset(spec.src);
-        if (!asset) return;
-        overlays.push({
-          cacheKey: spec.src,
-          x: spec.localX * scale,
-          y: spec.localY * scale,
-          w: spec.localW * scale,
-          h: spec.localH * scale,
-          imgWidth: asset.imgWidth,
-          imgHeight: asset.imgHeight,
-          flateRgbBytes: asset.flateRgbBytes,
-          clipCircle: true,
-          ringColorHex: spec.ringColorHex,
-          ringWidthRatio: 0.022,
-        });
+        const [decodedImg, asset] = await Promise.all([
+          resolveDecodedLogoImage(spec.src, spec.imgEl),
+          getHighResLogoOverlayAsset(spec.src, spec.imgEl),
+        ]);
+
+        if (decodedImg) {
+          try {
+            const x = spec.localX * scale;
+            const y = spec.localY * scale;
+            const w = spec.localW * scale;
+            const h = spec.localH * scale;
+            const cx = x + w / 2;
+            const cy = y + h / 2;
+            const rx = w / 2;
+            const ry = h / 2;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+            ctx.closePath();
+            ctx.clip();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(x, y, w, h);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            drawContainedLogo(ctx, decodedImg, x, y, w, h);
+            ctx.restore();
+
+            if (spec.ringColorHex) {
+              const ringW = Math.max(1.2, Math.min(w, h) * 0.025);
+              ctx.save();
+              ctx.beginPath();
+              ctx.ellipse(
+                cx,
+                cy,
+                Math.max(1, rx - ringW * 0.25),
+                Math.max(1, ry - ringW * 0.25),
+                0,
+                0,
+                Math.PI * 2
+              );
+              ctx.strokeStyle = spec.ringColorHex;
+              ctx.lineWidth = ringW;
+              ctx.stroke();
+              ctx.restore();
+            }
+          } catch {
+            // Keep rasterized base image if direct redraw fails on a tainted element
+          }
+        }
+
+        if (asset) {
+          overlays.push({
+            cacheKey: spec.src,
+            x: spec.localX * scale,
+            y: spec.localY * scale,
+            w: spec.localW * scale,
+            h: spec.localH * scale,
+            imgWidth: asset.imgWidth,
+            imgHeight: asset.imgHeight,
+            imageBytes: asset.imageBytes,
+            filter: asset.filter,
+            clipCircle: true,
+            ringColorHex: spec.ringColorHex,
+            ringWidthRatio: 0.025,
+          });
+        }
       })
     );
+  }
+
+  let jpegDataUrl = canvas.toDataURL('image/jpeg', 0.98);
+  if (!jpegDataUrl || jpegDataUrl.length < 100) {
+    jpegDataUrl = canvas.toDataURL('image/jpeg', 0.9);
   }
 
   return {

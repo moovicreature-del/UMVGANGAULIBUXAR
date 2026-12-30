@@ -59,7 +59,7 @@ import {
 } from '../data/vidyalayaData2';
 import { DEFAULT_OCCASIONS } from '../data/occasionDefaults2';
 import { DEFAULT_LEADERSHIP } from '../data/leadershipDefaults';
-import { DEFAULT_SCHOOL_LOGO } from '../data/logoDefaults';
+import { DEFAULT_ICARD_LOGO, DEFAULT_SCHOOL_LOGO } from '../data/logoDefaults';
 import { DEFAULT_CERTIFICATES } from '../data/certificateDefaults2';
 import {
   DEFAULT_REGISTERED_MOBILES,
@@ -274,6 +274,7 @@ const SETTINGS_UPDATED_AT_KEY = 'umvg_settings_updated_at_v1';
 const LOGOS_CACHE_KEY = 'umvg_logos_cache_v2';
 const LOGOS_OVERRIDES_KEY = 'umvg_logos_overrides_v1';
 const LEGACY_LOGO_CUTOFF_MS = Date.parse('2026-12-15T07:32:00Z');
+const DEFAULT_STAFF_ICARD_LOGO_ID = 'default-staff-icard-logo';
 const ADMISSIONS_CACHE_KEY = 'umvg_admissions_cache_v1';
 const STAFF_CACHE_KEY = 'umvg_staff_cache_v2';
 const CANONICAL_STAFF_SEED_CUTOFF_MS = Date.parse('2026-12-16T14:30:00Z');
@@ -1206,6 +1207,9 @@ export function useSchoolData() {
   const [schoolLogos, setSchoolLogos] = useState<SchoolLogoEntry[]>(() =>
     mergeGenericCollections(readCachedLogos() ?? [], [], LOGOS_OVERRIDES_KEY)
   );
+  const [defaultStaffIcardLogoDeleted, setDefaultStaffIcardLogoDeleted] = useState<boolean>(() =>
+    getAllLocalDeletedIds().has(DEFAULT_STAFF_ICARD_LOGO_ID)
+  );
   const [legacyLogoIds, setLegacyLogoIds] = useState<string[]>([]);
   const [certificates, setCertificates] = useState<AppreciationCertificate[]>(() => {
     const cached = readCachedArray<AppreciationCertificate>(CERTIFICATES_CACHE_KEY);
@@ -1289,10 +1293,27 @@ export function useSchoolData() {
     [loggedInStaffId, staffList]
   );
 
+  const portalSchoolLogos = useMemo(
+    () => schoolLogos.filter((l) => l.target !== 'staff-icard'),
+    [schoolLogos]
+  );
+
+  const staffIcardLogos = useMemo(
+    () => schoolLogos.filter((l) => l.target === 'staff-icard'),
+    [schoolLogos]
+  );
+
   const activeLogoUrl = useMemo(() => {
-    const active = schoolLogos.find((l) => l.isActive);
+    const active = portalSchoolLogos.find((l) => l.isActive);
     return active?.logoDataUrl || DEFAULT_SCHOOL_LOGO;
-  }, [schoolLogos]);
+  }, [portalSchoolLogos]);
+
+  const activeStaffIcardLogoUrl = useMemo(() => {
+    const active = staffIcardLogos.find((l) => l.isActive);
+    if (active?.logoDataUrl) return active.logoDataUrl;
+    if (defaultStaffIcardLogoDeleted) return '';
+    return DEFAULT_ICARD_LOGO;
+  }, [staffIcardLogos, defaultStaffIcardLogoDeleted]);
 
   useEffect(() => {
     writeCachedArray(STAFF_CACHE_KEY, staffList);
@@ -1359,6 +1380,36 @@ export function useSchoolData() {
           setLastCloudSyncAt(Date.now());
         } catch (err) {
           console.warn('Firestore delete registry sync note:', err);
+          writeFlag(PORTAL_DELETED_PENDING_KEY, true);
+        } finally {
+          recalculatePendingCount();
+        }
+      }
+    },
+    [hasFirestoreAdmin, user, recalculatePendingCount]
+  );
+
+  const unrecordDeletedIds = useCallback(
+    async (ids: string[]) => {
+      const toRemove = new Set(ids.map((x) => String(x || '').trim()).filter(Boolean));
+      if (toRemove.size === 0) return;
+      const set = getAllLocalDeletedIds();
+      toRemove.forEach((id) => set.delete(id));
+      writeStringSet(PORTAL_DELETED_CACHE_KEY, set);
+      writeFlag(PORTAL_DELETED_PENDING_KEY, true);
+      recalculatePendingCount();
+
+      if (hasFirestoreAdmin && user) {
+        try {
+          await setDoc(doc(db, 'portal_sync', 'deleted_records'), {
+            deletedIds: Array.from(set).slice(-300),
+            updatedAt: serverTimestamp(),
+            updatedBy: user.uid,
+          });
+          writeFlag(PORTAL_DELETED_PENDING_KEY, false);
+          setLastCloudSyncAt(Date.now());
+        } catch (err) {
+          console.warn('Firestore delete registry restore note:', err);
           writeFlag(PORTAL_DELETED_PENDING_KEY, true);
         } finally {
           recalculatePendingCount();
@@ -1525,6 +1576,7 @@ export function useSchoolData() {
           setCertificates((prev) => prev.filter((item) => !nextSet.has(item.id)));
           setRegisteredMobiles((prev) => prev.filter((item) => !nextSet.has(item.id)));
           setSchoolLogos((prev) => prev.filter((item) => !nextSet.has(item.id)));
+          setDefaultStaffIcardLogoDeleted(cloudDeleted.includes(DEFAULT_STAFF_ICARD_LOGO_ID));
         },
         (err) => console.warn('Deleted registry sync note:', err.message)
       )
@@ -1803,6 +1855,7 @@ export function useSchoolData() {
                   label: raw.label,
                   logoDataUrl: raw.logoDataUrl,
                   isActive: raw.isActive,
+                  target: raw.target === 'staff-icard' ? 'staff-icard' : 'school',
                   id: d.id,
                 },
                 updatedAtMs,
@@ -2304,6 +2357,7 @@ export function useSchoolData() {
             label: entry.data.label.slice(0, 100),
             logoDataUrl: entry.data.logoDataUrl.slice(0, 250000),
             isActive: Boolean(entry.data.isActive),
+            target: entry.data.target === 'staff-icard' ? 'staff-icard' : 'school',
           };
           if (snap.exists()) {
             await updateDoc(ref, { ...logoFields, updatedAt: serverTimestamp() });
@@ -2332,6 +2386,7 @@ export function useSchoolData() {
               label: logo.label.slice(0, 100),
               logoDataUrl: logo.logoDataUrl.slice(0, 250000),
               isActive: Boolean(logo.isActive),
+              target: logo.target === 'staff-icard' ? 'staff-icard' : 'school',
             };
             if (snap.exists()) {
               await updateDoc(ref, { ...logoFields, updatedAt: serverTimestamp() });
@@ -5628,25 +5683,40 @@ export function useSchoolData() {
     [isAdmin, hasFirestoreAdmin, recordDeletedIds]
   );
 
-  // Logos CRUD
+  // Logos CRUD (supports independent 'school' and 'staff-icard' targets)
   const uploadSchoolLogo = useCallback(
-    async (label: string, logoDataUrl: string) => {
+    async (label: string, logoDataUrl: string, target: 'school' | 'staff-icard' = 'school') => {
       if (!isAdmin) return;
-      const id = makeId('logo');
-      const entry: SchoolLogoEntry = { id, label, logoDataUrl, isActive: true };
-      const updatedExisting = schoolLogos.map((l) => ({ ...l, isActive: false }));
+      const id = makeId(target === 'staff-icard' ? 'icardlogo' : 'logo');
+      const normalizedTarget: 'school' | 'staff-icard' =
+        target === 'staff-icard' ? 'staff-icard' : 'school';
+      const entry: SchoolLogoEntry = {
+        id,
+        label,
+        logoDataUrl,
+        isActive: true,
+        target: normalizedTarget,
+      };
+      const sameTarget = (l: SchoolLogoEntry) =>
+        (l.target === 'staff-icard' ? 'staff-icard' : 'school') === normalizedTarget;
+
+      const updatedExisting = schoolLogos.map((l) =>
+        sameTarget(l) ? { ...l, isActive: false } : l
+      );
       setSchoolLogos([...updatedExisting, entry]);
 
       const nowMs = Date.now();
-      updatedExisting.forEach((l) =>
-        saveOverrideRecord(LOGOS_OVERRIDES_KEY, l.id, l, !hasFirestoreAdmin, nowMs)
-      );
+      updatedExisting.forEach((l) => {
+        if (sameTarget(l)) {
+          saveOverrideRecord(LOGOS_OVERRIDES_KEY, l.id, l, !hasFirestoreAdmin, nowMs);
+        }
+      });
       saveOverrideRecord(LOGOS_OVERRIDES_KEY, id, entry, !hasFirestoreAdmin, nowMs);
 
       if (hasFirestoreAdmin && user) {
         try {
           for (const existing of schoolLogos) {
-            if (existing.isActive) {
+            if (sameTarget(existing) && existing.isActive) {
               const ref = doc(db, 'school_logos', existing.id);
               const snap = await getDoc(ref);
               if (snap.exists()) {
@@ -5654,13 +5724,14 @@ export function useSchoolData() {
                   label: existing.label.slice(0, 100),
                   logoDataUrl: existing.logoDataUrl.slice(0, 250000),
                   isActive: false,
+                  target: normalizedTarget,
                   updatedAt: serverTimestamp(),
                 });
               }
               saveOverrideRecord(
                 LOGOS_OVERRIDES_KEY,
                 existing.id,
-                { ...existing, isActive: false },
+                { ...existing, isActive: false, target: normalizedTarget },
                 false,
                 nowMs
               );
@@ -5670,6 +5741,7 @@ export function useSchoolData() {
             label: label.slice(0, 100),
             logoDataUrl: logoDataUrl.slice(0, 250000),
             isActive: true,
+            target: normalizedTarget,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
             createdBy: user.uid,
@@ -5679,28 +5751,44 @@ export function useSchoolData() {
           console.warn(`Firestore create note (school_logos/${id}):`, err);
         }
       }
-      setCloudNotice('New school logo uploaded & activated.');
+      setCloudNotice(
+        normalizedTarget === 'staff-icard'
+          ? 'New Staff I-Card logo uploaded & activated.'
+          : 'New school logo uploaded & activated.'
+      );
     },
     [isAdmin, hasFirestoreAdmin, user, schoolLogos]
   );
 
   const activateSchoolLogo = useCallback(
-    async (id: string | 'default') => {
+    async (id: string | 'default', target: 'school' | 'staff-icard' = 'school') => {
       if (!isAdmin) return;
-      const updatedLogos = schoolLogos.map((l) => ({
-        ...l,
-        isActive: id !== 'default' && l.id === id,
-      }));
+      const normalizedTarget: 'school' | 'staff-icard' =
+        target === 'staff-icard' ? 'staff-icard' : 'school';
+      const sameTarget = (l: SchoolLogoEntry) =>
+        (l.target === 'staff-icard' ? 'staff-icard' : 'school') === normalizedTarget;
+
+      if (id === 'default' && normalizedTarget === 'staff-icard') {
+        setDefaultStaffIcardLogoDeleted(false);
+        await unrecordDeletedIds([DEFAULT_STAFF_ICARD_LOGO_ID]);
+      }
+
+      const updatedLogos = schoolLogos.map((l) =>
+        sameTarget(l) ? { ...l, isActive: id !== 'default' && l.id === id } : l
+      );
       setSchoolLogos(updatedLogos);
 
       const nowMs = Date.now();
-      updatedLogos.forEach((l) =>
-        saveOverrideRecord(LOGOS_OVERRIDES_KEY, l.id, l, !hasFirestoreAdmin, nowMs)
-      );
+      updatedLogos.forEach((l) => {
+        if (sameTarget(l)) {
+          saveOverrideRecord(LOGOS_OVERRIDES_KEY, l.id, l, !hasFirestoreAdmin, nowMs);
+        }
+      });
 
       if (hasFirestoreAdmin && user) {
         try {
           for (const existing of schoolLogos) {
+            if (!sameTarget(existing)) continue;
             const shouldBeActive = id !== 'default' && existing.id === id;
             if (existing.isActive !== shouldBeActive) {
               const ref = doc(db, 'school_logos', existing.id);
@@ -5710,6 +5798,7 @@ export function useSchoolData() {
                   label: existing.label.slice(0, 100),
                   logoDataUrl: existing.logoDataUrl.slice(0, 250000),
                   isActive: shouldBeActive,
+                  target: normalizedTarget,
                   updatedAt: serverTimestamp(),
                 });
               } else {
@@ -5717,6 +5806,7 @@ export function useSchoolData() {
                   label: existing.label.slice(0, 100),
                   logoDataUrl: existing.logoDataUrl.slice(0, 250000),
                   isActive: shouldBeActive,
+                  target: normalizedTarget,
                   createdAt: serverTimestamp(),
                   updatedAt: serverTimestamp(),
                   createdBy: user.uid,
@@ -5725,7 +5815,7 @@ export function useSchoolData() {
               saveOverrideRecord(
                 LOGOS_OVERRIDES_KEY,
                 existing.id,
-                { ...existing, isActive: shouldBeActive },
+                { ...existing, isActive: shouldBeActive, target: normalizedTarget },
                 false,
                 nowMs
               );
@@ -5736,12 +5826,16 @@ export function useSchoolData() {
         }
       }
       setCloudNotice(
-        id === 'default'
-          ? 'Restored official Shiksha Vibhag Bihar logo.'
+        normalizedTarget === 'staff-icard'
+          ? id === 'default'
+            ? 'Restored official Bihar Shiksha Vibhag Staff I-Card logo.'
+            : 'Selected Staff I-Card logo activated.'
+          : id === 'default'
+          ? 'Restored official UMV Gangauli school crest.'
           : 'Selected logo activated across portal.'
       );
     },
-    [isAdmin, hasFirestoreAdmin, user, schoolLogos]
+    [isAdmin, hasFirestoreAdmin, user, schoolLogos, unrecordDeletedIds]
   );
 
   const deleteSchoolLogo = useCallback(
@@ -5761,6 +5855,13 @@ export function useSchoolData() {
     },
     [isAdmin, hasFirestoreAdmin, recordDeletedIds]
   );
+
+  const deleteDefaultStaffIcardLogo = useCallback(async () => {
+    if (!isAdmin) return;
+    setDefaultStaffIcardLogoDeleted(true);
+    await recordDeletedIds([DEFAULT_STAFF_ICARD_LOGO_ID]);
+    setCloudNotice('Default Staff I-Card logo deleted. Upload a new logo or restore anytime.');
+  }, [isAdmin, recordDeletedIds]);
 
   return {
     user,
@@ -5798,8 +5899,11 @@ export function useSchoolData() {
     occasions,
     leadershipList,
     leadershipReady,
-    schoolLogos,
+    schoolLogos: portalSchoolLogos,
+    staffIcardLogos,
     activeLogoUrl,
+    activeStaffIcardLogoUrl,
+    defaultStaffIcardLogoDeleted,
     certificates,
     registeredMobiles,
     verifiedDownloadUser,
@@ -5852,5 +5956,6 @@ export function useSchoolData() {
     uploadSchoolLogo,
     activateSchoolLogo,
     deleteSchoolLogo,
+    deleteDefaultStaffIcardLogo,
   };
 }

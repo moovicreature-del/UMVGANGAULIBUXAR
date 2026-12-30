@@ -260,6 +260,7 @@ export interface SchoolLogoEntry {
   label: string;
   logoDataUrl: string;
   isActive: boolean;
+  target?: 'school' | 'staff-icard';
 }
 
 export type CertificateRecipientRole = 'Student' | 'Principal' | 'Teacher' | 'Clerk';

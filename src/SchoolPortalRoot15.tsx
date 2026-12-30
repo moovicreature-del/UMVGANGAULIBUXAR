@@ -41,7 +41,8 @@ import { GsGkPortal } from './components/GsGkPortal';
 import { useLibraryStore } from './hooks/useLibraryStore';
 import { useClassActivation } from './hooks/useClassActivation';
 import { SchoolFooter } from './components/SchoolFooter8';
-import { LogoManagerModal } from './components/LogoManagerModal';
+import { LogoManagerModal, LogoManagerTab } from './components/LogoManagerModal';
+import { StaffIcardLogoContext } from './context/StaffIcardLogoContext';
 import { AdminAuthModal } from './components/AdminAuthModal';
 import {
   AdminCmsTab,
@@ -85,6 +86,7 @@ function SchoolPortalContent() {
   const isOnline = useOnlineStatus();
   const [activeSection, setActiveSection] = useState<PortalSection>('home');
   const [showLogoModal, setShowLogoModal] = useState(false);
+  const [logoModalTab, setLogoModalTab] = useState<LogoManagerTab>('school');
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showControlCenter, setShowControlCenter] = useState(false);
   const [controlCenterTab, setControlCenterTab] = useState<AdminCmsTab>('approvals-mobiles');
@@ -161,7 +163,10 @@ function SchoolPortalContent() {
     leadershipList,
     leadershipReady,
     schoolLogos,
+    staffIcardLogos,
     activeLogoUrl,
+    activeStaffIcardLogoUrl,
+    defaultStaffIcardLogoDeleted,
     certificates,
     registeredMobiles,
     verifiedDownloadUser,
@@ -209,6 +214,7 @@ function SchoolPortalContent() {
     uploadSchoolLogo,
     activateSchoolLogo,
     deleteSchoolLogo,
+    deleteDefaultStaffIcardLogo,
   } = useSchoolData();
 
   const libraryStore = useLibraryStore(isAdmin);
@@ -429,7 +435,8 @@ function SchoolPortalContent() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917]">
+    <StaffIcardLogoContext.Provider value={activeStaffIcardLogoUrl}>
+      <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917]">
       {gmpQuotaExceeded && (
         <div className="no-print bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
           <span>
@@ -624,7 +631,21 @@ function SchoolPortalContent() {
               </button>
               <button
                 type="button"
-                onClick={() => setShowLogoModal(true)}
+                onClick={() => {
+                  setLogoModalTab('staff-icard');
+                  setShowLogoModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#9A3412] rounded-lg hover:bg-[#7C2D12] transition-colors"
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                <span>{t('Staff I-Card Logo', 'स्टाफ I-Card लोगो (डिलीट/अपलोड)')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLogoModalTab('school');
+                  setShowLogoModal(true);
+                }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172554] transition-colors"
               >
                 <ImagePlus className="w-3.5 h-3.5" />
@@ -999,12 +1020,17 @@ function SchoolPortalContent() {
       <LogoManagerModal
         isOpen={showLogoModal}
         onClose={() => setShowLogoModal(false)}
+        initialTab={logoModalTab}
         activeLogoUrl={activeLogoUrl}
         schoolLogos={schoolLogos}
+        activeStaffIcardLogoUrl={activeStaffIcardLogoUrl}
+        staffIcardLogos={staffIcardLogos}
+        defaultStaffIcardLogoDeleted={defaultStaffIcardLogoDeleted}
         isAdmin={isAdmin}
         onUploadLogo={uploadSchoolLogo}
         onActivateLogo={activateSchoolLogo}
         onDeleteLogo={deleteSchoolLogo}
+        onDeleteDefaultStaffIcardLogo={deleteDefaultStaffIcardLogo}
       />
 
       <AdminAuthModal
@@ -1045,7 +1071,10 @@ function SchoolPortalContent() {
         marksheets={marksheets}
         certificates={certificates}
         registeredMobiles={registeredMobiles}
-        onOpenLogoManager={() => setShowLogoModal(true)}
+        onOpenLogoManager={(tab = 'school') => {
+          setLogoModalTab(tab);
+          setShowLogoModal(true);
+        }}
         onNavigate={setActiveSection}
         onSaveRegisteredMobile={saveRegisteredMobile}
         onDeleteRegisteredMobile={deleteRegisteredMobile}
@@ -1117,7 +1146,8 @@ function SchoolPortalContent() {
         settings={settings}
         logoUrl={activeLogoUrl}
       />
-    </div>
+      </div>
+    </StaffIcardLogoContext.Provider>
   );
 }
 
